@@ -3,6 +3,8 @@
 import { useState, type RefCallback } from 'react';
 import Image, { type ImageProps } from 'next/image';
 import { PhotoFallback } from '@/components/ui/PhotoFallback';
+import { isDisplayTimePhotoSrc, withoutPreload } from '@/lib/photoImageProps';
+import { watchImageFailure } from '@/lib/imageFailureWatch';
 
 export type SafeImageProps = Omit<ImageProps, 'onError'> & {
   /**
@@ -45,9 +47,22 @@ export function SafeImage({ alt, className, fill, unoptimized, src, fallback = '
   // any smaller or sharper. Callers can still force it back on via an explicit prop.
   const isPlacesProxyPhoto = typeof src === 'string' && src.startsWith('/api/places/photo');
 
+  // A display-time photo (/api/places/photo/by-place) is `no-store` and every request for it reaches Google, so an eager one is not
+  // preloaded as well as loaded (when the response fails, a preload and the <img> are two requests: measured 34 vs 29).
+  // See lib/photoImageProps.ts for why this needs more than loading="eager".
+  // Curated images and legacy /api/places/photo?name= images are not display-time photos and keep their existing behaviour.
+  const noPreload = isDisplayTimePhotoSrc(src) ? withoutPreload(props) : null;
+  const imageProps = noPreload ? noPreload.props : props;
+
+  // Failure handling. For a display-time photo the error is handled natively (lib/imageFailureWatch.ts) and `onError` is NOT passed to
+  // next/image: with an `onError` handler next/image re-assigns `img.src` after hydration, which re-requests every image that had failed
+  // or not finished by then, i.e. a duplicate Google call per failing card. Every other image keeps exactly the existing behaviour.
+  const nativeErrorHandling = isDisplayTimePhotoSrc(src);
   const checkAlreadyFailed: RefCallback<HTMLImageElement> = (image) => {
+    if (!image) return;
+    if (nativeErrorHandling) return watchImageFailure(image, markFailed);
     // `complete` with no pixels means the load already ended in an error (a still-loading or lazy image is not complete).
-    if (image && image.complete && image.naturalWidth === 0 && image.currentSrc !== '') markFailed();
+    if (image.complete && image.naturalWidth === 0 && image.currentSrc !== '') markFailed();
   };
 
   if (failed) {
@@ -55,16 +70,18 @@ export function SafeImage({ alt, className, fill, unoptimized, src, fallback = '
     return <PhotoFallback fill={fill} className={className} label={alt ? `Photo of ${alt} unavailable` : undefined} message={fallbackMessage ?? 'Photo unavailable'} compact={smallSlot} />;
   }
 
-  return (
+  const image = (
     <Image
-      {...props}
+      {...imageProps}
       ref={checkAlreadyFailed}
       src={src}
       alt={alt}
       fill={fill}
       className={className}
       unoptimized={unoptimized ?? isPlacesProxyPhoto}
-      onError={markFailed}
+      onError={nativeErrorHandling ? undefined : markFailed}
     />
   );
+  // <picture> is exempt from React's automatic image preload; `contents` gives it no box of its own, so layout is unchanged.
+  return noPreload?.needsPictureWrapper ? <picture className="contents">{image}</picture> : image;
 }

@@ -1,0 +1,41 @@
+/**
+ * Preload handling for display-time Google photos (/api/places/photo/by-place).
+ *
+ * Every request for such a photo reaches Google (Place Details + Photo media) and the response is `no-store`, so a preloaded copy
+ * cannot be served from any cache. Measured in Chromium on a 29-image fixture where every Google request fails: while an image
+ * SUCCEEDS the browser merges a preload with the matching <img> into one request, but when the response FAILS the preload and the
+ * <img> are two requests, so the five eager images (first four cards, detail main image) were each requested twice: 34 requests,
+ * against 29 with this wrapper (error handling in components/ui/SafeImage.tsx held constant). Other browsers and bots are unmeasured.
+ * Two things emit that preload on an eager image (Next.js 16.3, React 19.0.0):
+ *   1. Next's `priority` / `preload` props, which add a <link rel="preload">;
+ *   2. React itself, whose server renderer adds a preload for ANY <img> that is not `loading="lazy"` and not `fetchPriority="low"`
+ *      (data URLs and images inside <picture> or <noscript> are exempt).
+ * So `loading="eager"` plus `fetchPriority="high"` alone still produces the duplicate. The fix drops Next's props, keeps the image
+ * eager and high priority, and has the caller wrap it in <picture className="contents"> (no layout box) to skip React's own preload.
+ */
+export const DISPLAY_TIME_PHOTO_PREFIX = '/api/places/photo/by-place';
+
+export function isDisplayTimePhotoSrc(src: unknown): src is string {
+  return typeof src === 'string' && src.startsWith(DISPLAY_TIME_PHOTO_PREFIX);
+}
+
+interface PreloadProps {
+  priority?: boolean;
+  preload?: boolean;
+  loading?: 'eager' | 'lazy';
+  fetchPriority?: 'high' | 'low' | 'auto';
+}
+
+/**
+ * For a display-time photo only. Anything that is not asking for eager loading (no `priority`, `preload` or `loading="eager"`) is
+ * returned unchanged, so lazy images stay lazy. `fetchPriority="low"` is never preloaded by React, so it needs no wrapper.
+ */
+export function withoutPreload<T extends PreloadProps>(props: T): { props: T; needsPictureWrapper: boolean } {
+  const wantsEager = Boolean(props.priority || props.preload || props.loading === 'eager');
+  if (!wantsEager) return { props, needsPictureWrapper: false };
+  const { priority: droppedPriority, preload: droppedPreload, ...rest } = props;
+  void droppedPriority;
+  void droppedPreload;
+  const fetchPriority = props.fetchPriority ?? 'high';
+  return { props: { ...rest, loading: 'eager', fetchPriority } as unknown as T, needsPictureWrapper: fetchPriority !== 'low' };
+}
