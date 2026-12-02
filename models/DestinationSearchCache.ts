@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document } from 'mongoose';
+import { registerPhotoPersistenceGuard } from '@/lib/photoPersistenceHooks';
 
 const { model, models } = mongoose;
 
@@ -19,6 +20,10 @@ const DestinationSearchCacheSchema = new Schema<DestinationSearchCacheDocument>(
   },
   { timestamps: true }
 );
+
+// Chokepoint for Google photo references (lib/photoPersistenceHooks.ts): `results` is Mixed, so the guard scrubs it at any depth on every
+// Mongoose write (create/save, insertMany, bulkWrite, updates, replaceOne, findOneAndReplace). The raw driver is NOT covered.
+registerPhotoPersistenceGuard(DestinationSearchCacheSchema);
 
 DestinationSearchCacheSchema.index({ updatedAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 30 });
 

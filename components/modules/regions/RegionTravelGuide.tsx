@@ -1,5 +1,7 @@
 import { Car, CloudSun, Compass, Leaf, MapPin, ShieldCheck } from 'lucide-react';
 import { SafeImage } from '@/components/ui/SafeImage';
+import { PhotoCreditGate } from '@/components/ui/PhotoCreditGate';
+import { GoogleMapsAttribution } from '@/components/ui/GoogleMapsAttribution';
 import type { RegionProfile } from '@/types/regionHub';
 import type { GoogleContext } from '@/types/regionHub';
 
@@ -43,17 +45,54 @@ export default function RegionTravelGuide({ region, googleContext }: RegionTrave
           <h3 className="text-lg font-semibold text-slate-900">Nearby to Explore</h3>
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {googleContext.attractions.map((attraction) => (
-              <div key={attraction.id} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <div key={attraction.id} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white" data-photo-credit-scope>
                 <div className="relative h-32 w-full bg-slate-100">
                   {attraction.photoUrl ? (
                     <SafeImage src={attraction.photoUrl} alt={attraction.name} fill sizes="(min-width: 1024px) 25vw, 50vw" className="object-cover" />
                   ) : null}
                 </div>
+                {attraction.photoUrl && attraction.photoCredit ? (
+                  <PhotoCreditGate>
+                  <p className="px-3 pt-2 text-xs leading-4 text-slate-600">
+                    Photo by{' '}
+                    {attraction.photoCredit.authors.map((author, index) => (
+                      <span key={`${author.displayName}-${index}`}>
+                        {index > 0 ? ', ' : ''}
+                        {author.uri ? (
+                          <a href={author.uri} target="_blank" rel="noopener noreferrer" className="underline">
+                            {author.displayName}
+                          </a>
+                        ) : (
+                          author.displayName
+                        )}
+                      </span>
+                    ))}
+                    {attraction.photoCredit.googleMapsUri ? (
+                      <>
+                        {' · '}
+                        {/* translate="no": Google asks that "Google Maps" is not translated by the browser. */}
+                        <a href={attraction.photoCredit.googleMapsUri} target="_blank" rel="noopener noreferrer" translate="no" className="whitespace-nowrap underline">
+                          Google Maps
+                        </a>
+                      </>
+                    ) : null}
+                    {attraction.photoCredit.flagContentUri ? (
+                      <>
+                        {' · '}
+                        <a href={attraction.photoCredit.flagContentUri} target="_blank" rel="noopener noreferrer" className="underline">
+                          Report
+                        </a>
+                      </>
+                    ) : null}
+                  </p>
+                  </PhotoCreditGate>
+                ) : null}
                 <p className="p-3 text-sm font-semibold text-slate-900">{attraction.name}</p>
               </div>
             ))}
           </div>
-          {googleContext.attribution ? <p className="mt-2 text-xs text-slate-400">{googleContext.attribution}</p> : null}
+          {/* The official Google Maps mark (components/ui/GoogleMapsAttribution.tsx, unmodified Google files) next to the source statement, as Google requires for Places data. */}
+          {googleContext.attribution ? <GoogleMapsAttribution variant="card" prefix={googleContext.attribution} className="mt-2" /> : null}
         </div>
       ) : null}
     </section>

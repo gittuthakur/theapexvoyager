@@ -19,7 +19,8 @@ import { PlaceCache } from '@/models/PlaceCache';
 import { omitEmptyPhotos } from '@/lib/placeCachePreserve';
 import { StaysRefreshComboState, type StaysRefreshComboStateDocument } from '@/models/StaysRefreshComboState';
 import { searchStays, placeName, placePhotoUrls, placeCoordinates, type RawGooglePlace } from '@/lib/googlePlaces';
-import { photoPersistenceMode } from '@/lib/photoPersistenceMode';
+import { isPhotoPersistenceEnforced, photoPersistenceMode } from '@/lib/photoPersistenceMode';
+import { photosForPersistence } from '@/lib/photoPersistenceGuard';
 import { emptyPhotoShadowSummary, mergePhotoShadowSummaries, summarizePhotoShadow, type PhotoShadowSummary } from '@/lib/photoProvenanceShadow';
 import { classifyPlaceLocation } from '@/lib/placeLocationSafety';
 import { filterOutExcludedPlaces } from '@/services/properties/propertyExclusion.service';
@@ -226,9 +227,11 @@ async function refreshSearchGroup(
         formattedAddress: place.formattedAddress,
         latitude,
         longitude,
+        // Google allows caching coordinates for 30 days only (lib/googlePlacesRetention.ts): the clock restarts exactly when they are re-fetched.
+        coordinatesCachedAt: latitude !== undefined && longitude !== undefined ? new Date() : undefined,
         rating: place.rating,
         userRatingCount: place.userRatingCount,
-        photos: placePhotoUrls(place),
+        photos: photosForPersistence(placePhotoUrls(place), process.env),
         destinationSlug,
         searchLocation: group.location,
         types: place.types,
@@ -245,9 +248,13 @@ async function refreshSearchGroup(
         // Monitoring must never be able to affect a refresh: on any failure the write below proceeds exactly as in legacy mode.
       }
     }
+    // In enforce mode the photo list is already stripped of Google references. It is written as-is, even when empty, so a record
+    // that an earlier (pre-enforcement) refresh left holding stored photo names is overwritten, not preserved. In an explicit
+    // legacy/shadow opt-out the long-standing 'keep stored photos when Google sent none' rule still applies.
+    const enforced = isPhotoPersistenceEnforced(process.env);
     await Promise.all(
       docs.map((doc) =>
-        PlaceCache.findOneAndUpdate({ placeId: doc.placeId, destinationSlug: doc.destinationSlug, stayType: doc.stayType }, omitEmptyPhotos(doc), { upsert: true })
+        PlaceCache.findOneAndUpdate({ placeId: doc.placeId, destinationSlug: doc.destinationSlug, stayType: doc.stayType }, enforced ? doc : omitEmptyPhotos(doc), { upsert: true })
       )
     );
     recordsUpserted += docs.length;

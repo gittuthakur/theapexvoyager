@@ -1,4 +1,4 @@
-import { InMemoryRateStore, type RateStore } from '@/lib/photoProxyGuard';
+import { InMemoryRateStore, createConcurrencyGate, type ConcurrencyGate, type RateStore } from '@/lib/photoProxyGuard';
 import { isLocalDevelopment } from '@/lib/env';
 import { normalizeGooglePhotos, type GooglePhotoMetadata } from '@/lib/googlePhotoAttribution';
 import type { PhotoMetadataMode } from '@/lib/photoMetadataMode';
@@ -62,6 +62,16 @@ export function eligiblePlaceIdFrom(lookup: { status: string; stay?: { placeId?:
   return typeof placeId === 'string' && PLACE_ID_PATTERN.test(placeId) ? (placeId as EligiblePlaceId) : null;
 }
 
+/**
+ * The second way to obtain an `EligiblePlaceId`, for a Destination or Region attraction (which have no Stay record). The CALLER
+ * must already have established BOTH facts, passed here as literal flags so the call site documents them: the Place ID is named
+ * in the explicit operator allowlist, and it is not in the owner-exclusion list (read fail-closed). Anything else yields null.
+ */
+export function eligiblePlaceIdForAllowlisted(placeId: unknown, checks: { explicitlyAllowlisted: boolean; notExcluded: boolean }): EligiblePlaceId | null {
+  if (checks.explicitlyAllowlisted !== true || checks.notExcluded !== true) return null;
+  return typeof placeId === 'string' && PLACE_ID_PATTERN.test(placeId) ? (placeId as EligiblePlaceId) : null;
+}
+
 export type FreshPhotosFailureReason =
   | 'legacy' // mode is legacy: the caller keeps today's behaviour
   | 'disabled' // kill switch, or local development (never calls Google)
@@ -111,31 +121,9 @@ export interface FreshPhotoFetcherConfig {
   isLocalDev?: () => boolean;
 }
 
-export interface ConcurrencyGate {
-  /** Returns a release function, or null when every slot is in use (never waits, never queues). */
-  tryAcquire(): (() => void) | null;
-  readonly active: number;
-}
-
-export function createConcurrencyGate(max: number): ConcurrencyGate {
-  let active = 0;
-  return {
-    tryAcquire() {
-      if (active >= max) return null;
-      active += 1;
-      let released = false;
-      return () => {
-        // Idempotent, so a double release can never open an extra slot.
-        if (released) return;
-        released = true;
-        active -= 1;
-      };
-    },
-    get active() {
-      return active;
-    }
-  };
-}
+// The gate itself lives in lib/photoProxyGuard.ts (shared with the legacy proxy route); re-exported so existing imports keep working.
+export { createConcurrencyGate };
+export type { ConcurrencyGate };
 
 const fail = (reason: FreshPhotosFailureReason, upstreamStatus?: number): FreshPhotosResult => ({ ok: false, reason, ...(upstreamStatus === undefined ? {} : { upstreamStatus }) });
 

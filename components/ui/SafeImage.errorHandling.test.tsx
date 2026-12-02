@@ -50,25 +50,28 @@ const PENDING = { complete: false, naturalWidth: 0, currentSrc: '' };
 const LOADED = { complete: true, naturalWidth: 640, currentSrc: 'x' };
 
 describe('what SafeImage passes to next/image', () => {
-  it('display-time by-place photo: NO onError (so Next never re-assigns src after hydration)', () => {
-    renderToStaticMarkup(<SafeImage src={BY_PLACE} alt="x" width={640} height={384} />);
+  it.each([
+    ['display-time by-place photo', BY_PLACE],
+    ['legacy /api/places/photo?name= proxy photo (also no-store: every request reaches Google)', LEGACY]
+  ])('%s: NO onError (so Next never re-assigns src after hydration, which would re-request it)', (_label, src) => {
+    renderToStaticMarkup(<SafeImage src={src} alt="x" width={640} height={384} />);
     expect(calls()).toHaveLength(1);
     expect(calls()[0].props.onError).toBeUndefined();
   });
 
-  it.each([
-    ['curated image', CURATED],
-    ['legacy /api/places/photo?name= image', LEGACY]
-  ])('%s: onError is passed exactly as before', (_label, src) => {
-    renderToStaticMarkup(<SafeImage src={src} alt="x" width={640} height={384} />);
+  it('curated image: onError is passed exactly as before', () => {
+    renderToStaticMarkup(<SafeImage src={CURATED} alt="x" width={640} height={384} />);
     expect(typeof calls()[0].props.onError).toBe('function');
   });
 });
 
-describe('failure handling through the ref, display-time photo', () => {
+describe.each([
+  ['display-time photo', BY_PLACE],
+  ['legacy proxy photo', LEGACY]
+])('failure handling through the ref, %s', (_label, source) => {
   const setup = () => {
     const onFail = vi.fn();
-    renderToStaticMarkup(<SafeImage src={BY_PLACE} alt="x" width={640} height={384} onFail={onFail} />);
+    renderToStaticMarkup(<SafeImage src={source} alt="x" width={640} height={384} onFail={onFail} />);
     return { onFail, ref: calls()[0].ref! };
   };
 
@@ -102,8 +105,8 @@ describe('failure handling through the ref, display-time photo', () => {
   });
 });
 
-describe('legacy and curated images keep the existing detection (pre-hydration check only; later errors come through onError)', () => {
-  it.each([CURATED, LEGACY])('%s', (src) => {
+describe('curated images keep the existing detection (pre-hydration check only; later errors come through onError)', () => {
+  it.each([CURATED])('%s', (src) => {
     const onFail = vi.fn();
     renderToStaticMarkup(<SafeImage src={src} alt="x" width={640} height={384} onFail={onFail} />);
     const { ref, props } = calls()[0];
@@ -137,11 +140,18 @@ describe('Stay listing card', () => {
     expect(photoCalls.every((c) => c.props.onError === undefined)).toBe(true);
   });
 
-  it('legacy card (stored photos): onError is still passed, exactly as before', () => {
+  it('legacy card (stored proxy photos, no-store): no onError either, so a failing photo is not re-requested after hydration', () => {
     renderToStaticMarkup(<StayCard stay={stay({ photos: [stored(0), stored(1)] })} />);
     const legacyCalls = calls().filter((c) => String(c.props.src).includes('api/places/photo?name'));
     expect(legacyCalls.length).toBeGreaterThan(0);
-    expect(legacyCalls.every((c) => typeof c.props.onError === 'function')).toBe(true);
+    expect(legacyCalls.every((c) => c.props.onError === undefined)).toBe(true);
+  });
+
+  it('a card whose photos are first-party images keeps onError, exactly as before', () => {
+    renderToStaticMarkup(<StayCard stay={stay({ photos: [CURATED] })} />);
+    const own = calls().filter((c) => String(c.props.src).includes('destination-manali'));
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.every((c) => typeof c.props.onError === 'function')).toBe(true);
   });
 });
 
@@ -163,12 +173,12 @@ describe('Stay detail gallery', () => {
     expect(() => photoCalls[0].ref!(fakeImage(FAILED).image)).not.toThrow();
   });
 
-  it('legacy gallery (stored photos): onError is passed exactly as before', () => {
+  it('legacy gallery (stored proxy photos, no-store): no onError, native failure handling', () => {
     const legacy = [0, 1].map((n) => `/api/places/photo?name=${encodeURIComponent(`places/ChIJgal/photos/p${n}`)}&w=1200`);
     renderToStaticMarkup(<PropertyPhotoGallery photos={legacy} propertyName="Riverside" />);
     const legacyCalls = calls().filter((c) => String(c.props.src).includes('api/places/photo?name'));
     expect(legacyCalls.length).toBeGreaterThan(0);
-    expect(legacyCalls.every((c) => typeof c.props.onError === 'function')).toBe(true);
+    expect(legacyCalls.every((c) => c.props.onError === undefined)).toBe(true);
   });
 });
 

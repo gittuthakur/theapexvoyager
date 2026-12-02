@@ -82,10 +82,13 @@ export function snapPhotoWidth(value: unknown): number {
  * It carries a Place ID (which may be stored) and never a photo name (which may not): the server obtains a fresh name from
  * Google for each request. The width is snapped to a bucket like every other photo URL.
  */
-export function placePhotoByPlaceUrl(placeId: string, index: number, widthPx: number, matchKey?: string): string {
+export function placePhotoByPlaceUrl(placeId: string, index: number, widthPx: number, matchKey?: string, kind?: 'destination' | 'attraction'): string {
   const safeIndex = Number.isInteger(index) && index >= 0 && index <= 9 ? index : 0;
   const key = matchKey && /^[0-9a-f]{16}$/.test(matchKey) ? `&k=${matchKey}` : '';
-  return `/api/places/photo/by-place?placeId=${encodeURIComponent(placeId)}&i=${safeIndex}&w=${snapPhotoWidth(widthPx)}${key}`;
+  // `kind` is omitted for a Stay (the original contract). A destination or attraction names itself so the route applies its own,
+  // stricter eligibility rule instead of looking for a Stay record that cannot exist.
+  const kindParam = kind === 'destination' || kind === 'attraction' ? `&kind=${kind}` : '';
+  return `/api/places/photo/by-place?placeId=${encodeURIComponent(placeId)}&i=${safeIndex}&w=${snapPhotoWidth(widthPx)}${key}${kindParam}`;
 }
 
 const BY_PLACE_PREFIX = '/api/places/photo/by-place?';

@@ -248,3 +248,48 @@ describe('getMappingCandidates', () => {
     expect(pending[0].googlePlaceId).toBe(BASE_INPUT.googlePlaceId);
   });
 });
+
+describe('Google-derived evidence on a candidate (lib/googlePlacesRetention.ts)', () => {
+  const FETCHED = new Date('2026-11-20T00:00:00.000Z');
+  const evidenceInput = { ...BASE_INPUT, googleLatitude: 31.1, googleLongitude: 77.2, distanceMeters: 42, googleHotelName: 'Snow Valley Resort' };
+  const last = () => store[store.length - 1] as unknown as Record<string, unknown>;
+
+  it('the Google business name is NEVER stored, even when the caller supplies one', async () => {
+    await createPendingCandidate({ ...evidenceInput, googleCoordinatesCachedAt: FETCHED });
+    const { HotelProviderMapping } = await import('@/models/HotelProviderMapping');
+    const written = (vi.mocked(HotelProviderMapping.create).mock.calls as unknown[][]).slice(-1)[0][0] as Record<string, unknown>;
+    expect('googleHotelName' in written).toBe(false);
+    expect(written.googlePlaceId).toBe(BASE_INPUT.googlePlaceId);
+  });
+
+  it('coordinates and the distance computed from them are stored WITH the clock they inherited from the source, not a new one', async () => {
+    await createPendingCandidate({ ...evidenceInput, googleCoordinatesCachedAt: FETCHED });
+    expect(last()).toMatchObject({ googleLatitude: 31.1, googleLongitude: 77.2, distanceMeters: 42, googleCoordinatesCachedAt: FETCHED });
+  });
+
+  it('coordinates supplied WITHOUT a clock are dropped (their age could not be shown), and so is the distance derived from them; the Place ID and supplier data stay', async () => {
+    await createPendingCandidate(evidenceInput);
+    expect(last().googleLatitude).toBeUndefined();
+    expect(last().googleLongitude).toBeUndefined();
+    expect(last().distanceMeters).toBeUndefined();
+    expect(last().googleCoordinatesCachedAt).toBeUndefined();
+    expect(last()).toMatchObject({ googlePlaceId: BASE_INPUT.googlePlaceId, providerHotelId: BASE_INPUT.providerHotelId, status: 'PENDING_REVIEW' });
+  });
+
+  it('refreshing a row REMOVES a name stored by an earlier version and any coordinates the new input no longer has', async () => {
+    await createPendingCandidate({ ...evidenceInput, googleCoordinatesCachedAt: FETCHED });
+    const row = last();
+    row.googleHotelName = 'Stored by an earlier version';
+    const refreshed = await createPendingCandidate({ ...BASE_INPUT }); // no coordinates this time (expired at the source)
+    expect(refreshed).toMatchObject({ created: true, refreshed: true });
+    expect(row.googleHotelName).toBeUndefined();
+    expect(row.googleLatitude).toBeUndefined();
+    expect(row.distanceMeters).toBeUndefined();
+    expect(row.googleCoordinatesCachedAt).toBeUndefined();
+  });
+
+  it('a stale coordinate can never make a pending candidate look like a close match: with no evidence there is no distance', async () => {
+    await createPendingCandidate({ ...BASE_INPUT, distanceMeters: 10 }); // a distance with no coordinates and no clock
+    expect(last().distanceMeters).toBeUndefined();
+  });
+});

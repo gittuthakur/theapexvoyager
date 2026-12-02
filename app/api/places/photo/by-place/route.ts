@@ -4,10 +4,13 @@ import { isLocalDevelopment } from '@/lib/env';
 import { images } from '@/config/images.config';
 import { snapPhotoWidth } from '@/lib/placePhotoUrl';
 import { InMemoryRateStore, clientKey, isPhotoProxyDisabled, photoRateLimits } from '@/lib/photoProxyGuard';
-import { DISPLAY_PLACE_ID_PATTERN, isPlaceIdAllowedForDisplay, photoDisplayMode } from '@/lib/photoDisplayMode';
-import { createConcurrencyGate, createFreshPhotoFetcher, eligiblePlaceIdFrom, type FreshPhotosFailureReason } from '@/lib/googlePhotoFetch';
+import { DISPLAY_PLACE_ID_PATTERN, isPlaceIdAllowedForDisplay, isPlaceIdExplicitlyAllowedForDisplay, photoDisplayMode } from '@/lib/photoDisplayMode';
+import { createConcurrencyGate, createFreshPhotoFetcher, eligiblePlaceIdForAllowlisted, eligiblePlaceIdFrom, type FreshPhotosFailureReason } from '@/lib/googlePhotoFetch';
 import { getStayByPlaceIdResult } from '@/lib/stays';
+import { getActiveExclusionSet } from '@/services/properties/propertyExclusion.service';
 import { PHOTO_DISPLAY_KEY_PATTERN, photoDisplayKey } from '@/lib/photoDisplayKey';
+import { createInFlightCoalescer } from '@/lib/photoInFlight';
+import { isCrawlerUserAgent, photoBotPolicy, recordPhotoMetric } from '@/lib/photoRouteMetrics';
 
 /**
  * DISPLAY-TIME Google photo route for stay listing cards.
@@ -32,12 +35,18 @@ import { PHOTO_DISPLAY_KEY_PATTERN, photoDisplayKey } from '@/lib/photoDisplayKe
  * (the Service Specific Terms page did not load), so no cache lifetime is claimed. Errors carry short lifetimes because
  * they contain no Google content.
  *
+ * `&kind=destination|attraction` (absent = Stay, the rules above): a Destination or Region attraction has no Stay record, so the
+ * Stay eligibility lookup would always answer "not found". Those two kinds are instead served only when the Place ID is NAMED in
+ * GOOGLE_PHOTO_DISPLAY_PILOT_PLACE_IDS (an unset list allows nothing for them, unlike a Stay) and is not owner-excluded (read
+ * fail-closed). Everything else about the request (fields, limits, no-store, credit header, key match) is identical, so this is a
+ * named-ID allowlist, never an open proxy.
+ *
  * Off by default: unless GOOGLE_PHOTO_DISPLAY_MODE=display-time this route answers 404 and does nothing. The existing
  * `/api/places/photo?name=` route is untouched and remains the rollback path.
  */
 
 const PLACES_API_BASE = 'https://places.googleapis.com/v1';
-const ALLOWED_PARAMS = new Set(['placeId', 'i', 'w', 'k']);
+const ALLOWED_PARAMS = new Set(['placeId', 'i', 'w', 'k', 'kind']);
 const MINUTE_MS = 60_000;
 const MEDIA_TIMEOUT_MS = 8000;
 const MAX_CREDIT_CHARS = 200;
@@ -45,6 +54,9 @@ const MAX_CONCURRENT = 6;
 
 const rateStore = new InMemoryRateStore();
 const gate = createConcurrencyGate(MAX_CONCURRENT);
+// Overlapping requests for the same photo share ONE Google fetch while it runs (lib/photoInFlight.ts). Not a cache: nothing survives the fetch,
+// so the `no-store` rule below is unchanged. The per-instance allowance, the concurrency gate and both Google calls belong to the leader only.
+const inFlight = createInFlightCoalescer<{ status: number; headers: [string, string][]; body: ArrayBuffer }>();
 const limits = photoRateLimits(process.env);
 // The fetcher keeps its own per-client/per-instance counters; they are set to the same limits as the route's so neither is the tighter one.
 const fetchFreshPhotos = createFreshPhotoFetcher({ perClientPerMinute: limits.perClient, perInstancePerMinute: limits.perInstance, maxConcurrent: MAX_CONCURRENT });
@@ -68,18 +80,22 @@ function error(status: number, message: string, cacheControl: string, extra: Rec
 function failureResponse(reason: FreshPhotosFailureReason) {
   switch (reason) {
     case 'rate-limited':
+      recordPhotoMetric('by-place', 'rateLimited');
       return error(429, 'Too many photo requests', NO_STORE, { 'Retry-After': '30' });
     case 'busy':
+      recordPhotoMetric('by-place', 'busy');
       return error(503, 'Photo service busy', NO_STORE, { 'Retry-After': '5' });
     case 'not-found':
     case 'no-photos':
     case 'unusable-photos':
+      recordPhotoMetric('by-place', 'notFound');
       return error(404, 'Photo not found', SHORT_NOT_FOUND);
     case 'not-configured':
     case 'disabled':
     case 'legacy':
       return error(503, 'Photo service unavailable', NO_STORE);
     default:
+      recordPhotoMetric('by-place', 'upstreamFailed');
       return error(502, 'Photo temporarily unavailable', SHORT_ERROR);
   }
 }
@@ -104,6 +120,11 @@ export async function GET(request: Request) {
   const matchKey = searchParams.get('k');
   if (matchKey !== null && !PHOTO_DISPLAY_KEY_PATTERN.test(matchKey)) return error(400, 'Invalid photo key', 'public, max-age=60, s-maxage=300');
 
+  // Absent = a Stay (the original contract, unchanged). `destination` / `attraction` select the stricter rule further down.
+  const rawKind = searchParams.get('kind');
+  if (rawKind !== null && rawKind !== 'destination' && rawKind !== 'attraction') return error(400, 'Invalid kind', 'public, max-age=60, s-maxage=300');
+  const kind: 'stay' | 'destination' | 'attraction' = rawKind ?? 'stay';
+
   const rawWidth = searchParams.get('w');
   if (rawWidth !== null && !/^\d{1,6}$/.test(rawWidth)) return error(400, 'Invalid width', 'public, max-age=60, s-maxage=300');
   const width = snapPhotoWidth(rawWidth);
@@ -114,32 +135,60 @@ export async function GET(request: Request) {
     target.searchParams.set('i', String(index));
     target.searchParams.set('w', String(width));
     if (matchKey !== null) target.searchParams.set('k', matchKey);
+    if (rawKind !== null) target.searchParams.set('kind', rawKind);
     return NextResponse.redirect(target, { status: 307, headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=3600' } });
   }
 
-  // The pilot allowlist is enforced here, before the database and before Google.
-  if (!isPlaceIdAllowedForDisplay(placeId, process.env)) return error(404, 'Not found', NO_STORE);
+  // The pilot allowlist is enforced here, before the database and before Google. A Stay follows the original rule (no list = every
+  // eligible stay). A destination or attraction has no stored record to prove eligibility, so it must be NAMED in the list.
+  const allowed = kind === 'stay' ? isPlaceIdAllowedForDisplay(placeId, process.env) : isPlaceIdExplicitlyAllowedForDisplay(placeId, process.env);
+  if (!allowed) return error(404, 'Not found', NO_STORE);
 
   if (isLocalDevelopment()) return NextResponse.redirect(new URL(pickLocalPlaceholder(placeId), request.url));
   if (isPhotoProxyDisabled(process.env)) return error(503, 'Photo service unavailable', 'public, max-age=30, s-maxage=60');
   const apiKey = process.env.GOOGLE_PLACES_API_KEY;
   if (!apiKey) return error(503, 'Photo service unavailable', NO_STORE);
 
+  // Crawlers: counted always; refused before any database read or Google call only when GOOGLE_PHOTO_PROXY_BOT_POLICY=block (default allow).
+  // The refusal is not cacheable: a shared cache cannot tell a crawler from a visitor.
+  if (isCrawlerUserAgent(request.headers.get('user-agent'))) {
+    recordPhotoMetric('by-place', 'botSeen');
+    if (photoBotPolicy(process.env) === 'block') {
+      recordPhotoMetric('by-place', 'botBlocked');
+      return error(403, 'Not available', NO_STORE);
+    }
+  }
+  recordPhotoMetric('by-place', 'requests');
+
   // Per-client allowance first, so one over-limit client cannot starve everyone else on the instance.
   const client = clientKey(request.headers);
   if (!rateStore.hit(`client:${client}`, limits.perClient, MINUTE_MS)) return failureResponse('rate-limited');
 
   // Eligibility + owner exclusions (fail closed), BEFORE the shared limit and any Google call.
-  let lookup;
-  try {
-    lookup = await getStayByPlaceIdResult(placeId);
-  } catch {
-    return error(503, 'Photo temporarily unavailable', NO_STORE);
+  let eligible;
+  if (kind === 'stay') {
+    let lookup;
+    try {
+      lookup = await getStayByPlaceIdResult(placeId);
+    } catch {
+      return error(503, 'Photo temporarily unavailable', NO_STORE);
+    }
+    if (lookup.status === 'unavailable') return error(503, 'Photo temporarily unavailable', NO_STORE);
+    eligible = eligiblePlaceIdFrom(lookup);
+  } else {
+    // Destination / attraction: explicitly allowlisted (checked above) AND not owner-excluded. The exclusion list is read
+    // fail-closed exactly as the Stay path does: if it cannot be read, nothing is fetched from Google.
+    let excluded: Set<string>;
+    try {
+      excluded = await getActiveExclusionSet('google');
+    } catch {
+      return error(503, 'Photo temporarily unavailable', NO_STORE);
+    }
+    eligible = eligiblePlaceIdForAllowlisted(placeId, { explicitlyAllowlisted: true, notExcluded: !excluded.has(placeId) });
   }
-  if (lookup.status === 'unavailable') return error(503, 'Photo temporarily unavailable', NO_STORE);
-  const eligible = eligiblePlaceIdFrom(lookup);
   if (!eligible) return error(404, 'Photo not found', SHORT_NOT_FOUND);
 
+  const fetchPhoto = async (): Promise<NextResponse> => {
   if (!rateStore.hit('instance', limits.perInstance, MINUTE_MS)) return failureResponse('rate-limited');
 
   const release = gate.tryAcquire();
@@ -147,6 +196,7 @@ export async function GET(request: Request) {
   try {
     // Request 1 of 2: Place Details, `photos` field only. Counted for the validation budget by this single line.
     console.info('[photo-display] google-request kind=place-details');
+    recordPhotoMetric('by-place', 'upstreamDetails');
     const details = await withGoogleBudgetShadow('place-details-metadata', () => fetchFreshPhotos({ placeId: eligible, apiKey, mode: 'fresh', clientKey: client }));
     if (!details.ok) {
       console.error(`[photo-display] place-details failed reason=${details.reason}${details.upstreamStatus ? ` status=${details.upstreamStatus}` : ''}`);
@@ -154,6 +204,14 @@ export async function GET(request: Request) {
     }
     const photo = details.photos[index];
     if (!photo) return error(404, 'Photo not found', SHORT_NOT_FOUND);
+    // Attribution precondition (a Stay card request: no match key, no destination / attraction kind; those pick a photo that has its link before they ask). A listing card shows this image WITHOUT an author line, which Google allows for a thumbnail only while the user can open a
+    // larger version that carries the full attribution and the link to the individual photo on Google Maps (googleMapsUri). The property page's gallery shows a
+    // photo only when it has that link (lib/stayPhotoGallery.ts), so a photo with no link is never served here: there would be nothing to open. A
+    // 404 costs no media request; the card shows its own placeholder.
+    if (kind === 'stay' && matchKey === null && !photo.googleMapsUri) {
+      recordPhotoMetric('by-place', 'notFound');
+      return error(404, 'Photo not found', SHORT_NOT_FOUND);
+    }
     // Detail-page images: serve only if this position still holds the photo whose credit the page displayed. A mismatch
     // (Google reordered its list between the page render and this request) shows no image rather than one with the wrong credit.
     // This check precedes the media request, so a mismatch costs no Place Photos request.
@@ -161,6 +219,7 @@ export async function GET(request: Request) {
 
     // Request 2 of 2: the image, from the name Google returned a moment ago. The key travels only in a header.
     console.info('[photo-display] google-request kind=photo-media');
+    recordPhotoMetric('by-place', 'upstreamMedia');
     let res: Response;
     try {
       res = await withGoogleBudgetShadow('photo-media', () =>
@@ -178,6 +237,7 @@ export async function GET(request: Request) {
     if (!contentType.toLowerCase().startsWith('image/')) return error(502, 'Photo temporarily unavailable', SHORT_ERROR);
     const buffer = await res.arrayBuffer();
 
+    recordPhotoMetric('by-place', 'served');
     const credit = photo.authorAttributions
       .map((author) => author.displayName)
       .join(', ')
@@ -194,4 +254,14 @@ export async function GET(request: Request) {
   } finally {
     release();
   }
+  };
+
+  // The shared response is rebuilt per request from the shared bytes (headers included, so the credit header is the same). Followers make no
+  // Google call and use neither the instance allowance nor a gate slot.
+  const { value: shared, coalesced } = await inFlight.run(`${kind}|${eligible}|${index}|${width}|${matchKey ?? ''}`, async () => {
+    const response = await fetchPhoto();
+    return { status: response.status, headers: Array.from(response.headers.entries()), body: await response.arrayBuffer() };
+  });
+  if (coalesced) recordPhotoMetric('by-place', 'coalesced');
+  return new NextResponse(shared.body, { status: shared.status, headers: shared.headers });
 }

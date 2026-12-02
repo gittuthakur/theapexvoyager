@@ -148,7 +148,7 @@ describe('legitimate photos are unchanged', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('image/jpeg');
-    expect(response.headers.get('cache-control')).toBe('public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800, immutable');
+    expect(response.headers.get('cache-control')).toBe('no-store');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(String(fetchSpy.mock.calls[0][0])).toBe(`https://places.googleapis.com/v1/${OK_NAME}/media?maxWidthPx=640`);
   });

@@ -1,8 +1,9 @@
 import { connectDB } from '@/lib/mongodb';
+import { coordinatesFetchedAt, coordinatesForRead } from '@/lib/googlePlacesRetention';
 import { PlaceCache } from '@/models/PlaceCache';
 import { getHbxDestinationMapping } from '@/config/hbxDestinations.config';
 import { getSampleHotelsForDestination } from './hbxHotels.service';
-import { matchGoogleStaysToHbxHotels, type GoogleStayForMapping } from '../../pricing/hotelMapping.service';
+import { HIGH_CONFIDENCE_NAME_THRESHOLD, matchGoogleStaysToHbxHotels, type GoogleStayForMapping } from '../../pricing/hotelMapping.service';
 import { createPendingCandidate } from '../../pricing/hotelMappingRegistry.service';
 
 /**
@@ -29,6 +30,8 @@ export interface HbxCandidateGenerationSummary {
   refreshed: number;
   skippedNoMatch: number;
   skippedCoordinateAnomaly: number;
+  /** Google coordinates unavailable or expired AND the name alone was not a strong match: nothing is stored for a human to review. */
+  skippedNoCoordinateEvidence: number;
   skippedExistingTerminal: number;
 }
 
@@ -53,17 +56,20 @@ export async function generateHbxCandidatesForDestination(destinationSlug: strin
   const googleStays: GoogleStayForMapping[] = docs.map((doc) => ({
     placeId: doc.placeId,
     name: doc.name,
-    latitude: doc.latitude,
-    longitude: doc.longitude
+    // PlaceCache coordinates are Google data that is kept for under 29 days (the enforced cutoff; Google's limit is 30); an expired pair is not used for matching (lib/googlePlacesRetention.ts).
+    ...coordinatesForRead(doc, process.env)
   }));
 
   const hbxHotels = await getSampleHotelsForDestination(mapping.hbxCode, HBX_CONTENT_SAMPLE_SIZE);
   const results = matchGoogleStaysToHbxHotels(googleStays, hbxHotels);
+  // The time each stay's Google coordinates were really fetched (PlaceCache's clock), so a stored copy inherits it instead of getting a fresh 29 days.
+  const fetchedAt = new Map(docs.map((doc) => [doc.placeId as string, coordinatesFetchedAt(doc, process.env)]));
 
   let created = 0;
   let refreshed = 0;
   let skippedNoMatch = 0;
   let skippedCoordinateAnomaly = 0;
+  let skippedNoCoordinateEvidence = 0;
   let skippedExistingTerminal = 0;
 
   for (const result of results) {
@@ -80,16 +86,24 @@ export async function generateHbxCandidatesForDestination(destinationSlug: strin
       continue;
     }
 
+    // No usable Google coordinates (never stored, or expired at the 29-day cutoff): the match rests on the NAME ALONE. Such a pair is only worth a reviewer's time
+    // when the name is a strong match; a weaker one is skipped. Nothing is ever confirmed automatically either way (only confirmMapping, a human action).
+    const hasCoordinateEvidence = result.googleStay.latitude !== undefined && result.googleStay.longitude !== undefined && result.bestCandidate.distanceMeters !== undefined;
+    if (!hasCoordinateEvidence && result.bestCandidate.nameSimilarity < HIGH_CONFIDENCE_NAME_THRESHOLD) {
+      skippedNoCoordinateEvidence += 1;
+      continue;
+    }
+
     const outcome = await createPendingCandidate({
       googlePlaceId: result.googleStay.placeId,
       destinationSlug,
       provider: 'hbx',
       providerHotelId: String(result.bestCandidate.hbxHotel.hbxCode),
       providerDestinationCode: mapping.hbxCode,
-      googleHotelName: result.googleStay.name,
       providerHotelName: result.bestCandidate.hbxHotel.name,
       googleLatitude: result.googleStay.latitude,
       googleLongitude: result.googleStay.longitude,
+      googleCoordinatesCachedAt: fetchedAt.get(result.googleStay.placeId),
       providerLatitude: result.bestCandidate.hbxHotel.latitude,
       providerLongitude: result.bestCandidate.hbxHotel.longitude,
       nameSimilarity: result.bestCandidate.nameSimilarity,
@@ -116,6 +130,7 @@ export async function generateHbxCandidatesForDestination(destinationSlug: strin
       refreshed,
       skippedNoMatch,
       skippedCoordinateAnomaly,
+      skippedNoCoordinateEvidence,
       skippedExistingTerminal
     }
   };

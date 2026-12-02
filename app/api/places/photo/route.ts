@@ -7,13 +7,17 @@ import { clampPhotoWidth, snapPhotoWidth } from '@/lib/placePhotoUrl';
 import {
   InMemoryRateStore,
   classifyUpstreamBadRequest,
+  createConcurrencyGate,
   clientKey,
   describeUpstreamError,
   isPhotoProxyDisabled,
+  photoMaxConcurrentUpstream,
   photoRateLimits,
   type UpstreamBadRequestKind
 } from '@/lib/photoProxyGuard';
 import { ExclusionLookupError, getActiveExclusionSet } from '@/services/properties/propertyExclusion.service';
+import { createInFlightCoalescer } from '@/lib/photoInFlight';
+import { isCrawlerUserAgent, photoBotPolicy, recordPhotoMetric } from '@/lib/photoRouteMetrics';
 
 const PLACES_API_BASE = 'https://places.googleapis.com/v1';
 
@@ -51,6 +55,14 @@ const PHOTO_NAME_PATTERN = /^places\/[A-Za-z0-9_.=-]{1,255}\/photos\/[A-Za-z0-9_
 // Per serverless instance only: best-effort burst damping, not a spending cap (see lib/photoProxyGuard.ts).
 const rateStore = new InMemoryRateStore();
 const MINUTE_MS = 60_000;
+
+// Cost controls that keep nothing (this route sends `no-store`, so every view reaches Google):
+//  - at most GOOGLE_PHOTO_PROXY_MAX_CONCURRENT_UPSTREAM (default 8) Google fetches run at once on an instance; the rest get a fast 503, which the
+//    page turns into the first-party "Photo unavailable" panel (components/ui/SafeImage.tsx), not a retry storm;
+//  - overlapping requests for the same photo and width share ONE Google fetch while it runs (lib/photoInFlight.ts: not a cache, nothing survives the fetch);
+//  - one aggregate metrics line per minute (lib/photoRouteMetrics.ts: counts only, never a name, key, URL or user agent).
+const upstreamGate = createConcurrencyGate(photoMaxConcurrentUpstream(process.env));
+const inFlight = createInFlightCoalescer<{ status: number; headers: [string, string][]; body: ArrayBuffer }>();
 
 const ERROR_CACHE_NOT_FOUND = 'public, max-age=60, s-maxage=300';
 const ERROR_CACHE_TRANSIENT = 'public, max-age=15, s-maxage=30';
@@ -124,13 +136,26 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Photo service unavailable' }, { status: 503 });
   }
 
+  // Crawlers: counted always; refused before any database read or Google call only when GOOGLE_PHOTO_PROXY_BOT_POLICY=block (default allow).
+  // The refusal is not cacheable: a shared cache cannot tell a crawler from a visitor, so it must never store it.
+  if (isCrawlerUserAgent(request.headers.get('user-agent'))) {
+    recordPhotoMetric('legacy', 'botSeen');
+    if (photoBotPolicy(process.env) === 'block') {
+      recordPhotoMetric('legacy', 'botBlocked');
+      return NextResponse.json({ error: 'Not available' }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+    }
+  }
+  recordPhotoMetric('legacy', 'requests');
+
   const limits = photoRateLimits(process.env);
   // The per-client allowance is checked and counted FIRST. Only a request that passes it may consume the shared
   // per-instance allowance, so one over-limit client cannot exhaust the instance budget and starve other visitors.
   // (Limits: per serverless instance only, and clients behind one shared address, e.g. carrier-grade NAT, share a
   // per-client allowance. See lib/photoProxyGuard.ts.)
-  const tooManyRequests = () =>
-    NextResponse.json({ error: 'Too many photo requests' }, { status: 429, headers: { 'Retry-After': '30', 'Cache-Control': 'no-store' } });
+  const tooManyRequests = () => {
+    recordPhotoMetric('legacy', 'rateLimited');
+    return NextResponse.json({ error: 'Too many photo requests' }, { status: 429, headers: { 'Retry-After': '30', 'Cache-Control': 'no-store' } });
+  };
   if (!rateStore.hit(`client:${clientKey(request.headers)}`, limits.perClient, MINUTE_MS)) return tooManyRequests();
 
   // Fix B — owner exclusions. A property owner's takedown must hold for a direct photo request too, not only for the
@@ -141,7 +166,7 @@ export async function GET(request: Request) {
   // FAILS CLOSED: if the list cannot be read, nothing is fetched from Google. (The service logs the failure itself;
   // this route logs neither the photo name nor the Place ID.)
   // KNOWN LIMIT: this only governs requests that reach this function. A photo already stored in the Vercel CDN, or in a
-  // visitor's browser, under the 30-day success `Cache-Control` below is served from that cache without running this
+  // visitor's browser, under an older 30-day success `Cache-Control` (no longer sent) is served from that cache without running this
   // code, so an exclusion does not remove already-cached bytes. Purging them is a separate, owner-approved operation.
   let excluded: Set<string>;
   try {
@@ -154,7 +179,15 @@ export async function GET(request: Request) {
   }
   if (excluded.has(placeIdOf(name))) return photoNotFound();
 
+  // Everything from here reaches Google, so it runs once per photo while overlapping requests share it (see inFlight above). The per-instance
+  // allowance, the concurrency cap and the Google call are the leader's; a request that shares the fetch makes no Google call and uses neither.
+  const fetchPhotoUpstream = async (): Promise<NextResponse> => {
   if (!rateStore.hit('instance', limits.perInstance, MINUTE_MS)) return tooManyRequests();
+  const releaseUpstream = upstreamGate.tryAcquire();
+  if (!releaseUpstream) {
+    recordPhotoMetric('legacy', 'busy');
+    return NextResponse.json({ error: 'Photo service busy' }, { status: 503, headers: { 'Retry-After': '5', 'Cache-Control': 'no-store' } });
+  }
 
   // No public request input can select this path. An explicit setting is valid only in
   // Vercel Preview; a mistaken setting elsewhere fails closed before the budget boundary
@@ -168,6 +201,7 @@ export async function GET(request: Request) {
   }
 
   try {
+    if (previewMockMode !== 'enabled') recordPhotoMetric('legacy', 'upstreamMedia');
     // The key travels only in the X-Goog-Api-Key request header (same convention as
     // lib/googlePlaces.ts's Text Search calls) — never in the URL itself, so it can't
     // leak into server logs, error messages, or Referer headers the way a `?key=...`
@@ -175,10 +209,8 @@ export async function GET(request: Request) {
     const googleUrl = `${PLACES_API_BASE}/${name}/media?maxWidthPx=${maxWidthPx}`;
     // cache: 'no-store' — Next.js's Data Cache caps a single entry at 2MB, and Places
     // photo bytes routinely exceed that (logged as "items over 2MB cannot be cached").
-    // Opting this one binary fetch out of the Data Cache avoids that warning; the
-    // Cache-Control header below is what actually makes repeat requests from the
-    // *browser* (and any CDN in front of this route) skip the network entirely, so no
-    // real caching behavior is lost.
+    // Opting this one binary fetch out of the Data Cache avoids that warning. The response itself is `no-store` (see the
+    // Cache-Control header below): nothing is cached by Next, the CDN or the browser.
     const res = await withGoogleBudgetShadow('photo-media', () =>
       previewMockMode === 'enabled'
         ? Promise.resolve(new Response(PREVIEW_MOCK_JPEG, { headers: { 'content-type': 'image/jpeg' } }))
@@ -200,6 +232,7 @@ export async function GET(request: Request) {
       // Logging: only the status code is logged, plus, for a 400, one of two fixed labels of our own ('bad-request' or
       // 'ambiguous'). Never the URL, query string, photo name, headers, key or any part of the response body.
       if (res.status === 404) {
+        recordPhotoMetric('legacy', 'notFound');
         return photoNotFound();
       }
       // Google 400 is ambiguous by nature: it is how Google reports an unusable request, and also how it can report an invalid
@@ -230,24 +263,41 @@ export async function GET(request: Request) {
       const configurationProblem = res.status === 401 || res.status === 403 || badRequestKind === 'ambiguous';
       console.error(`[photo-proxy] upstream responded with status ${res.status}${badRequestKind ? ` (${badRequestKind})` : ''}`);
       const cacheControl = badRequestKind === 'bad-request' ? ERROR_CACHE_BAD_REFERENCE : configurationProblem ? ERROR_CACHE_CONFIGURATION : ERROR_CACHE_TRANSIENT;
+      recordPhotoMetric('legacy', 'upstreamFailed');
       return NextResponse.json({ error: 'Photo temporarily unavailable' }, { status: 502, headers: { 'Cache-Control': cacheControl } });
     }
 
     const contentType = res.headers.get('content-type') ?? 'image/jpeg';
     const buffer = await res.arrayBuffer();
 
+    recordPhotoMetric('legacy', 'served');
     return new NextResponse(buffer, {
       status: 200,
       headers: {
         'Content-Type': contentType,
-        // UNCHANGED by P1 (existing behaviour; whether long-lived caching of Google photo bytes is
-        // permitted is an unresolved compliance question — see the P1 report). Not extended here.
-        'Cache-Control': 'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800, immutable'
+        // Google's Place Photos terms say a photo name cannot be cached and can expire, and nothing in them permits keeping the
+        // bytes for 30 days as `immutable`. The photo bytes are therefore not stored by the CDN or the browser (same as the
+        // display-time by-place route), so an exclusion or a withdrawn photo takes effect immediately. Cost: every view of an image
+        // served by this proxy is a Google request (bounded by the route's rate limits).
+        'Cache-Control': 'no-store'
       }
     });
   } catch (error) {
     // Only the error class is logged: fetch errors can carry request details, and none may reach the logs.
     console.error(`[photo-proxy] upstream request failed (${error instanceof Error ? error.name : 'unknown error'})`);
+    recordPhotoMetric('legacy', 'upstreamFailed');
     return NextResponse.json({ error: 'Photo temporarily unavailable' }, { status: 502, headers: { 'Cache-Control': ERROR_CACHE_TRANSIENT } });
+  } finally {
+    releaseUpstream();
   }
+  };
+
+  // Share one Google fetch between overlapping requests for the same photo and width. The response is rebuilt per request from the shared
+  // bytes; nothing is kept once the fetch has finished.
+  const { value: shared, coalesced } = await inFlight.run(`${name}|${maxWidthPx}`, async () => {
+    const response = await fetchPhotoUpstream();
+    return { status: response.status, headers: Array.from(response.headers.entries()), body: await response.arrayBuffer() };
+  });
+  if (coalesced) recordPhotoMetric('legacy', 'coalesced');
+  return new NextResponse(shared.body, { status: shared.status, headers: shared.headers });
 }

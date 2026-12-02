@@ -71,6 +71,8 @@ export interface GoogleAttraction {
   id: string;
   name: string;
   photoUrl?: string;
+  /** Photo credit from the same live Google response (in memory only; see services/providers/google/google.types.ts). */
+  photoCredit?: { authors: Array<{ displayName: string; uri?: string }>; googleMapsUri?: string; flagContentUri?: string };
   rating?: number;
   category?: string;
 }

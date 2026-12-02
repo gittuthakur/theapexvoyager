@@ -52,6 +52,16 @@ export function isPlaceIdAllowedForDisplay(placeId: string, env: Record<string, 
   return pilot === null || pilot.has(placeId);
 }
 
+/**
+ * Destinations and Region attractions have no stored record that could prove eligibility (a stay has a PlaceCache row; an
+ * attraction is not stored at all), so they are NEVER covered by "no pilot list = everything allowed": the Place ID must be
+ * named in GOOGLE_PHOTO_DISPLAY_PILOT_PLACE_IDS. An unset, blank or invalid list allows nothing.
+ */
+export function isPlaceIdExplicitlyAllowedForDisplay(placeId: string, env: Record<string, string | undefined>): boolean {
+  if (photoDisplayMode(env) !== 'display-time') return false;
+  return photoDisplayPilotPlaceIds(env)?.has(placeId) === true;
+}
+
 /** What a listing card should do for a Google-sourced stay. `undefined` means "legacy: render exactly as before". */
 export type CardPhotoMode = 'display-time' | 'unavailable';
 

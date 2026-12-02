@@ -79,6 +79,39 @@ export function photoRateLimits(env: Record<string, string | undefined>) {
   };
 }
 
+export interface ConcurrencyGate {
+  /** Returns a release function, or null when every slot is in use (never waits, never queues). */
+  tryAcquire(): (() => void) | null;
+  readonly active: number;
+}
+
+export function createConcurrencyGate(max: number): ConcurrencyGate {
+  let active = 0;
+  return {
+    tryAcquire() {
+      if (active >= max) return null;
+      active += 1;
+      let released = false;
+      return () => {
+        // Idempotent, so a double release can never open an extra slot.
+        if (released) return;
+        released = true;
+        active -= 1;
+      };
+    },
+    get active() {
+      return active;
+    }
+  };
+}
+
+export const DEFAULT_MAX_CONCURRENT_UPSTREAM = 8;
+
+/** How many Google photo fetches one instance may run at the same time (GOOGLE_PHOTO_PROXY_MAX_CONCURRENT_UPSTREAM). Beyond it a request gets a fast 503. */
+export function photoMaxConcurrentUpstream(env: Record<string, string | undefined>): number {
+  return positiveInt(env.GOOGLE_PHOTO_PROXY_MAX_CONCURRENT_UPSTREAM, DEFAULT_MAX_CONCURRENT_UPSTREAM);
+}
+
 export type UpstreamBadRequestKind = 'bad-request' | 'ambiguous';
 
 // Words that, when they appear in the machine-readable parts of a Google error (status, reason, message), mean the

@@ -2,18 +2,33 @@ import { searchPlaces, placeName, placePhotoUrls, type RawGooglePlace } from '@/
 import { isLocalDevelopment } from '@/lib/env';
 import { googleRegionAttractionsMode } from '@/lib/googleRegionAttractionsMode';
 import { getMockPlaces } from '@/lib/mockPlacesData';
+import { normalizeGooglePhoto } from '@/lib/googlePhotoAttribution';
+import { isPlaceIdExplicitlyAllowedForDisplay, photoDisplayMode } from '@/lib/photoDisplayMode';
+import { photoDisplayKey } from '@/lib/photoDisplayKey';
+import { placePhotoByPlaceUrl } from '@/lib/placePhotoUrl';
 import { withGoogleFallback } from './google.errors';
 import type { GoogleAttraction, GoogleAttractionsResult } from './google.types';
 
 const EMPTY_RESULT: GoogleAttractionsResult = { attractions: [], attribution: undefined };
 
+// Region attractions come from a LIVE Text Search on every render (nothing here is stored), so the photo name in `place.photos`
+// is fresh. What was missing was the photo credit Google requires wherever a photo is shown, which the same response already
+// carries: it is passed to the card in memory, with no extra Google request.
+//
+// In `display-time` mode (GOOGLE_PHOTO_DISPLAY_MODE) a photo name is not put into the page at all: an allowlisted place gets the
+// by-place URL (one Place Details + one media request when the image is actually viewed, the same cost model as stay cards) and
+// every other place gets no image. By default (`legacy`) behaviour is unchanged and no new request is introduced.
 function toAttraction(place: RawGooglePlace): GoogleAttraction {
-  return {
-    id: place.id,
-    name: placeName(place),
-    photoUrl: placePhotoUrls(place)[0],
-    rating: place.rating
-  };
+  const first = normalizeGooglePhoto(place.photos?.[0]);
+  const credit = first && first.authorAttributions.length > 0 ? { authors: first.authorAttributions.map(({ displayName, uri }) => ({ displayName, ...(uri ? { uri } : {}) })), ...(first.googleMapsUri ? { googleMapsUri: first.googleMapsUri } : {}), ...(first.flagContentUri ? { flagContentUri: first.flagContentUri } : {}) } : undefined;
+  const base = { id: place.id, name: placeName(place), rating: place.rating };
+
+  if (photoDisplayMode(process.env) === 'display-time') {
+    if (!first || !isPlaceIdExplicitlyAllowedForDisplay(place.id, process.env)) return base;
+    return { ...base, photoUrl: placePhotoByPlaceUrl(place.id, 0, 640, first.googleMapsUri ? photoDisplayKey(first.googleMapsUri) : undefined, 'attraction'), ...(credit ? { photoCredit: credit } : {}) };
+  }
+  const photoUrl = placePhotoUrls(place)[0];
+  return { ...base, photoUrl, ...(photoUrl && credit ? { photoCredit: credit } : {}) };
 }
 
 /**

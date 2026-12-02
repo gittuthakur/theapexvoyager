@@ -1,10 +1,17 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SafeImage } from '@/components/ui/SafeImage';
 import { StayCard } from '@/components/modules/StaysGrid';
 import { CreditedLightbox, CreditedPhotoGallery } from '@/components/modules/stays/CreditedPhotoGallery';
+import DestinationCard from '@/components/modules/DestinationCard';
+import DestinationHero from '@/components/modules/destinations/DestinationHero';
 import type { CreditedGalleryPhoto } from '@/lib/stayPhotoGallery';
 import type { Stay } from '@/types/stay';
+import type { Destination } from '@/types/destination';
+
+// The hero's two action buttons need the Next.js router, which is not mounted in a static render; they are unrelated to photos.
+vi.mock('@/components/modules/DestinationPlanJourneyButton', () => ({ default: () => null }));
+vi.mock('@/components/modules/WhatsAppEnquireButton', () => ({ default: () => null }));
 
 /**
  * WHY THESE TESTS COUNT URL OCCURRENCES: a display-time photo is `no-store` and each request reaches Google, so it must not be loaded
@@ -77,8 +84,15 @@ describe('SafeImage: everything else is unchanged', () => {
     expect(html).not.toContain('fetchPriority="high"');
   });
 
-  it('a legacy /api/places/photo?name= image with priority keeps its preload and gets no wrapper (existing behaviour)', () => {
+  it('a legacy /api/places/photo?name= image with priority is handled like a by-place one: no preload (it is no-store, so a preload is a second Google request after a failure)', () => {
     const html = renderToStaticMarkup(<SafeImage src={LEGACY} alt="x" width={640} height={384} priority />);
+    expect(html).not.toMatch(/<link[^>]*rel="preload"[^>]*>/);
+    expect(html).toContain('<picture class="contents">');
+    expect(html).toContain('loading="eager"');
+  });
+
+  it('a curated image with priority keeps its preload and gets no wrapper (existing behaviour)', () => {
+    const html = renderToStaticMarkup(<SafeImage src="/images/destination-manali.jpg" alt="x" width={640} height={384} priority />);
     expect(html).toMatch(/<link[^>]*rel="preload"[^>]*>/);
     expect(html).not.toContain('<picture');
   });
@@ -136,6 +150,26 @@ describe('call sites', () => {
     expect(occurrences(html, 'i=1&amp;w=1200')).toBe(1);
     expect(occurrences(html, '<picture')).toBe(1); // only the current photo is eager
     expect(occurrences(html, 'loading="lazy"')).toBe(2); // previous and next
+  });
+
+  const destination: Destination = {
+    slug: 'hadimba',
+    title: 'Hadimba Temple',
+    category: 'Culture',
+    description: 'x',
+    toursCount: 0,
+    placeId: 'ChIJdest',
+    image: '/api/places/photo/by-place?placeId=ChIJdest&i=0&w=1200&k=0123456789abcdef&kind=destination',
+    photoCredit: { authors: [{ displayName: 'Asha Verma' }], googleMapsUri: 'https://www.google.com/maps/photo/1' }
+  };
+
+  it('destination hero and priority destination card: each photo once, no preload', () => {
+    const hero = renderToStaticMarkup(<DestinationHero destination={destination} />);
+    expect(occurrences(hero, 'by-place?placeId=ChIJdest')).toBe(1);
+    expect(placePreloadLinks(hero)).toEqual([]);
+    const card = renderToStaticMarkup(<DestinationCard destination={destination} priority />);
+    expect(occurrences(card, 'by-place?placeId=ChIJdest')).toBe(1);
+    expect(placePreloadLinks(card)).toEqual([]);
   });
 });
 

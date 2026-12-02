@@ -2,15 +2,21 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { GUARDED_DOCUMENT_OPERATIONS, GUARDED_MODEL_OPERATIONS, GUARDED_QUERY_OPERATIONS, GUARD_HOOK_NAME_PREFIX } from '@/lib/photoPersistenceHooks';
+import { DestinationSearchCache } from '@/models/DestinationSearchCache';
+import { PlaceCache } from '@/models/PlaceCache';
 
 /**
- * C3-B1 — persistence RATCHET for Google photo identifiers.
+ * Persistence RATCHET for Google photo identifiers.
  *
- * Google's Place Photos documentation says a photo name cannot be cached. The site currently does persist them (inside
- * `/api/places/photo?name=...` URLs). This test does not say that is acceptable. It records exactly where it happens today
- * as ACKNOWLEDGED LEGACY FINDINGS, and fails if a NEW place starts persisting Google photo identifiers, or if an
- * acknowledged place gains a new source or sink. The list can only shrink: removing a legacy path (good) makes the matching
- * entry stale, and the test then tells you to delete the entry.
+ * Google's Place Photos documentation says a photo name cannot be cached. The two production write paths that used to store them
+ * (the stays refresh into PlaceCache, the destination search into DestinationSearchCache) now go through lib/photoPersistenceGuard.ts,
+ * and both models register it as a last-line hook. This test fails if a NEW place starts producing Google photo values next to a
+ * database write, and, beyond string matching, it checks the REAL write paths:
+ *   - every production use of `placePhotoUrls(...)` is either wrapped in the guard or is on a short reviewed in-memory-only list;
+ *   - each guarded write path imports the guard and calls it on the value it writes;
+ *   - each photo-bearing model registers the guard's hooks;
+ *   - the legacy photo proxy no longer sends a long-lived cache header.
  *
  * HONEST LIMITS. This is a static heuristic over source text, not a proof. It looks for a file that BOTH (a) produces a
  * Google photo value (`placePhotoUrls`, `toProxiedPhotoUrl`, the `/api/places/photo` path, a `photo(s).name` read, a
@@ -152,8 +158,8 @@ interface LegacyWritePath {
   /** Sources and sinks the file is allowed to have. A NEW source or sink in this file fails the test. */
   sources: readonly string[];
   sinks: readonly string[];
-  /** Why it is here. 'legacy-unsafe' = persists Google photo names today. 'reviewed-not-a-photo-sink' = flagged by the heuristic, reviewed, does not persist photo identifiers. */
-  status: 'legacy-unsafe' | 'reviewed-not-a-photo-sink';
+  /** Why it is here. 'guarded' = still writes photo-bearing data, but only through lib/photoPersistenceGuard.ts (checked below). 'reviewed-not-a-photo-sink' = flagged by the heuristic, reviewed, does not persist photo identifiers. */
+  status: 'guarded' | 'reviewed-not-a-photo-sink';
   note: string;
 }
 
@@ -162,22 +168,22 @@ const ACKNOWLEDGED_WRITE_PATHS: readonly LegacyWritePath[] = [
     file: 'lib/staysRefresh.ts',
     sources: ['placePhotoUrls'],
     sinks: ['findOneAndUpdate'],
-    status: 'legacy-unsafe',
-    note: 'Daily refresh cron upserts PlaceCache.photos built by placePhotoUrls(place) (proxy URLs containing Google photo names).'
+    status: 'guarded',
+    note: 'Daily refresh cron upserts PlaceCache.photos; the list is built by photosForPersistence(placePhotoUrls(place)), which removes Google photo references in enforce mode (the default).'
   },
   {
     file: 'lib/destinations.ts',
     sources: ['placePhotoUrls'],
     sinks: ['findOneAndUpdate'],
-    status: 'legacy-unsafe',
-    note: 'mapPlaceToDestination stores proxy photo URLs in DestinationSearchCache.results via findOneAndUpdate (30-day TTL declared on that model).'
+    status: 'guarded',
+    note: 'Destination search caches results in DestinationSearchCache; withoutStoredPhotoNames plus scrubDocumentForPersistence remove Google photo references before the write in enforce mode (the default).'
   }
 ];
 
 /** Photo-like fields declared on models today. A NEW one fails the test. */
 const ACKNOWLEDGED_MODEL_FIELDS: readonly { entry: string; note: string }[] = [
-  { entry: 'models/PlaceCache.ts#photos', note: 'PlaceCache.photos: string[] of proxy URLs containing Google photo names (no TTL on this model in code).' },
-  { entry: 'models/Destination.ts#photos', note: 'Destination.photos: string[]; what populates it in production is not confirmed (no database read was made).' }
+  { entry: 'models/PlaceCache.ts#photos', note: 'PlaceCache.photos: string[]; the model registers the persistence-guard hooks, so no Google photo reference is stored in enforce mode (the default).' },
+  { entry: 'models/Destination.ts#photos', note: 'Destination.photos: curated, first-party photos only (seed scripts hold no Google value: the write-path scan finds none); what is in production was not read.' }
 ];
 
 /**
@@ -185,7 +191,7 @@ const ACKNOWLEDGED_MODEL_FIELDS: readonly { entry: string; note: string }[] = [
  * which uses two read-only helpers to classify values already in memory. Everything else reaches the provenance code only through
  * that summarizer. Add a file here only in the same reviewed change that wires it, so the dependency is never an accident.
  */
-const APPROVED_PROVENANCE_IMPORTERS: readonly string[] = ['lib/photoProvenanceShadow.ts'];
+const APPROVED_PROVENANCE_IMPORTERS: readonly string[] = ['lib/photoPersistenceGuard.ts', 'lib/photoProvenanceShadow.ts'];
 
 /**
  * Production files allowed to import the shadow summarizer (lib/photoProvenanceShadow.ts), i.e. the only two integration points
@@ -195,7 +201,43 @@ const APPROVED_PROVENANCE_IMPORTERS: readonly string[] = ['lib/photoProvenanceSh
 const APPROVED_SHADOW_IMPORTERS: readonly string[] = ['lib/destinations.ts', 'lib/staysRefresh.ts'];
 
 /** Production files allowed to read the persistence mode switch. Same two integration points; nothing else may branch on it. */
-const APPROVED_MODE_IMPORTERS: readonly string[] = ['lib/destinations.ts', 'lib/staysRefresh.ts'];
+const APPROVED_MODE_IMPORTERS: readonly string[] = ['lib/destinations.ts', 'lib/photoPersistenceGuard.ts', 'lib/staysRefresh.ts'];
+
+/** Production files allowed to import the persistence guard: the read/write call sites, the Mongoose hook registrar and the one-off migration (which uses its classifiers to REMOVE data). */
+const APPROVED_GUARD_IMPORTERS: readonly string[] = ['lib/destinations.ts', 'lib/googlePlacesRetentionMigration.ts', 'lib/photoPersistenceHooks.ts', 'lib/stays.ts', 'lib/staysRefresh.ts'];
+
+/** Production files allowed to import the Mongoose hook registrar: exactly the two models that can hold Google photo data. */
+const APPROVED_HOOK_IMPORTERS: readonly string[] = ['models/DestinationSearchCache.ts', 'models/PlaceCache.ts'];
+
+/**
+ * Production files that call `placePhotoUrls(...)` WITHOUT the guard. Each was reviewed: the value stays in memory and is never
+ * passed to a database write unscrubbed. Adding a file here needs a reason.
+ */
+const IN_MEMORY_ONLY_PHOTO_SOURCES: Readonly<Record<string, string>> = {
+  'lib/googlePlaces.ts': 'defines placePhotoUrls',
+  'lib/stays.ts': 'toDevStay: local-development mock stays, rendered and never written',
+  'lib/destinations.ts': 'mapPlaceToDestination: the mapped value passes through withoutStoredPhotoNames and scrubDocumentForPersistence before any write',
+  'services/providers/google/googlePlaces.attractions.ts': 'Region attractions come from a live search per render and are never stored'
+};
+
+const stripped = (source: string): string => stripImports(stripComments(source));
+
+/** Files that call placePhotoUrls( where the call is not directly inside photosForPersistence( and the file is not on the reviewed list. */
+export function findUnguardedPhotoSources(files: Record<string, string>, allowed: Readonly<Record<string, string>>): string[] {
+  const offenders: string[] = [];
+  for (const file of Object.keys(files).sort()) {
+    if (file in allowed) continue;
+    const code = stripped(files[file]);
+    for (const match of code.matchAll(/\bplacePhotoUrls\s*\(/g)) {
+      const before = code.slice(Math.max(0, (match.index ?? 0) - 'photosForPersistence('.length), match.index);
+      if (!/photosForPersistence\(\s*$/.test(before)) {
+        offenders.push(file);
+        break;
+      }
+    }
+  }
+  return offenders;
+}
 
 // ---- the repository-level ratchet --------------------------------------------------------------------------------------------
 
@@ -244,7 +286,7 @@ describe('Google photo persistence ratchet (repository)', () => {
     expect(ACKNOWLEDGED_WRITE_PATHS.length).toBeLessThanOrEqual(2);
     expect(ACKNOWLEDGED_MODEL_FIELDS.length).toBeLessThanOrEqual(2);
     for (const entry of [...ACKNOWLEDGED_WRITE_PATHS, ...ACKNOWLEDGED_MODEL_FIELDS]) expect(entry.note.length).toBeGreaterThan(20);
-    expect(ACKNOWLEDGED_WRITE_PATHS.filter((entry) => entry.status === 'legacy-unsafe').map((entry) => entry.file).sort()).toEqual(['lib/destinations.ts', 'lib/staysRefresh.ts']);
+    expect(ACKNOWLEDGED_WRITE_PATHS.filter((entry) => entry.status === 'guarded').map((entry) => entry.file).sort()).toEqual(['lib/destinations.ts', 'lib/staysRefresh.ts']);
   });
 
   const importersOf = (moduleName: string) =>
@@ -254,11 +296,92 @@ describe('Google photo persistence ratchet (repository)', () => {
       .map(([file]) => file)
       .sort();
 
-  it('the shadow summarizer is imported by exactly the two approved integration files, and nowhere else', () => {
+  // ---- the REAL write paths (not just known strings) ----
+
+  it('every production use of placePhotoUrls is wrapped in photosForPersistence, or is on the reviewed in-memory-only list', () => {
+    expect(
+      findUnguardedPhotoSources(files, IN_MEMORY_ONLY_PHOTO_SOURCES),
+      'A new placePhotoUrls( use: wrap it in photosForPersistence( if it can reach a write, or review it and add it to IN_MEMORY_ONLY_PHOTO_SOURCES.'
+    ).toEqual([]);
+    for (const file of Object.keys(IN_MEMORY_ONLY_PHOTO_SOURCES)) expect(files[file], file + ' no longer exists: remove it from IN_MEMORY_ONLY_PHOTO_SOURCES').toBeDefined();
+  });
+
+  it('the stays refresh write goes through the guard: photos are built by photosForPersistence and written without the keep-old-photos rule in enforce mode', () => {
+    const code = stripped(files['lib/staysRefresh.ts']);
+    expect(code).toMatch(/photos:\s*photosForPersistence\(\s*placePhotoUrls\(place\)\s*,\s*process\.env\s*\)/);
+    expect(code).toMatch(/isPhotoPersistenceEnforced\(process\.env\)/);
+    expect(code).toMatch(/PlaceCache\.findOneAndUpdate\([^;]*enforced \? doc : omitEmptyPhotos\(doc\)/);
+  });
+
+  it('the destination cache write goes through the guard, and the response path drops stored names from older records', () => {
+    const code = stripped(files['lib/destinations.ts']);
+    expect(code).toMatch(/scrubDocumentForPersistence\(\s*mapped\s*,\s*process\.env\s*\)/);
+    expect(code).toMatch(/DestinationSearchCache\.findOneAndUpdate\(\{ location: key \}, \{ location: key, results: persisted\.value \}/);
+    expect(code).not.toMatch(/results:\s*mapped\b/); // the unscrubbed list is never what is written
+    expect(code).toMatch(/destinationForPersistence\(/);
+    expect(code).toMatch(/storedDestinationForRead\(/);
+  });
+
+  it('the stay read path scrubs older stored photos (toStay)', () => {
+    expect(stripped(files['lib/stays.ts'])).toMatch(/photos:\s*storedPhotosForRead\(storedPhotoUrls\(doc\.photos\),\s*process\.env\)/);
+  });
+
+  it('both photo-bearing cache models call the hook registrar (source check; the registered hooks themselves are checked below)', () => {
+    for (const file of ['models/PlaceCache.ts', 'models/DestinationSearchCache.ts']) expect(stripped(files[file]), file).toMatch(/registerPhotoPersistenceGuard\(\w+Schema\)/);
+  });
+
+  it('the hook registrar is imported by exactly the two guarded models, and nowhere else', () => {
+    expect(importersOf('photoPersistenceHooks')).toEqual([...APPROVED_HOOK_IMPORTERS].sort());
+  });
+
+  it('production code never writes through the raw driver on a guarded model (Model.collection / Model.db.collection / bulkSave), which no hook can see', () => {
+    const rawDriver = /\b(?:PlaceCache|DestinationSearchCache)\s*\.\s*(?:collection\s*\.\s*(?:insert\w*|update\w*|replace\w*|bulkWrite|findOneAnd\w+|save)\b|db\s*\.\s*collection\b|bulkSave\b)/;
+    const offenders = Object.keys(files).filter((file) => rawDriver.test(stripped(files[file])));
+    expect(offenders, 'Raw-driver writes on PlaceCache / DestinationSearchCache bypass the persistence guard. Use a Mongoose write method.').toEqual([]);
+    // the same scanner on synthetic code, so a broken regex cannot pass silently
+    expect(rawDriver.test('await PlaceCache.collection.insertOne(doc)')).toBe(true);
+    expect(rawDriver.test('await DestinationSearchCache.db.collection("x").updateOne({})')).toBe(true);
+    expect(rawDriver.test('PlaceCache.collection.name')).toBe(false);
+  });
+
+  it('the integration suite exercises every operation the guard claims, on both models, against a real MongoDB (it reads the stored document back)', () => {
+    const source = readFileSync(path.join(ROOT, 'models/photoPersistence.integration.test.ts'), 'utf8');
+    for (const needle of ['create (save)', 'insertMany', 'findOneAndUpdate', 'findOneAndReplace', 'updateOne', 'updateMany', 'replaceOne', 'bulkWrite', "dotted", '$push', '$addToSet', '$setOnInsert', 'PIPELINE', 'collection.insertOne']) {
+      expect(source, 'integration suite no longer covers: ' + needle).toContain(needle);
+    }
+    expect(source).toContain('rawPlace');
+    expect(source).toContain('rawSearch');
+    expect(source).toContain('photo-persistence-test'); // the disposable database name and its safety gate
+    expect(source).toContain('Refusing to run: not connected to the disposable test instance.');
+  });
+
+  it('the persistence guard is imported by exactly the approved call sites and the hook registrar, and nowhere else', () => {
+    expect(importersOf('photoPersistenceGuard')).toEqual([...APPROVED_GUARD_IMPORTERS].sort());
+  });
+
+  it('the guard itself is not a persistence sink and not a source of Google photo values', () => {
+    expect(scanWritePaths({ 'lib/photoPersistenceGuard.ts': files['lib/photoPersistenceGuard.ts'] })).toEqual([]);
+  });
+
+  it('the legacy photo proxy no longer sends a long-lived or immutable cache header for Google photo bytes', () => {
+    const route = stripped(files['app/api/places/photo/route.ts']);
+    expect(route).not.toMatch(/immutable/);
+    expect(route).not.toMatch(/max-age=2592000/);
+    expect(route).toMatch(/'Cache-Control':\s*'no-store'/);
+    const byPlace = stripped(files['app/api/places/photo/by-place/route.ts']);
+    expect(byPlace).not.toMatch(/immutable/);
+    expect(byPlace).toMatch(/no-store/);
+  });
+
+  it('the default is enforce: an unset environment cannot select an opt-out', () => {
+    expect(stripped(files['lib/photoPersistenceMode.ts'])).toMatch(/return 'enforce';\s*\}/);
+  });
+
+  it('the shadow summarizer is imported by exactly the approved files, and nowhere else', () => {
     expect(importersOf('photoProvenanceShadow')).toEqual([...APPROVED_SHADOW_IMPORTERS].sort());
   });
 
-  it('the persistence mode switch is read by exactly the two approved integration files, and nowhere else', () => {
+  it('the persistence mode switch is read by exactly the approved files, and nowhere else', () => {
     expect(importersOf('photoPersistenceMode')).toEqual([...APPROVED_MODE_IMPORTERS].sort());
   });
 
@@ -342,5 +465,35 @@ describe('scanner behaviour (synthetic sources)', () => {
     const model = `const Schema = { name: String, photoNames: [String], /* photos: removed */ };`;
     expect(scanModelPhotoFields({ 'models/Thing.ts': model, 'lib/x.ts': 'photos: []' })).toEqual(['models/Thing.ts#photoNames']);
     expect(scanModelPhotoFields({ 'models/Safe.ts': 'const s = { name: String, images: [String] };' })).toEqual([]);
+  });
+});
+
+describe('findUnguardedPhotoSources (synthetic sources)', () => {
+  it('accepts a wrapped call and flags an unwrapped one in a file that is not on the list', () => {
+    const wrapped = 'const photos = photosForPersistence(placePhotoUrls(place), process.env);';
+    const raw = 'const photos = placePhotoUrls(place);';
+    expect(findUnguardedPhotoSources({ 'lib/ok.ts': wrapped }, {})).toEqual([]);
+    expect(findUnguardedPhotoSources({ 'lib/bad.ts': raw }, {})).toEqual(['lib/bad.ts']);
+    expect(findUnguardedPhotoSources({ 'lib/bad.ts': raw }, { 'lib/bad.ts': 'reviewed' })).toEqual([]);
+  });
+  it('ignores a mention in a comment or an import', () => {
+    expect(findUnguardedPhotoSources({ 'lib/c.ts': "// placePhotoUrls(place) is gone\nimport { placePhotoUrls } from '@/lib/googlePlaces';" }, {})).toEqual([]);
+  });
+  it('a wrapped call elsewhere in the file does not excuse a raw one', () => {
+    const both = 'const a = photosForPersistence(placePhotoUrls(p), env); const b = placePhotoUrls(p);';
+    expect(findUnguardedPhotoSources({ 'lib/d.ts': both }, {})).toEqual(['lib/d.ts']);
+  });
+});
+
+describe('registered Mongoose hooks (behavioural: read from the real schemas, not from source text)', () => {
+  type HookHost = { schema: { s: { hooks: { _pres: Map<string, Array<{ fn: { name: string } }>> } } } };
+  const guardHooks = (model: unknown, operation: string) => ((model as HookHost).schema.s.hooks._pres.get(operation) ?? []).filter((hook) => hook.fn.name.startsWith(GUARD_HOOK_NAME_PREFIX));
+  const claimed = [...GUARDED_QUERY_OPERATIONS, ...GUARDED_DOCUMENT_OPERATIONS, ...GUARDED_MODEL_OPERATIONS];
+
+  it.each([
+    ['PlaceCache', PlaceCache],
+    ['DestinationSearchCache', DestinationSearchCache]
+  ])('%s has exactly one guard hook for every claimed write operation', (_name, model) => {
+    for (const operation of claimed) expect(guardHooks(model, operation), operation).toHaveLength(1);
   });
 });

@@ -4,6 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { SafeImage } from '@/components/ui/SafeImage';
+import { MediaPlaceholder } from '@/components/ui/MediaPlaceholder';
+import { canShowImageWithoutCredit } from '@/lib/destinationPhoto';
 import { seasons } from '@/config/seasons.config';
 import { fadeInUp, viewportOnce } from '@/lib/motion';
 import { cn } from '@/lib/utils';
@@ -87,7 +89,12 @@ function SeasonalDestinationCard({ destination, seasonLabel }: { destination: De
       className="cursor-hover group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all duration-300 ease-in-out hover:-translate-y-1 hover:shadow-md"
     >
       <span className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl">
-        <SafeImage src={destination.image} alt={destination.title} fill sizes="64px" className="object-cover" loading="lazy" />
+        {/* A 64px thumbnail cannot carry a visible Google photo credit, so a Google photo is never shown here. */}
+        {canShowImageWithoutCredit(destination) ? (
+          <SafeImage src={destination.image} alt={destination.title} fill sizes="64px" className="object-cover" loading="lazy" />
+        ) : (
+          <MediaPlaceholder fill />
+        )}
       </span>
       <div className="min-w-0">
         <p className="font-semibold text-slate-900">{destination.title}</p>

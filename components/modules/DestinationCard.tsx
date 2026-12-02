@@ -8,6 +8,8 @@ import { SafeImage } from '@/components/ui/SafeImage';
 import { MediaPlaceholder } from '@/components/ui/MediaPlaceholder';
 import { fadeInUp, viewportOnce } from '@/lib/motion';
 import { DESTINATIONS_WITHOUT_VERIFIED_IMAGE } from '@/config/destinationImageOverrides';
+import { destinationImageState } from '@/lib/destinationPhoto';
+import { DestinationPhotoCredit } from '@/components/modules/destinations/DestinationPhotoCredit';
 import type { Destination, DestinationStats } from '@/types';
 
 export interface DestinationCardProps {
@@ -25,7 +27,9 @@ export default function DestinationCard({ destination, stats, className, priorit
   const topBadge = destination.badge ?? destination.category;
   const styleChips = destination.travelStyles?.slice(0, 2) ?? [];
   const hasStatsRow = Boolean(stats?.startingPrice) || Boolean(stats?.journeyCount) || Boolean(stats?.stayCount);
-  const hasVerifiedImage = !DESTINATIONS_WITHOUT_VERIFIED_IMAGE.has(destination.slug);
+  // A display-time Google photo is rendered only WITH its credit; one without a credit shows the placeholder instead.
+  const imageState = destinationImageState(destination);
+  const hasVerifiedImage = !DESTINATIONS_WITHOUT_VERIFIED_IMAGE.has(destination.slug) && imageState !== 'blocked';
 
   return (
     <motion.div
@@ -36,6 +40,7 @@ export default function DestinationCard({ destination, stats, className, priorit
       whileHover={{ y: -6, transition: { type: 'spring', stiffness: 300, damping: 22 } }}
       className={className}
     >
+      <div className="relative" data-photo-credit-scope>
       <Link
         href={href}
         className="group relative block h-96 w-full overflow-hidden rounded-2xl bg-slate-950/70 shadow-xl transition-shadow duration-300 hover:shadow-apex-500/20"
@@ -112,6 +117,9 @@ export default function DestinationCard({ destination, stats, className, priorit
           </div>
         </div>
       </Link>
+      {/* Beside the card link, never inside it (links cannot nest). Only for a credited Google photo that is actually shown. */}
+      {hasVerifiedImage && imageState === 'credited' ? <DestinationPhotoCredit credit={destination.photoCredit} className="absolute left-3 top-14 z-20 max-w-[85%]" /> : null}
+      </div>
     </motion.div>
   );
 }

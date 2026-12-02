@@ -22,6 +22,8 @@ export interface DetailHeroProps {
    *  elsewhere (e.g. a sticky booking sidebar). */
   actions?: ReactNode;
   imageSizes?: string;
+  /** A credit for the hero image (e.g. a Google photo author), shown top-right over the image. Omitted by every existing caller. */
+  imageCredit?: ReactNode;
   className?: string;
 }
 
@@ -49,10 +51,11 @@ export default function DetailHero({
   meta,
   actions,
   imageSizes = '100vw',
+  imageCredit,
   className
 }: DetailHeroProps) {
   return (
-    <section className={cn('relative isolate overflow-hidden rounded-[2rem] border border-slate-200 bg-slate-900', className)}>
+    <section className={cn('relative isolate overflow-hidden rounded-[2rem] border border-slate-200 bg-slate-900', className)} {...(imageCredit ? { 'data-photo-credit-scope': '' } : {})}>
       <div className="absolute inset-0">
         {imagePlaceholderLabel ? (
           <MediaPlaceholder label={imagePlaceholderLabel} icon={Mountain} fill />
@@ -61,6 +64,8 @@ export default function DetailHero({
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/50 to-slate-950/10" />
       </div>
+
+      {imageCredit && !imagePlaceholderLabel ? <div className="absolute right-4 top-4 z-20 max-w-[80%]">{imageCredit}</div> : null}
 
       <div className="relative flex min-h-[430px] flex-col justify-end gap-3 px-6 py-8 text-white sm:h-[460px] sm:px-10 sm:py-10 lg:h-[500px] lg:py-12">
         {breadcrumb}

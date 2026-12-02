@@ -93,7 +93,7 @@ afterEach(() => {
 });
 
 describe('legacy mode (default): exactly the behaviour before this change', () => {
-  it.each([undefined, '', '  ', 'legacy'])('mode %j writes the stored photo arrays and adds nothing to the summary', async (mode) => {
+  it.each(['legacy'])('mode %j writes the stored photo arrays and adds nothing to the summary', async (mode) => {
     arrange();
     const run = await runRefresh(mode);
     const groups = run.summary.searchGroupsAttempted;
@@ -108,7 +108,7 @@ describe('legacy mode (default): exactly the behaviour before this change', () =
 describe('shadow mode changes nothing that is written, requested or returned to the database', () => {
   it('writes byte-identical documents, makes identical Google requests and identical database calls', async () => {
     arrange();
-    const legacy = await runRefresh(undefined);
+    const legacy = await runRefresh('legacy');
     arrange();
     const shadow = await runRefresh('shadow');
     expect(shadow.writes).toEqual(legacy.writes);
@@ -134,7 +134,7 @@ describe('shadow mode changes nothing that is written, requested or returned to 
 
   it('the summary is identical to legacy apart from the one added aggregate key', async () => {
     arrange();
-    const legacy = await runRefresh(undefined);
+    const legacy = await runRefresh('legacy');
     arrange();
     const shadow = await runRefresh('shadow');
     const { photoProvenanceShadow, ...rest } = shadow.summary;
@@ -155,7 +155,7 @@ describe('shadow mode changes nothing that is written, requested or returned to 
 
   it('does not schedule an extra run: the due and attempted group counts are unchanged', async () => {
     arrange();
-    const legacy = await runRefresh(undefined);
+    const legacy = await runRefresh('legacy');
     arrange();
     const shadow = await runRefresh('shadow');
     expect(shadow.summary.dueGroupCount).toBe(legacy.summary.dueGroupCount);
@@ -204,7 +204,7 @@ describe('shadow statistics', () => {
       { id: 'm4', name: 'M4', formattedAddress: 'Manali', photoUrls: [proxy(NAME_A), null, 5, ''] }
     ];
     arrange([MANALI], messy);
-    const legacy = await runRefresh(undefined);
+    const legacy = await runRefresh('legacy');
     arrange([MANALI], messy);
     const shadow = await runRefresh('shadow');
     expect(shadow.writes).toEqual(legacy.writes);
@@ -219,15 +219,17 @@ describe('shadow statistics', () => {
   });
 });
 
-describe('unknown and reserved modes stay legacy', () => {
-  it.each(['stop-new-writes', 'enforce', 'ENFORCE', 'disabled', 'fresh', 'true', 'shadows', 'shadow;enforce'])('mode %j behaves exactly like legacy', async (mode) => {
+describe('unset, unknown and reserved modes ENFORCE (they never fall back to legacy)', () => {
+  it.each([undefined, '', '  ', 'stop-new-writes', 'enforce', 'ENFORCE', 'disabled', 'fresh', 'true', 'shadows', 'shadow;enforce'])('mode %j writes no Google photo reference and no shadow summary', async (mode) => {
     arrange();
-    const legacy = await runRefresh(undefined);
-    arrange();
-    const other = await runRefresh(mode);
-    expect(other.writes).toEqual(legacy.writes);
-    expect(other.searches).toEqual(legacy.searches);
-    expect('photoProvenanceShadow' in other.summary).toBe(false);
+    const run = await runRefresh(mode);
+    expect(run.writes.length).toBeGreaterThan(0);
+    const photoFields = run.writes.map((call) => (call[1] as { photos?: string[] }).photos);
+    expect(photoFields.every((photos) => Array.isArray(photos))).toBe(true); // always written (even empty), so an older stored name is overwritten
+    expect(JSON.stringify(run.writes)).not.toContain('/api/places/photo');
+    expect(JSON.stringify(run.writes)).not.toContain('AUacSh');
+    expect(photoFields.some((photos) => photos?.includes('https://cdn.example.com/own.jpg'))).toBe(true); // first-party photo kept
+    expect('photoProvenanceShadow' in run.summary).toBe(false);
   });
 });
 
@@ -235,7 +237,7 @@ describe('logging and owner exclusions', () => {
   it('writes no photo identifier to any log in either mode, and no shadow line at all in legacy', async () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
     arrange();
-    await runRefresh(undefined);
+    await runRefresh('legacy');
     arrange();
     await runRefresh('shadow');
     const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
@@ -246,7 +248,7 @@ describe('logging and owner exclusions', () => {
   it('owner exclusions are unchanged: an excluded place is never written, in either mode', async () => {
     filterOutExcludedPlacesMock.mockImplementation(async (_provider, items: Array<{ placeId: string }>) => items.filter((item) => item.placeId !== 'place-1'));
     arrange();
-    const legacy = await runRefresh(undefined);
+    const legacy = await runRefresh('legacy');
     arrange();
     const shadow = await runRefresh('shadow');
     const ids = (run: typeof legacy) => run.writes.map((call) => (call[0] as { placeId: string }).placeId);
@@ -259,7 +261,7 @@ describe('logging and owner exclusions', () => {
 describe('a failing shadow classifier can never break a refresh', () => {
   it('still refreshes, writes identical documents and reports no error when the summarizer throws', async () => {
     arrange();
-    const legacy = await runRefresh(undefined);
+    const legacy = await runRefresh('legacy');
 
     vi.resetModules();
     vi.doMock('@/lib/photoProvenanceShadow', async (importOriginal) => ({
