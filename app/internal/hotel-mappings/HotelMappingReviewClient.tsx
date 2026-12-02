@@ -11,10 +11,14 @@ export interface SerializedMapping {
   provider: string;
   providerHotelId: string;
   providerDestinationCode: string;
-  googleHotelName: string;
+  /** Read from PlaceCache at display time (never stored on the mapping). Absent when that place is no longer cached. */
+  googleHotelName?: string;
   providerHotelName: string;
+  /** Shown only while under 29 days old (the enforced cutoff; Google's limit is 30 consecutive calendar days; lib/googlePlacesRetention.ts). */
   googleLatitude?: number;
   googleLongitude?: number;
+  /** True when Google's coordinates are not available (never stored, or 29 days old or older): the match then rests on the name alone. */
+  googleCoordinatesUnavailable?: boolean;
   providerLatitude?: number;
   providerLongitude?: number;
   nameSimilarity: number;
@@ -40,8 +44,10 @@ interface Props {
 // Display-only labeling — mirrors the exact HIGH_CONFIDENCE thresholds the scorer uses
 // (services/pricing/hotelMapping.service.ts), but never touches the stored `status`.
 // The reviewer is the only thing that can ever change status.
-function displayClassification(row: SerializedMapping): 'strong' | 'coordinate_warning' | 'needs_review' {
+function displayClassification(row: SerializedMapping): 'strong' | 'coordinate_warning' | 'no_coordinates' | 'needs_review' {
   if (row.hasCoordinateAnomaly) return 'coordinate_warning';
+  // Without Google coordinates the evidence is the name alone: never labelled strong, whatever the name score is.
+  if (row.googleCoordinatesUnavailable || row.googleLatitude === undefined || row.googleLongitude === undefined) return 'no_coordinates';
   if (row.nameSimilarity >= HIGH_CONFIDENCE_NAME_THRESHOLD && row.distanceMeters !== undefined && row.distanceMeters <= HIGH_CONFIDENCE_DISTANCE_METERS) {
     return 'strong';
   }
@@ -51,12 +57,14 @@ function displayClassification(row: SerializedMapping): 'strong' | 'coordinate_w
 const CLASSIFICATION_LABEL: Record<ReturnType<typeof displayClassification>, string> = {
   strong: 'Strong candidate',
   coordinate_warning: 'Coordinate warning',
+  no_coordinates: 'No Google coordinates: name-only evidence',
   needs_review: 'Needs careful review'
 };
 
 const CLASSIFICATION_CLASS: Record<ReturnType<typeof displayClassification>, string> = {
   strong: 'bg-green-100 text-green-800 border-green-300',
   coordinate_warning: 'bg-red-100 text-red-800 border-red-300',
+  no_coordinates: 'bg-amber-100 text-amber-900 border-amber-400',
   needs_review: 'bg-amber-100 text-amber-800 border-amber-300'
 };
 
@@ -242,7 +250,7 @@ export default function HotelMappingReviewClient({ pending, confirmed, rejected,
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-semibold">
-                    {row.googleHotelName} <span className="font-normal text-slate-500">↔</span> {row.providerHotelName}
+                    {row.googleHotelName ?? 'Name unavailable (place not cached)'} <span className="font-normal text-slate-500">↔</span> {row.providerHotelName}
                   </p>
                   <p className="text-slate-600">
                     {row.provider.toUpperCase()} · {row.destinationSlug} ({row.providerDestinationCode})

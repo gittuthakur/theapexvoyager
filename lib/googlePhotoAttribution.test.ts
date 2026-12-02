@@ -281,8 +281,8 @@ describe('unchanged Google API usage and existing behaviour', () => {
     expect(route).toContain(`const PHOTO_NAME_PATTERN = ${PHOTO_RESOURCE_NAME_PATTERN.toString()};`);
   });
 
-  it('the photo proxy, cache headers and Google Maps attribution component are untouched by this change', () => {
-    expect(read('app/api/places/photo/route.ts')).toContain("'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800, immutable'");
+  it('the photo proxy, Google Maps attribution component is untouched by this change, and the proxy no longer sends a long-lived cache header', () => {
+    expect(read('app/api/places/photo/route.ts')).toContain("'Cache-Control': 'no-store'");
     expect(read('components/ui/GoogleMapsAttribution.tsx')).toContain('GOOGLE_MAPS_LOGO_ASSETS');
   });
 

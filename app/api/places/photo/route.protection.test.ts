@@ -121,7 +121,7 @@ describe('valid requests keep their behaviour', () => {
     expect(url).toBe(`https://places.googleapis.com/v1/${NAME}/media?maxWidthPx=640`);
     expect(url).not.toContain(TEST_KEY);
     expect((init.headers as Record<string, string>)['X-Goog-Api-Key']).toBe(TEST_KEY);
-    expect(res.headers.get('Cache-Control')).toBe('public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800, immutable');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
 
   it('every bucket width is accepted, and an omitted width still defaults to 800', async () => {
@@ -312,11 +312,11 @@ describe('upstream failures are answered once and never retried', () => {
     });
   });
 
-  it('a successful upstream response keeps the 30-day immutable cache header', async () => {
+  it('a successful upstream response is not cached by the CDN or the browser (no-store)', async () => {
     vi.spyOn(global, 'fetch').mockResolvedValue(okImage());
     const res = await GET(req(q(NAME, '&w=640')));
     expect(res.status).toBe(200);
-    expect(res.headers.get('Cache-Control')).toBe('public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800, immutable');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
 
   it.each([429, 500, 503])('Google %i is a briefly-cached 502 after a single attempt', async (status) => {

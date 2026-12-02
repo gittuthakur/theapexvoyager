@@ -53,7 +53,7 @@ describe('Preview-only photo media mock boundary', () => {
     const response = await GET(request());
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('image/jpeg');
-    expect(response.headers.get('cache-control')).toBe('public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800, immutable');
+    expect(response.headers.get('cache-control')).toBe('no-store');
     const bytes = Buffer.from(await response.arrayBuffer());
     expect(bytes.equals(Buffer.from(PREVIEW_MOCK_JPEG))).toBe(true);
     expect(bytes.length).toBe(265);

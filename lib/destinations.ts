@@ -4,6 +4,8 @@ import { DestinationSearchCache } from '@/models/DestinationSearchCache';
 import { Destination as DestinationModel, type DestinationDocument } from '@/models/Destination';
 import { searchDestinations, placeName, placePhotoUrls, type RawGooglePlace } from '@/lib/googlePlaces';
 import { photoPersistenceMode } from '@/lib/photoPersistenceMode';
+import { destinationForPersistence, scrubDocumentForPersistence, storedDestinationForRead } from '@/lib/photoPersistenceGuard';
+
 import { logPhotoShadowSummary, summarizePhotoShadow } from '@/lib/photoProvenanceShadow';
 import { isRecentFailure, markFailure } from '@/lib/negativeCache';
 import { isLocalDevelopment } from '@/lib/env';
@@ -122,6 +124,9 @@ function mapPlaceToDestination(place: RawGooglePlace, location: string): Destina
   };
 }
 
+// The same image `mapPlaceToDestination` has always used for a Google place without a photo (read lazily: never at import time).
+const noGooglePhotoImage = (): string => mockDestinations[0]?.image ?? '';
+
 /** `unavailable` is true only when the owner-exclusion list could not be read: Google-sourced results are then
  *  withheld entirely (fail closed) — never returned, never written to the cache — and callers must not cache it. */
 export interface DestinationsLookup {
@@ -168,14 +173,15 @@ export async function getDestinationsForLocationResult(location: string, options
   try {
     const cached = await DestinationSearchCache.findOne({ location: key }).lean();
     // A document cached before a property was excluded is filtered on every read too.
-    if (cached) return { destinations: Array.isArray(cached.results) ? visible(cached.results as Destination[]) : [] };
+    if (cached) return { destinations: Array.isArray(cached.results) ? visible(cached.results as Destination[]).map((item) => storedDestinationForRead(item, noGooglePhotoImage(), process.env)) : [] };
 
     if (!liveSearch || isLiveDestinationSearchDisabled()) return mockFallback();
     if (isRecentFailure(failureKey)) return mockFallback();
 
     const rawPlaces = await searchDestinations(location, apiKey);
     // Only the filtered list is ever written, so an excluded place is never persisted by this path.
-    const mapped = visible(rawPlaces.map((place) => mapPlaceToDestination(place, location)));
+    // In display-time mode `mapped` is the version that is stored: no photo name in it (see withoutStoredPhotoNames).
+    const mapped = visible(rawPlaces.map((place) => mapPlaceToDestination(place, location))).map((item) => destinationForPersistence(item, noGooglePhotoImage(), process.env));
     // Shadow monitoring (opt-in, default off): ONE numbers-only log line about the photo values about to be cached. Nothing about the
     // cache write, the returned destinations or any response changes, and this public path exposes no statistics.
     try {
@@ -183,7 +189,10 @@ export async function getDestinationsForLocationResult(location: string, options
     } catch {
       // Monitoring must never turn a good search into the mock-data fallback: ignore any failure and continue exactly as in legacy mode.
     }
-    await DestinationSearchCache.findOneAndUpdate({ location: key }, { location: key, results: mapped }, { upsert: true });
+    // Backstop for the write: in enforce mode anything still carrying a Google photo reference is removed (normally nothing is).
+    const persisted = scrubDocumentForPersistence(mapped, process.env);
+    if (persisted.removed > 0) console.warn(`[photo-persistence] destination cache write: removed ${persisted.removed} Google photo reference(s)`);
+    await DestinationSearchCache.findOneAndUpdate({ location: key }, { location: key, results: persisted.value }, { upsert: true });
     return { destinations: mapped };
   } catch (error) {
     console.error(`Failed to fetch destinations for "${location}" from Google Places — falling back to mock data`, error);

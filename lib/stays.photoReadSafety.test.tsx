@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Same mocks as lib/stays.test.ts: no MongoDB and no Google, so these tests cannot read or write real data or call any API.
 const {
@@ -84,7 +84,13 @@ function docWithoutPhotos(overrides: Record<string, unknown> = {}) {
   return doc;
 }
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 beforeEach(() => {
+  // The tests above this point pin how stored photos are read in the explicit legacy opt-out; enforcement has its own tests at the end.
+  vi.stubEnv('GOOGLE_PHOTO_PERSISTENCE_MODE', 'legacy');
   placeCacheFindMock.mockReset();
   placeCacheFindOneAndUpdateMock.mockReset();
   placeCacheAggregateMock.mockReset();
@@ -247,5 +253,66 @@ describe('curated stays are unaffected', () => {
     const stay = hotelToStay(hotel, 'manali');
     expect(stay.photos).toEqual(['/images/a.jpg', '/images/b.jpg']);
     expect(stay.source).toBe('curated');
+  });
+});
+
+describe('persistence enforcement (the default): a record stored BEFORE enforcement never serves a Google photo reference', () => {
+  const NAME = 'places/ChIJold/photos/AUacShStoredTokenAAAA';
+  const google = '/api/places/photo?name=' + encodeURIComponent(NAME) + '&w=1200';
+  const own = 'https://cdn.example.com/own.jpg';
+
+  it.each([undefined, '', 'enforce', 'garbage'])('mode %j: toStay drops stored Google photo URLs, keeps first-party ones in order', (mode) => {
+    vi.stubEnv('GOOGLE_PHOTO_PERSISTENCE_MODE', mode as string);
+    const stay = toStay({ ...cacheDoc(), photos: [google, own, '/images/local.jpg', google] } as never);
+    expect(stay.photos).toEqual([own, '/images/local.jpg']);
+    expect(JSON.stringify(stay)).not.toContain('AUacSh');
+  });
+
+  it('a record with only Google photo URLs becomes photo-less, and renders the existing no-photo panel instead of a dead image', () => {
+    vi.stubEnv('GOOGLE_PHOTO_PERSISTENCE_MODE', '');
+    const html = renderToStaticMarkup(<StayCard stay={toStay(cacheDoc({ photos: [google] }) as never)} />);
+    expect(html).not.toContain('AUacSh');
+    expect(html).not.toContain('api/places/photo');
+    expect(html).toContain('No photo available');
+  });
+
+  it('getStaysForDestination (cache hit) returns the same scrubbed photos', async () => {
+    vi.stubEnv('GOOGLE_PHOTO_PERSISTENCE_MODE', '');
+    placeCacheFindMock.mockReturnValue({ lean: () => Promise.resolve([cacheDoc({ photos: [google, own] })]) });
+    const { stays } = await getStaysForDestination('manali', 'Manali', ['hotel']);
+    expect(JSON.stringify(stays)).not.toContain('AUacSh');
+    expect(stays[0].photos).toEqual([own]);
+  });
+});
+
+describe('Places API coordinates are served for at most 30 days (lib/googlePlacesRetention.ts)', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const aged = (ms: number) => new Date(Date.now() - ms);
+  const coords = { latitude: 32.2396, longitude: 77.1887 };
+
+  it('a record whose coordinates were fetched under 29 days ago (the enforced limit; the Google limit is 30) keeps them', () => {
+    const stay = toStay({ ...cacheDoc(coords), coordinatesCachedAt: aged(28 * DAY) } as never);
+    expect(stay).toMatchObject(coords);
+  });
+
+  it('a record whose coordinates are 29 days old or older serves NONE, even though the daily cleanup has not deleted them yet; the rest of the Stay is unchanged', () => {
+    const fresh = toStay({ ...cacheDoc(coords), coordinatesCachedAt: aged(1 * DAY) } as never);
+    const stale = toStay({ ...cacheDoc(coords), coordinatesCachedAt: aged(29 * DAY) } as never);
+    expect(stale.latitude).toBeUndefined();
+    expect(stale.longitude).toBeUndefined();
+    const { latitude, longitude, ...restFresh } = fresh;
+    const { latitude: l2, longitude: g2, ...restStale } = stale;
+    void [latitude, longitude, l2, g2];
+    expect(restStale).toEqual(restFresh);
+  });
+
+  it('an older record with no coordinatesCachedAt is judged by its updatedAt', () => {
+    expect(toStay(cacheDoc({ ...coords, updatedAt: aged(5 * DAY) }) as never).latitude).toBe(coords.latitude);
+    expect(toStay(cacheDoc({ ...coords, updatedAt: aged(45 * DAY) }) as never).latitude).toBeUndefined();
+  });
+
+  it('only an explicit GOOGLE_PLACE_COORDINATES_RETENTION=off serves old coordinates', () => {
+    vi.stubEnv('GOOGLE_PLACE_COORDINATES_RETENTION', 'off');
+    expect(toStay({ ...cacheDoc(coords), coordinatesCachedAt: aged(90 * DAY) } as never).latitude).toBe(coords.latitude);
   });
 });

@@ -19,6 +19,21 @@ export function isDisplayTimePhotoSrc(src: unknown): src is string {
   return typeof src === 'string' && src.startsWith(DISPLAY_TIME_PHOTO_PREFIX);
 }
 
+const LEGACY_PROXY_PREFIX = '/api/places/photo';
+
+
+/**
+ * Any image served by one of the two Google photo routes: the display-time route (/api/places/photo/by-place...) or the legacy proxy
+ * (/api/places/photo?name=...). Both are `no-store` (Google photo bytes are not cached), so EVERY request for such an image reaches Google and a
+ * duplicate request, a preload that is requested again after a failure, or a framework retry costs a Google call each. SafeImage therefore
+ * treats both the same way. Curated images (/images/...) and other URLs are not covered.
+ */
+export function isGooglePhotoProxySrc(src: unknown): src is string {
+  if (typeof src !== 'string' || !src.startsWith(LEGACY_PROXY_PREFIX)) return false;
+  const next = src.charAt(LEGACY_PROXY_PREFIX.length);
+  return next === '' || next === '?' || next === '/';
+}
+
 interface PreloadProps {
   priority?: boolean;
   preload?: boolean;

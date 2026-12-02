@@ -92,7 +92,7 @@ afterEach(() => {
 
 describe('shadow mode leaves the destination search and its cache write unchanged', () => {
   it('returns identical destinations and writes an identical cache document, with identical Google and database calls', async () => {
-    const legacy = await lookup(undefined);
+    const legacy = await lookup('legacy');
     const shadow = await lookup('shadow');
     expect(shadow.result).toEqual(legacy.result);
     expect(shadow.cacheWrites).toEqual(legacy.cacheWrites);
@@ -154,7 +154,7 @@ describe('the shadow log line', () => {
   it('handles missing and malformed photo values without changing the cached document', async () => {
     const messy = [place('x-1', 'No Photos'), place('x-2', 'Null', null), place('x-3', 'Weird', 'nope'), place('x-4', 'Mixed', [proxy(NAME_A), null, 7])];
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
-    const legacy = await lookup(undefined, messy);
+    const legacy = await lookup('legacy', messy);
     const shadow = await lookup('shadow', messy);
     expect(shadow.cacheWrites).toEqual(legacy.cacheWrites);
     expect(logged(info)[0][1]).toMatchObject({ propertiesScanned: 4, googleOriginPhotos: 1, propertiesWithoutPhotos: 3, malformedPhotoEntries: 3 });
@@ -212,7 +212,7 @@ describe('owner exclusions and cost behaviour are unchanged', () => {
 
 describe('a failing shadow classifier or logger can never break the destination search', () => {
   it('still returns and caches exactly what legacy does when the summarizer throws', async () => {
-    const legacy = await lookup(undefined);
+    const legacy = await lookup('legacy');
 
     vi.resetModules();
     vi.doMock('@/lib/photoProvenanceShadow', async (importOriginal) => ({

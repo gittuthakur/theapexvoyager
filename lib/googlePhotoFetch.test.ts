@@ -524,10 +524,12 @@ describe('scope: not wired anywhere, and existing behaviour unchanged', () => {
     // The display-time card route (app/api/places/photo/by-place/route.ts) is the fourth, deliberate caller: it is gated by its own
     // GOOGLE_PHOTO_DISPLAY_MODE (default legacy = the route answers 404 before any call) and takes only a Place ID that has passed
     // getStayByPlaceIdResult, as this library's PRECONDITION requires.
+
     expect(importers.sort()).toEqual([
       'app/api/places/photo/by-place/route.ts',
       'app/stays/[...segments]/page.tsx',
       'components/modules/stays/StayPhotoSection.tsx',
+
       'lib/stayPhotoGallery.ts'
     ]);
   });
@@ -536,9 +538,9 @@ describe('scope: not wired anywhere, and existing behaviour unchanged', () => {
     expect(typeof fetchFreshPlacePhotos).toBe('function');
   });
 
-  it('the photo proxy security is unchanged: exclusion check, kill switch, rate limits and the 30-day header are all still there', () => {
+  it('the photo proxy security is unchanged: exclusion check, kill switch, and rate limits are all still there', () => {
     const route = read('app/api/places/photo/route.ts');
-    for (const needle of ['getActiveExclusionSet', 'ExclusionLookupError', 'isPhotoProxyDisabled', 'photoRateLimits', 'InMemoryRateStore', 'PHOTO_NAME_PATTERN', 'ALLOWED_PARAMS', 'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800, immutable']) {
+    for (const needle of ['getActiveExclusionSet', 'ExclusionLookupError', 'isPhotoProxyDisabled', 'photoRateLimits', 'InMemoryRateStore', 'PHOTO_NAME_PATTERN', 'ALLOWED_PARAMS']) {
       expect(route, needle).toContain(needle);
     }
     expect(read('lib/photoProxyGuard.ts')).toContain('GOOGLE_PHOTO_PROXY_MODE');

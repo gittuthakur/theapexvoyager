@@ -111,10 +111,10 @@ describe('GET /api/places/photo — no arbitrary upstream URL injection', () => 
 });
 
 describe('GET /api/places/photo — caching headers unchanged', () => {
-  it('still sets the existing 30-day immutable cache header on a successful response', async () => {
+  it('sends no-store (Google photo bytes are not cached) on a successful response', async () => {
     vi.spyOn(global, 'fetch').mockResolvedValue(new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/jpeg' } }));
     const res = await GET(req(`name=${encodeURIComponent(VALID_NAME)}&w=192`));
-    expect(res.headers.get('Cache-Control')).toBe('public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800, immutable');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
 });
 

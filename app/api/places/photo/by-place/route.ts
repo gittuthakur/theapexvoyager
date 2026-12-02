@@ -8,6 +8,8 @@ import { DISPLAY_PLACE_ID_PATTERN, isPlaceIdAllowedForDisplay, photoDisplayMode 
 import { createConcurrencyGate, createFreshPhotoFetcher, eligiblePlaceIdFrom, type FreshPhotosFailureReason } from '@/lib/googlePhotoFetch';
 import { getStayByPlaceIdResult } from '@/lib/stays';
 import { PHOTO_DISPLAY_KEY_PATTERN, photoDisplayKey } from '@/lib/photoDisplayKey';
+import { createInFlightCoalescer } from '@/lib/photoInFlight';
+import { isCrawlerUserAgent, photoBotPolicy, recordPhotoMetric } from '@/lib/photoRouteMetrics';
 
 /**
  * DISPLAY-TIME Google photo route for stay listing cards.
@@ -45,6 +47,9 @@ const MAX_CONCURRENT = 6;
 
 const rateStore = new InMemoryRateStore();
 const gate = createConcurrencyGate(MAX_CONCURRENT);
+// Overlapping requests for the same photo share ONE Google fetch while it runs (lib/photoInFlight.ts). Not a cache: nothing survives the fetch,
+// so the `no-store` rule below is unchanged. The per-instance allowance, the concurrency gate and both Google calls belong to the leader only.
+const inFlight = createInFlightCoalescer<{ status: number; headers: [string, string][]; body: ArrayBuffer }>();
 const limits = photoRateLimits(process.env);
 // The fetcher keeps its own per-client/per-instance counters; they are set to the same limits as the route's so neither is the tighter one.
 const fetchFreshPhotos = createFreshPhotoFetcher({ perClientPerMinute: limits.perClient, perInstancePerMinute: limits.perInstance, maxConcurrent: MAX_CONCURRENT });
@@ -68,18 +73,22 @@ function error(status: number, message: string, cacheControl: string, extra: Rec
 function failureResponse(reason: FreshPhotosFailureReason) {
   switch (reason) {
     case 'rate-limited':
+      recordPhotoMetric('by-place', 'rateLimited');
       return error(429, 'Too many photo requests', NO_STORE, { 'Retry-After': '30' });
     case 'busy':
+      recordPhotoMetric('by-place', 'busy');
       return error(503, 'Photo service busy', NO_STORE, { 'Retry-After': '5' });
     case 'not-found':
     case 'no-photos':
     case 'unusable-photos':
+      recordPhotoMetric('by-place', 'notFound');
       return error(404, 'Photo not found', SHORT_NOT_FOUND);
     case 'not-configured':
     case 'disabled':
     case 'legacy':
       return error(503, 'Photo service unavailable', NO_STORE);
     default:
+      recordPhotoMetric('by-place', 'upstreamFailed');
       return error(502, 'Photo temporarily unavailable', SHORT_ERROR);
   }
 }
@@ -104,6 +113,7 @@ export async function GET(request: Request) {
   const matchKey = searchParams.get('k');
   if (matchKey !== null && !PHOTO_DISPLAY_KEY_PATTERN.test(matchKey)) return error(400, 'Invalid photo key', 'public, max-age=60, s-maxage=300');
 
+
   const rawWidth = searchParams.get('w');
   if (rawWidth !== null && !/^\d{1,6}$/.test(rawWidth)) return error(400, 'Invalid width', 'public, max-age=60, s-maxage=300');
   const width = snapPhotoWidth(rawWidth);
@@ -125,6 +135,17 @@ export async function GET(request: Request) {
   const apiKey = process.env.GOOGLE_PLACES_API_KEY;
   if (!apiKey) return error(503, 'Photo service unavailable', NO_STORE);
 
+  // Crawlers: counted always; refused before any database read or Google call only when GOOGLE_PHOTO_PROXY_BOT_POLICY=block (default allow).
+  // The refusal is not cacheable: a shared cache cannot tell a crawler from a visitor.
+  if (isCrawlerUserAgent(request.headers.get('user-agent'))) {
+    recordPhotoMetric('by-place', 'botSeen');
+    if (photoBotPolicy(process.env) === 'block') {
+      recordPhotoMetric('by-place', 'botBlocked');
+      return error(403, 'Not available', NO_STORE);
+    }
+  }
+  recordPhotoMetric('by-place', 'requests');
+
   // Per-client allowance first, so one over-limit client cannot starve everyone else on the instance.
   const client = clientKey(request.headers);
   if (!rateStore.hit(`client:${client}`, limits.perClient, MINUTE_MS)) return failureResponse('rate-limited');
@@ -140,6 +161,7 @@ export async function GET(request: Request) {
   const eligible = eligiblePlaceIdFrom(lookup);
   if (!eligible) return error(404, 'Photo not found', SHORT_NOT_FOUND);
 
+  const fetchPhoto = async (): Promise<NextResponse> => {
   if (!rateStore.hit('instance', limits.perInstance, MINUTE_MS)) return failureResponse('rate-limited');
 
   const release = gate.tryAcquire();
@@ -147,6 +169,7 @@ export async function GET(request: Request) {
   try {
     // Request 1 of 2: Place Details, `photos` field only. Counted for the validation budget by this single line.
     console.info('[photo-display] google-request kind=place-details');
+    recordPhotoMetric('by-place', 'upstreamDetails');
     const details = await withGoogleBudgetShadow('place-details-metadata', () => fetchFreshPhotos({ placeId: eligible, apiKey, mode: 'fresh', clientKey: client }));
     if (!details.ok) {
       console.error(`[photo-display] place-details failed reason=${details.reason}${details.upstreamStatus ? ` status=${details.upstreamStatus}` : ''}`);
@@ -161,6 +184,7 @@ export async function GET(request: Request) {
 
     // Request 2 of 2: the image, from the name Google returned a moment ago. The key travels only in a header.
     console.info('[photo-display] google-request kind=photo-media');
+    recordPhotoMetric('by-place', 'upstreamMedia');
     let res: Response;
     try {
       res = await withGoogleBudgetShadow('photo-media', () =>
@@ -178,6 +202,7 @@ export async function GET(request: Request) {
     if (!contentType.toLowerCase().startsWith('image/')) return error(502, 'Photo temporarily unavailable', SHORT_ERROR);
     const buffer = await res.arrayBuffer();
 
+    recordPhotoMetric('by-place', 'served');
     const credit = photo.authorAttributions
       .map((author) => author.displayName)
       .join(', ')
@@ -194,4 +219,14 @@ export async function GET(request: Request) {
   } finally {
     release();
   }
+  };
+
+  // The shared response is rebuilt per request from the shared bytes (headers included, so the credit header is the same). Followers make no
+  // Google call and use neither the instance allowance nor a gate slot.
+  const { value: shared, coalesced } = await inFlight.run(`${eligible}|${index}|${width}|${matchKey ?? ''}`, async () => {
+    const response = await fetchPhoto();
+    return { status: response.status, headers: Array.from(response.headers.entries()), body: await response.arrayBuffer() };
+  });
+  if (coalesced) recordPhotoMetric('by-place', 'coalesced');
+  return new NextResponse(shared.body, { status: shared.status, headers: shared.headers });
 }

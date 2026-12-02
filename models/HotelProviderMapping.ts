@@ -21,13 +21,19 @@ export interface HotelProviderMappingDocument extends Document {
   provider: StayPricingProviderId;
   providerHotelId: string;
   providerDestinationCode: string;
-  googleHotelName: string;
+  /** NO LONGER WRITTEN (Google says business names may not be copied and saved). Present only on rows created before that change; the migration
+   *  (scripts/googlePlacesRetentionMigration.ts) unsets it and the review screen reads the name from PlaceCache at display time. */
+  googleHotelName?: string;
   providerHotelName: string;
+  /** Google coordinates: kept for under 29 days from `googleCoordinatesCachedAt` (the enforced cutoff; Google's limit is 30 consecutive calendar days) (lib/googlePlacesRetention.ts). */
   googleLatitude?: number;
   googleLongitude?: number;
+  /** When the Google coordinates above were FETCHED from Google (inherited from the PlaceCache record they were copied from, never the time of the copy). */
+  googleCoordinatesCachedAt?: Date;
   providerLatitude?: number;
   providerLongitude?: number;
   nameSimilarity: number;
+  /** Computed from the Google coordinates, so it expires with them (same clock). */
   distanceMeters?: number;
   /** Persisted independently of `status` so confirmMapping() can always refuse a
    *  coordinate-anomaly-flagged row (see services/pricing/hotelMapping.service.ts's
@@ -51,10 +57,11 @@ const HotelProviderMappingSchema = new Schema<HotelProviderMappingDocument>(
     provider: { type: String, required: true },
     providerHotelId: { type: String, required: true },
     providerDestinationCode: { type: String, required: true },
-    googleHotelName: { type: String, required: true },
+    googleHotelName: { type: String },
     providerHotelName: { type: String, required: true },
     googleLatitude: { type: Number },
     googleLongitude: { type: Number },
+    googleCoordinatesCachedAt: { type: Date },
     providerLatitude: { type: Number },
     providerLongitude: { type: Number },
     nameSimilarity: { type: Number, required: true },

@@ -35,7 +35,7 @@ describe('photo-media actual outbound boundary', () => {
     const result = await GET(request());
     expect(result.status).toBe(200);
     expect([...new Uint8Array(await result.arrayBuffer())]).toEqual([1, 2]);
-    expect(result.headers.get('Cache-Control')).toContain('s-maxage=2592000');
+    expect(result.headers.get('Cache-Control')).toBe('no-store');
     expect(mocks.createStore).not.toHaveBeenCalled();
     expect(mocks.reserve).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -67,11 +67,19 @@ describe('photo-media actual outbound boundary', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('reuses one lazy store and counts separate uncached handler attempts separately', async () => {
-    await Promise.all([GET(request()), GET(request())]);
+  it('reuses one lazy store and counts separate (non-overlapping) uncached attempts separately', async () => {
+    await GET(request());
+    await GET(request());
     expect(mocks.createStore).toHaveBeenCalledTimes(1);
     expect(mocks.reserve).toHaveBeenCalledTimes(2);
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('two OVERLAPPING requests for the same photo share one Google fetch, so one budget reservation, not two', async () => {
+    const responses = await Promise.all([GET(request()), GET(request())]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(mocks.reserve).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('region disabled mode still makes zero Google and budget calls even with shadow selected', async () => {

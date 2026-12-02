@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DISPLAY_TIME_PHOTO_PREFIX, isDisplayTimePhotoSrc, withoutPreload } from './photoImageProps';
+import { DISPLAY_TIME_PHOTO_PREFIX, isDisplayTimePhotoSrc, isGooglePhotoProxySrc, withoutPreload } from './photoImageProps';
 
 describe('isDisplayTimePhotoSrc', () => {
   it('is true only for this app\'s display-time by-place URLs', () => {
@@ -44,4 +44,18 @@ describe('withoutPreload', () => {
     withoutPreload(input);
     expect(input).toEqual({ priority: true, sizes: '1px' });
   });
+});
+
+describe('isGooglePhotoProxySrc', () => {
+  it.each([
+    '/api/places/photo?name=places%2FX%2Fphotos%2Fy&w=640',
+    '/api/places/photo/by-place?placeId=ChIJa&i=0&w=640',
+    '/api/places/photo/by-place/x',
+    '/api/places/photo'
+  ])('is true for an image served by a Google photo route: %s', (src) => expect(isGooglePhotoProxySrc(src)).toBe(true));
+
+  it.each(['/images/destination-manali.jpg', '/api/places/photography', '/api/places/photos?x=1', 'https://example.com/api/places/photo?name=x', '', undefined, null, 5, { src: '/api/places/photo' }])(
+    'is false for anything else: %s',
+    (src) => expect(isGooglePhotoProxySrc(src)).toBe(false)
+  );
 });

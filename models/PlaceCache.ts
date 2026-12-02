@@ -1,5 +1,6 @@
 import mongoose, { Schema, type Document } from 'mongoose';
 import { STAY_TYPES, type StayType } from '@/types/stay';
+import { registerPhotoPersistenceGuard } from '@/lib/photoPersistenceHooks';
 
 const { model, models } = mongoose;
 
@@ -34,6 +35,8 @@ export interface PlaceCacheDocument extends Document {
   formattedAddress?: string;
   latitude?: number;
   longitude?: number;
+  /** When latitude/longitude were fetched from Google. Google allows caching them for at most 30 days (lib/googlePlacesRetention.ts). */
+  coordinatesCachedAt?: Date;
   rating?: number;
   userRatingCount?: number;
   photos: string[];
@@ -67,6 +70,7 @@ const PlaceCacheSchema = new Schema<PlaceCacheDocument>(
     formattedAddress: { type: String },
     latitude: { type: Number },
     longitude: { type: Number },
+    coordinatesCachedAt: { type: Date },
     rating: { type: Number },
     userRatingCount: { type: Number },
     photos: { type: [String], default: [] },
@@ -81,6 +85,11 @@ const PlaceCacheSchema = new Schema<PlaceCacheDocument>(
   { timestamps: true }
 );
 
+// Chokepoint for Google photo references (lib/photoPersistenceHooks.ts): while GOOGLE_PHOTO_PERSISTENCE_MODE is enforce (the default) no Mongoose
+// write on this model (create/save, insertMany, bulkWrite, updateOne/updateMany, findOneAndUpdate, findOneAndReplace, replaceOne) stores a
+// Google-origin photo URL or photo name, at any path or operator. The raw driver is NOT covered: do not write through Model.collection.
+registerPhotoPersistenceGuard(PlaceCacheSchema);
+
 // NOT unique on `placeId` alone: two different destinations can legitimately search the
 // same real town under Phase B's canonical mapping (e.g. Kinnaur and Sangla Valley both
 // resolve to "Sangla") and both are entitled to cache the same real Google place under
@@ -90,6 +99,8 @@ const PlaceCacheSchema = new Schema<PlaceCacheDocument>(
 PlaceCacheSchema.index({ placeId: 1, destinationSlug: 1, stayType: 1 }, { unique: true });
 // Supports the read path: PlaceCache.find({ destinationSlug, stayType, searchLocation }).
 PlaceCacheSchema.index({ destinationSlug: 1, stayType: 1, searchLocation: 1 });
+// Supports the daily coordinate cleanup (lib/googlePlacesRetention.ts). NOT a TTL index: a TTL index would delete the whole document, and the Place ID must survive.
+PlaceCacheSchema.index({ coordinatesCachedAt: 1 }, { sparse: true });
 
 // `models.PlaceCache` survives Next.js dev hot-reloads — without this guard, re-running
 // this module would call `model()` on an already-registered name and throw.

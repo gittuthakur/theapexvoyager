@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { SafeImage } from '@/components/ui/SafeImage';
 import { StayCard } from '@/components/modules/StaysGrid';
 import { CreditedLightbox, CreditedPhotoGallery } from '@/components/modules/stays/CreditedPhotoGallery';
+
 import type { CreditedGalleryPhoto } from '@/lib/stayPhotoGallery';
 import type { Stay } from '@/types/stay';
+
 
 /**
  * WHY THESE TESTS COUNT URL OCCURRENCES: a display-time photo is `no-store` and each request reaches Google, so it must not be loaded
@@ -77,8 +79,15 @@ describe('SafeImage: everything else is unchanged', () => {
     expect(html).not.toContain('fetchPriority="high"');
   });
 
-  it('a legacy /api/places/photo?name= image with priority keeps its preload and gets no wrapper (existing behaviour)', () => {
+  it('a legacy /api/places/photo?name= image with priority is handled like a by-place one: no preload (it is no-store, so a preload is a second Google request after a failure)', () => {
     const html = renderToStaticMarkup(<SafeImage src={LEGACY} alt="x" width={640} height={384} priority />);
+    expect(html).not.toMatch(/<link[^>]*rel="preload"[^>]*>/);
+    expect(html).toContain('<picture class="contents">');
+    expect(html).toContain('loading="eager"');
+  });
+
+  it('a curated image with priority keeps its preload and gets no wrapper (existing behaviour)', () => {
+    const html = renderToStaticMarkup(<SafeImage src="/images/destination-manali.jpg" alt="x" width={640} height={384} priority />);
     expect(html).toMatch(/<link[^>]*rel="preload"[^>]*>/);
     expect(html).not.toContain('<picture');
   });
@@ -137,6 +146,7 @@ describe('call sites', () => {
     expect(occurrences(html, '<picture')).toBe(1); // only the current photo is eager
     expect(occurrences(html, 'loading="lazy"')).toBe(2); // previous and next
   });
+
 });
 
 // Keep the helper referenced so a future refactor of the URL shape fails loudly here.

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/mongodb';
 import { StaysRefreshRun } from '@/models/StaysRefreshRun';
 import { refreshAllConfiguredStays } from '@/lib/staysRefresh';
+import { runCoordinateCleanup } from '@/lib/staysCoordinateCleanup';
 
 // A 'running' document older than this is treated as a crashed/killed invocation
 // (serverless timeout, deploy interruption, ...) rather than a genuinely in-flight run —
@@ -73,6 +74,8 @@ export async function GET(request: Request) {
 
   try {
     const summary = await refreshAllConfiguredStays();
+    // Google allows caching coordinates for 30 days only: delete the expired ones (Place IDs and everything else stay). Never throws; counts only.
+    const coordinateCleanup = await runCoordinateCleanup();
     // 'partial' whenever anything less than a full, clean run happened — a per-group
     // error, or the budget cutting the run short before every configured group ran.
     // Existing MongoDB data is never invalidated by either condition (see
@@ -93,7 +96,7 @@ export async function GET(request: Request) {
       budgetLimited: summary.budgetLimited,
       runErrors: summary.errors
     });
-    return NextResponse.json({ runId: String(runDoc._id), status, ...summary });
+    return NextResponse.json({ runId: String(runDoc._id), status, ...summary, ...(coordinateCleanup ? { coordinateCleanup } : {}) });
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 500) : 'UNKNOWN_ERROR';
     await StaysRefreshRun.findByIdAndUpdate(runDoc._id, {

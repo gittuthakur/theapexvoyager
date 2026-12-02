@@ -17,10 +17,14 @@ export interface MappingCandidateInput {
   provider: StayPricingProviderId;
   providerHotelId: string;
   providerDestinationCode: string;
-  googleHotelName: string;
+  /** Accepted for compatibility but NEVER stored: a Google business name may not be copied and saved (lib/googlePlacesRetention.ts). */
+  googleHotelName?: string;
   providerHotelName: string;
   googleLatitude?: number;
   googleLongitude?: number;
+  /** When Google's coordinates were fetched (the PlaceCache clock). REQUIRED for the coordinates and the distance to be stored: with no clock their age
+   *  cannot be shown, so they are dropped rather than kept without an expiry. */
+  googleCoordinatesCachedAt?: Date;
   providerLatitude?: number;
   providerLongitude?: number;
   nameSimilarity: number;
@@ -43,8 +47,21 @@ export type CreateCandidateResult =
  *  creating a duplicate — but never touches a row that has already left PENDING_REVIEW
  *  (CONFIRMED/REJECTED/DISABLED), matching "do not overwrite an existing CONFIRMED
  *  mapping automatically". */
+/** What of the Google coordinates a row may keep: all of it with a clock, none of it without one. */
+function coordinateEvidence(input: MappingCandidateInput): { googleLatitude?: number; googleLongitude?: number; googleCoordinatesCachedAt?: Date; distanceMeters?: number } {
+  const hasCoordinates = input.googleLatitude !== undefined || input.googleLongitude !== undefined;
+  if (!hasCoordinates || !(input.googleCoordinatesCachedAt instanceof Date)) return {};
+  return {
+    googleLatitude: input.googleLatitude,
+    googleLongitude: input.googleLongitude,
+    googleCoordinatesCachedAt: input.googleCoordinatesCachedAt,
+    distanceMeters: input.distanceMeters
+  };
+}
+
 export async function createPendingCandidate(input: MappingCandidateInput): Promise<CreateCandidateResult> {
   await connectDB();
+  const evidence = coordinateEvidence(input);
 
   const existing = await HotelProviderMapping.findOne({
     googlePlaceId: input.googlePlaceId,
@@ -57,11 +74,12 @@ export async function createPendingCandidate(input: MappingCandidateInput): Prom
       return { created: false, reason: existing.status === 'CONFIRMED' ? 'already_confirmed' : 'already_terminal' };
     }
     existing.nameSimilarity = input.nameSimilarity;
-    existing.distanceMeters = input.distanceMeters;
-    existing.googleHotelName = input.googleHotelName;
+    existing.distanceMeters = evidence.distanceMeters;
+    existing.googleHotelName = undefined; // never kept: removes a copy stored by an earlier version
     existing.providerHotelName = input.providerHotelName;
-    existing.googleLatitude = input.googleLatitude;
-    existing.googleLongitude = input.googleLongitude;
+    existing.googleLatitude = evidence.googleLatitude;
+    existing.googleLongitude = evidence.googleLongitude;
+    existing.googleCoordinatesCachedAt = evidence.googleCoordinatesCachedAt;
     existing.providerLatitude = input.providerLatitude;
     existing.providerLongitude = input.providerLongitude;
     existing.hasCoordinateAnomaly = input.hasCoordinateAnomaly;
@@ -69,7 +87,9 @@ export async function createPendingCandidate(input: MappingCandidateInput): Prom
     return { created: true, refreshed: true, mapping: existing };
   }
 
-  const mapping = await HotelProviderMapping.create({ ...input, status: 'PENDING_REVIEW' });
+  const { googleHotelName: neverStored, googleLatitude: rawLatitude, googleLongitude: rawLongitude, googleCoordinatesCachedAt: rawClock, distanceMeters: rawDistance, ...rest } = input;
+  void [neverStored, rawLatitude, rawLongitude, rawClock, rawDistance];
+  const mapping = await HotelProviderMapping.create({ ...rest, ...evidence, status: 'PENDING_REVIEW' });
   return { created: true, refreshed: false, mapping };
 }
 

@@ -349,7 +349,11 @@ describe('refreshAllConfiguredStays — duplicate-search dedup and exclusion fil
   });
 });
 
-describe('refreshAllConfiguredStays — photo / rating preservation on upsert', () => {
+describe('refreshAllConfiguredStays — photo / rating preservation on upsert (explicit GOOGLE_PHOTO_PERSISTENCE_MODE=legacy opt-out)', () => {
+  beforeEach(() => {
+    vi.stubEnv('GOOGLE_PHOTO_PERSISTENCE_MODE', 'legacy');
+  });
+
   async function refreshOne(place: Record<string, unknown>) {
     getCuratedDestinationsMock.mockResolvedValue([MANALI]);
     searchStaysMock.mockResolvedValue({ places: [{ id: 'p1', name: 'Hotel', types: ['lodging'], ...place }], pagesFetched: 1, saturated: true });
@@ -380,5 +384,27 @@ describe('refreshAllConfiguredStays — photo / rating preservation on upsert', 
     const [, update] = await refreshOne({ rating: 4.6, userRatingCount: 120 });
     expect(update.rating).toBe(4.6);
     expect(update.userRatingCount).toBe(120);
+  });
+});
+
+describe('refreshAllConfiguredStays — persistence enforcement (the default)', () => {
+  async function refreshOne(place: Record<string, unknown>) {
+    getCuratedDestinationsMock.mockResolvedValue([MANALI]);
+    searchStaysMock.mockResolvedValue({ places: [{ id: 'p1', name: 'Hotel', types: ['lodging'], ...place }], pagesFetched: 1, saturated: true });
+    await refreshAllConfiguredStays();
+    return placeCacheFindOneAndUpdateMock.mock.calls[0];
+  }
+
+  it('Google photo names never reach the PlaceCache write, and photos is written explicitly so an older stored list is overwritten', async () => {
+    const [, update] = await refreshOne({ photos: [{ name: 'places/p1/photos/new1' }, { name: 'places/p1/photos/new2' }] });
+    expect(update.photos).toEqual([]);
+    expect(JSON.stringify(update)).not.toContain('photos/new');
+    expect(JSON.stringify(update)).not.toContain('/api/places/photo');
+    expect(update.name).toBe('Hotel');
+  });
+
+  it('a place with no photos is also written with photos: [] (so a pre-enforcement stored name is cleared, not preserved)', async () => {
+    const [, update] = await refreshOne({});
+    expect(update.photos).toEqual([]);
   });
 });

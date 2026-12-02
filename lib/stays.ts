@@ -3,6 +3,8 @@ import { PlaceCache, type PlaceCacheDocument } from '@/models/PlaceCache';
 import { searchStays, placeName, placePhotoUrls, placeCoordinates, type RawGooglePlace } from '@/lib/googlePlaces';
 import { isLocalDevelopment } from '@/lib/env';
 import { cardPhotoModeFor } from '@/lib/photoDisplayMode';
+import { storedPhotosForRead } from '@/lib/photoPersistenceGuard';
+import { coordinatesForRead } from '@/lib/googlePlacesRetention';
 import { classifyVerifiedStayType, verifiedStayTypeMongoExpr, hasTreehouseNameEvidence, treehouseNameMongoPattern } from '@/lib/stayClassification';
 import { ExclusionLookupError, filterOutExcludedPlaces, getActiveExclusionSet } from '@/services/properties/propertyExclusion.service';
 import { getPublishedDestinationRefs } from '@/lib/destinations';
@@ -113,7 +115,7 @@ export function toStay(
     | 'googleMapsUri'
     | 'websiteUri'
     | 'locationClassification'
-  >
+  > & { coordinatesCachedAt?: Date | string | null; createdAt?: Date | string }
 ): Stay {
   return {
     placeId: doc.placeId,
@@ -121,11 +123,11 @@ export function toStay(
     slug: doc.slug,
     stayType: doc.stayType,
     formattedAddress: doc.formattedAddress,
-    latitude: doc.latitude,
-    longitude: doc.longitude,
+    // Expired coordinates (30 days, lib/googlePlacesRetention.ts) are never returned, even before the daily cleanup has deleted them.
+    ...coordinatesForRead(doc, process.env),
     rating: doc.rating,
     userRatingCount: doc.userRatingCount,
-    photos: storedPhotoUrls(doc.photos),
+    photos: storedPhotosForRead(storedPhotoUrls(doc.photos), process.env),
     // Absent in the default legacy mode, so the Stay is byte-for-byte what it was before this feature existed.
     ...(cardPhotoModeFor(doc.placeId, process.env) ? { cardPhotoMode: cardPhotoModeFor(doc.placeId, process.env) } : {}),
     customPrice: doc.customPrice,

@@ -9,6 +9,7 @@ const { refreshAllConfiguredStaysMock, staysRefreshRunCreateMock, staysRefreshRu
   }));
 
 vi.mock('@/lib/mongodb', () => ({ connectDB: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('@/lib/staysCoordinateCleanup', () => ({ runCoordinateCleanup: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/lib/staysRefresh', () => ({ refreshAllConfiguredStays: refreshAllConfiguredStaysMock }));
 vi.mock('@/models/StaysRefreshRun', () => ({
   StaysRefreshRun: {

@@ -3,8 +3,10 @@ import type { Metadata } from 'next';
 import { isLocalDevelopment } from '@/lib/env';
 import { getMappingCandidates } from '@/services/pricing/hotelMappingRegistry.service';
 import { HBX_DESTINATION_MAPPINGS } from '@/config/hbxDestinations.config';
-import type { HotelProviderMappingDocument } from '@/models/HotelProviderMapping';
-import HotelMappingReviewClient, { type SerializedMapping } from './HotelMappingReviewClient';
+import { connectDB } from '@/lib/mongodb';
+import { PlaceCache } from '@/models/PlaceCache';
+import HotelMappingReviewClient from './HotelMappingReviewClient';
+import { serializeMapping } from './serializeMapping';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,31 +17,6 @@ export const metadata: Metadata = {
   title: 'Hotel Mapping Review (Internal)',
   robots: { index: false, follow: false }
 };
-
-function serializeMapping(doc: HotelProviderMappingDocument): SerializedMapping {
-  return {
-    id: String(doc._id),
-    googlePlaceId: doc.googlePlaceId,
-    destinationSlug: doc.destinationSlug,
-    provider: doc.provider,
-    providerHotelId: doc.providerHotelId,
-    providerDestinationCode: doc.providerDestinationCode,
-    googleHotelName: doc.googleHotelName,
-    providerHotelName: doc.providerHotelName,
-    googleLatitude: doc.googleLatitude,
-    googleLongitude: doc.googleLongitude,
-    providerLatitude: doc.providerLatitude,
-    providerLongitude: doc.providerLongitude,
-    nameSimilarity: doc.nameSimilarity,
-    distanceMeters: doc.distanceMeters,
-    hasCoordinateAnomaly: doc.hasCoordinateAnomaly,
-    status: doc.status,
-    confirmedBy: doc.confirmedBy,
-    confirmedAt: doc.confirmedAt ? new Date(doc.confirmedAt).toISOString() : undefined,
-    createdAt: new Date(doc.createdAt).toISOString(),
-    updatedAt: new Date(doc.updatedAt).toISOString()
-  };
-}
 
 /**
  * Local-development-only internal tool — never a customer-facing page, and never
@@ -63,12 +40,23 @@ export default async function HotelMappingReviewPage() {
     getMappingCandidates({ status: 'DISABLED' })
   ]);
 
+  // The Google business name is not stored on a mapping: read it from the live source (PlaceCache) for the places on screen.
+  const placeIds = [...new Set([...pending, ...confirmed, ...rejected, ...disabled].map((row) => row.googlePlaceId))];
+  const nameByPlaceId = new Map<string, string>();
+  if (placeIds.length > 0) {
+    await connectDB();
+    for (const doc of await PlaceCache.find({ placeId: { $in: placeIds } }, { placeId: 1, name: 1 }).lean()) {
+      if (doc.placeId && doc.name && !nameByPlaceId.has(doc.placeId)) nameByPlaceId.set(doc.placeId, doc.name);
+    }
+  }
+  const serialize = (row: (typeof pending)[number]) => serializeMapping(row, nameByPlaceId);
+
   return (
     <HotelMappingReviewClient
-      pending={pending.map(serializeMapping)}
-      confirmed={confirmed.map(serializeMapping)}
-      rejected={rejected.map(serializeMapping)}
-      disabled={disabled.map(serializeMapping)}
+      pending={pending.map(serialize)}
+      confirmed={confirmed.map(serialize)}
+      rejected={rejected.map(serialize)}
+      disabled={disabled.map(serialize)}
       destinations={HBX_DESTINATION_MAPPINGS.map((mapping) => ({ slug: mapping.slug, hbxName: mapping.hbxName }))}
     />
   );
