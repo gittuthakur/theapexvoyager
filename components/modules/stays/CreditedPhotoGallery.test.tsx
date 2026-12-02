@@ -164,11 +164,26 @@ describe('CreditedPhotoGallery: hero, thumbnails and layout', () => {
     expect(textOf(html)).toContain('Photo by Asha Verma');
   });
 
-  it('shows at most six thumbnails, none of them carrying a credit (the credit is on the hero and in the lightbox)', () => {
-    expect(html.match(/aria-label="Show photo \d+ of 8"/g)).toHaveLength(6);
+  it('shows at most four thumbnails initially, none of them carrying a credit (the credit is on the hero and in the lightbox)', () => {
+    expect(html.match(/aria-label="Show photo \d+ of 8"/g)).toHaveLength(4);
+    expect(html).not.toContain('aria-label="Show photo 5 of 8"');
     const thumbs = html.slice(html.indexOf('aria-label="Choose a photo"'));
     expect(thumbs).not.toContain('Photo by');
     expect(thumbs).not.toContain('Google Maps');
+  });
+
+  it('the four thumbnails fill a four-column strip (no empty columns) and the hero is a fifth image request, not a sixth to tenth', () => {
+    expect(html).toContain('grid-cols-4');
+    expect(html).not.toContain('sm:grid-cols-6');
+    // hero (w=1200) + 4 thumbnails (w=192) = 5 image URLs in the first render, however many photos exist.
+    expect(html.match(/src="\/api\/places\/photo\?name=/g) ?? []).toHaveLength(5);
+  });
+
+  it('the full gallery is still reachable: the button names ALL photos and the lightbox receives every one of them', () => {
+    expect(textOf(html)).toContain('View all 8 photos');
+    const last = renderToStaticMarkup(<CreditedLightbox photos={photos(8)} propertyName="Riverside Hotel" initialIndex={7} onClose={() => undefined} />);
+    expect(last).toMatch(/role="status"[^>]*>Photo 8 of 8, by Asha Verma</);
+    expect(last).toContain('photos/p7"');
   });
 
   it('marks only the active thumbnail as current and gives each an accessible name', () => {

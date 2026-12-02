@@ -8,7 +8,7 @@ import type { DestinationPhotoCredit } from '@/types/destination';
  * stored, logged or cached; the photo name never leaves this function (only its position and a one-way key do).
  *
  * Why a live lookup rather than reusing the destination search response: the image the browser loads comes from
- * /api/places/photo/by-place, which indexes into the Place Details `photos` list. Credit and image must describe the SAME photo,
+ * /api/places/photo/by-place, which finds the photo in its own Place Details `photos` list by the one-way key below. Credit and image must describe the SAME photo,
  * and Google does not document that Text Search and Place Details list identical photos in identical order, so the credit is read
  * from the same source the image route uses. This costs ONE Place Details request (`photos` field only) per allowlisted
  * destination per response, and none for any other destination or while GOOGLE_PHOTO_DISPLAY_MODE is not `display-time`.
@@ -16,7 +16,9 @@ import type { DestinationPhotoCredit } from '@/types/destination';
 export interface ResolvedDestinationPhoto {
   /** Position in the list the by-place route indexes into (only credit-complete photos are in that list). */
   index: number;
-  /** One-way match key (lib/photoDisplayKey.ts): the route refuses the image if the photo at `index` has changed. */
+  /** One-way match key (lib/photoDisplayKey.ts). Photo identity is established by this key: the route finds the photo in its fresh Place
+   *  Details list by the key and rejects the request (404, no image request) if no photo there has it. `index` is only the position seen
+   *  when the credit was read; it is never what identifies the photo. */
   key: string;
   credit: DestinationPhotoCredit;
 }
