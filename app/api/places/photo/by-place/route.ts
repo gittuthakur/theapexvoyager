@@ -8,7 +8,7 @@ import { DISPLAY_PLACE_ID_PATTERN, isPlaceIdAllowedForDisplay, isPlaceIdExplicit
 import { createConcurrencyGate, createFreshPhotoFetcher, eligiblePlaceIdForAllowlisted, eligiblePlaceIdFrom, type FreshPhotosFailureReason } from '@/lib/googlePhotoFetch';
 import { getStayByPlaceIdResult } from '@/lib/stays';
 import { getActiveExclusionSet } from '@/services/properties/propertyExclusion.service';
-import { PHOTO_DISPLAY_KEY_PATTERN, photoDisplayKey } from '@/lib/photoDisplayKey';
+import { PHOTO_DISPLAY_KEY_PATTERN, findPhotoByDisplayKey } from '@/lib/photoDisplayKey';
 import { createInFlightCoalescer } from '@/lib/photoInFlight';
 import { isCrawlerUserAgent, photoBotPolicy, recordPhotoMetric } from '@/lib/photoRouteMetrics';
 
@@ -116,7 +116,7 @@ export async function GET(request: Request) {
   if (!/^[0-9]$/.test(rawIndex)) return error(400, 'Invalid photo index', 'public, max-age=60, s-maxage=300');
   const index = Number(rawIndex);
 
-  // Optional match key (detail page): the photo at this position must still be the one whose credit the page showed.
+  // Optional match key (detail page): the photo is found in the fresh list by this key, so it is the one whose credit the page showed.
   const matchKey = searchParams.get('k');
   if (matchKey !== null && !PHOTO_DISPLAY_KEY_PATTERN.test(matchKey)) return error(400, 'Invalid photo key', 'public, max-age=60, s-maxage=300');
 
@@ -202,8 +202,14 @@ export async function GET(request: Request) {
       console.error(`[photo-display] place-details failed reason=${details.reason}${details.upstreamStatus ? ` status=${details.upstreamStatus}` : ''}`);
       return failureResponse(details.reason);
     }
-    const photo = details.photos[index];
-    if (!photo) return error(404, 'Photo not found', SHORT_NOT_FOUND);
+    // With a match key (detail page) the photo is found in the FRESH list by its key, not by the position the page saw: Google may
+    // reorder its list between the page render and this request, and the position would then name a different photo. Without a key
+    // (listing cards, destinations) the original position-based rule is unchanged.
+    const photo = matchKey !== null ? findPhotoByDisplayKey(details.photos, matchKey) : details.photos[index];
+    if (!photo) {
+      recordPhotoMetric('by-place', 'notFound');
+      return error(404, 'Photo not found', SHORT_NOT_FOUND);
+    }
     // Attribution precondition (a Stay card request: no match key, no destination / attraction kind; those pick a photo that has its link before they ask). A listing card shows this image WITHOUT an author line, which Google allows for a thumbnail only while the user can open a
     // larger version that carries the full attribution and the link to the individual photo on Google Maps (googleMapsUri). The property page's gallery shows a
     // photo only when it has that link (lib/stayPhotoGallery.ts), so a photo with no link is never served here: there would be nothing to open. A
@@ -212,10 +218,9 @@ export async function GET(request: Request) {
       recordPhotoMetric('by-place', 'notFound');
       return error(404, 'Photo not found', SHORT_NOT_FOUND);
     }
-    // Detail-page images: serve only if this position still holds the photo whose credit the page displayed. A mismatch
-    // (Google reordered its list between the page render and this request) shows no image rather than one with the wrong credit.
-    // This check precedes the media request, so a mismatch costs no Place Photos request.
-    if (matchKey !== null && (!photo.googleMapsUri || photoDisplayKey(photo.googleMapsUri) !== matchKey)) return error(404, 'Photo not found', SHORT_NOT_FOUND);
+    // Detail-page images: `photo` was selected by its key above, so it is exactly the photo whose credit the page displayed (and it
+    // has its Maps link, since only such a photo has a key). If it is no longer in the list, the 404 above is returned before any
+    // media request, so that case costs no Place Photos request.
 
     // Request 2 of 2: the image, from the name Google returned a moment ago. The key travels only in a header.
     console.info('[photo-display] google-request kind=photo-media');

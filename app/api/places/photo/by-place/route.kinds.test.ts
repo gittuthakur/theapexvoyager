@@ -122,6 +122,70 @@ describe.each([
   });
 });
 
+// The page picks a photo and its credit from ONE Place Details response and puts the photo's one-way key in the image URL. Google may list
+// the photos in another order when the image is requested; the route must find the photo by its key, never by the position the page saw.
+describe.each([
+  ['destination', DEST, 1200],
+  ['attraction', ATTR, 640]
+] as const)('%s photo is resolved by its display key when Google reorders the fresh list', (kind, id, width) => {
+  const LINK_A = 'https://www.google.com/maps/photo/credited-a';
+  const LINK_B = 'https://www.google.com/maps/photo/credited-b';
+  const photoA = { name: `places/${id}/photos/AVphotoA_SECRET`, authorAttributions: [{ displayName: 'Author A', uri: 'https://maps.google.com/contrib/a' }], googleMapsUri: LINK_A };
+  const photoB = { name: `places/${id}/photos/AVphotoB_SECRET`, authorAttributions: [{ displayName: 'Author B', uri: 'https://maps.google.com/contrib/b' }], googleMapsUri: LINK_B };
+  const list = (photos: unknown[]) => new Response(JSON.stringify({ photos }), { status: 200, headers: { 'content-type': 'application/json' } });
+
+  it('serves the keyed photo and its own credit, not the photo now at the old position', async () => {
+    await load({ GOOGLE_PHOTO_DISPLAY_PILOT_PLACE_IDS: LIST });
+    const { photoDisplayKey } = await import('@/lib/photoDisplayKey');
+    // The page showed photo A (position 0, key of A's link). Google now lists B first and A second.
+    const url = placePhotoByPlaceUrl(id, 0, width, photoDisplayKey(LINK_A), kind);
+    expect(url).toContain('i=0');
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(list([photoB, photoA])).mockResolvedValueOnce(image());
+    const res = await call(url);
+    expect(res.status).toBe(200);
+    expect(decodeURIComponent(res.headers.get('x-photo-credit') ?? '')).toBe('Author A');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const mediaUrl = String(fetchSpy.mock.calls[1][0]);
+    expect(mediaUrl).toContain('AVphotoA_SECRET/media');
+    expect(mediaUrl).not.toContain('AVphotoB_SECRET'); // a stale index did not pick the other photo
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect([...res.headers.entries()].flat().join('\n')).not.toContain('SECRET');
+    expect(stayLookup).not.toHaveBeenCalled();
+  });
+
+  it('the original order still works, and the key (not the index) decides when the index is stale on purpose', async () => {
+    await load({ GOOGLE_PHOTO_DISPLAY_PILOT_PLACE_IDS: LIST });
+    const { photoDisplayKey } = await import('@/lib/photoDisplayKey');
+    const staleIndex = placePhotoByPlaceUrl(id, 5, width, photoDisplayKey(LINK_B), kind); // position 5 does not exist in a two-photo list
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(list([photoA, photoB])).mockResolvedValueOnce(image());
+    const res = await call(staleIndex);
+    expect(res.status).toBe(200);
+    expect(decodeURIComponent(res.headers.get('x-photo-credit') ?? '')).toBe('Author B');
+    expect(String(fetchSpy.mock.calls[1][0])).toContain('AVphotoB_SECRET/media');
+  });
+
+  it('answers 404 with NO media request when the keyed photo is no longer in the list, even though another photo is at that position', async () => {
+    await load({ GOOGLE_PHOTO_DISPLAY_PILOT_PLACE_IDS: LIST });
+    const { photoDisplayKey } = await import('@/lib/photoDisplayKey');
+    const url = placePhotoByPlaceUrl(id, 0, width, photoDisplayKey(LINK_A), kind);
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(list([photoB])); // A is gone; B now sits at position 0
+    const res = await call(url);
+    expect(res.status).toBe(404);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0][0])).not.toContain('/media');
+    expect(res.headers.get('x-photo-credit')).toBeNull();
+  });
+
+  it('a photo with no Maps link can never be selected by a key', async () => {
+    await load({ GOOGLE_PHOTO_DISPLAY_PILOT_PLACE_IDS: LIST });
+    const { photoDisplayKey } = await import('@/lib/photoDisplayKey');
+    const url = placePhotoByPlaceUrl(id, 0, width, photoDisplayKey(LINK_A), kind);
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(list([{ ...photoA, googleMapsUri: undefined }]));
+    expect((await call(url)).status).toBe(404);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the original bug, pinned: without kind a destination is a Stay lookup and cannot be served', () => {
   it('a destination Place ID requested as a Stay is 404 with no Google call (stays keep their own eligibility)', async () => {
     await load({ GOOGLE_PHOTO_DISPLAY_PILOT_PLACE_IDS: LIST });

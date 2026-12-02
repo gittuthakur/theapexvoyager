@@ -26,7 +26,9 @@ export interface CreditedPhotoGalleryProps {
 }
 
 const THUMBNAIL_WIDTH_PX = 192;
-const MAX_THUMBNAILS = 6;
+// Four thumbnails (plus the hero) keep the first burst of image requests within the photo route's concurrency limit; every photo
+// stays reachable through "View all" and the lightbox, which receive the full list.
+const MAX_THUMBNAILS = 4;
 
 export function CreditedPhotoGallery({ photos: allPhotos, propertyName }: CreditedPhotoGalleryProps) {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -77,7 +79,7 @@ export function CreditedPhotoGallery({ photos: allPhotos, propertyName }: Credit
 
       {photos.length > 1 ? (
         <div className="mt-3 flex min-w-0 max-w-full flex-col gap-3">
-          <ul className="grid min-w-0 grid-cols-4 gap-2 sm:grid-cols-6" aria-label="Choose a photo">
+          <ul className="grid min-w-0 grid-cols-4 gap-2" aria-label="Choose a photo">
             {photos.slice(0, MAX_THUMBNAILS).map((photo, index) => (
               <li key={photo.src} className="min-w-0">
                 <button

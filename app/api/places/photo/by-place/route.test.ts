@@ -282,6 +282,60 @@ describe('detail-page match key (k)', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
+  it('serves the keyed photo when Google reordered the fresh list: found by its key, not by the position in the URL', async () => {
+    await load();
+    const { photoDisplayKey } = await import('@/lib/photoDisplayKey');
+    const OTHER = 'places/ChIJabc123/photos/AVotherNAME';
+    const WANTED = 'places/ChIJabc123/photos/AVwantedNAME';
+    const other = { name: OTHER, authorAttributions: [{ displayName: 'Other Author' }], googleMapsUri: `${MAPS}-other` };
+    const wanted = { name: WANTED, authorAttributions: [{ displayName: 'Wanted Author' }], googleMapsUri: `${MAPS}-wanted` };
+    // The page rendered `wanted` at i=0; Google now lists it SECOND.
+    const fetchSpy = mockGoogle(detailsResponse([other, wanted]));
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const res = await GET(req(q(`&k=${photoDisplayKey(wanted.googleMapsUri)}`)));
+    expect(res.status).toBe(200);
+    expect(decodeURIComponent(res.headers.get('x-photo-credit') ?? '')).toBe('Wanted Author');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(String(fetchSpy.mock.calls[1][0])).toContain(`/${WANTED}/media`);
+    expect(String(fetchSpy.mock.calls[1][0])).not.toContain('AVotherNAME');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('with a key the position in the URL is ignored: i=9 style stale positions still resolve by key', async () => {
+    await load();
+    const { photoDisplayKey } = await import('@/lib/photoDisplayKey');
+    const fetchSpy = mockGoogle(detailsResponse(withMaps()));
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const res = await GET(req(`placeId=${PLACE}&i=5&w=640&k=${photoDisplayKey(MAPS)}`));
+    expect(res.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('without a key the original position-based rule is unchanged (i selects the photo)', async () => {
+    await load();
+    const a = { name: 'places/ChIJabc123/photos/AVfirst', authorAttributions: [{ displayName: 'First' }], googleMapsUri: `${MAPS}-a` };
+    const b = { name: 'places/ChIJabc123/photos/AVsecond', authorAttributions: [{ displayName: 'Second' }], googleMapsUri: `${MAPS}-b` };
+    const fetchSpy = mockGoogle(detailsResponse([a, b]));
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const res = await GET(req(`placeId=${PLACE}&i=1&w=640`));
+    expect(res.status).toBe(200);
+    expect(String(fetchSpy.mock.calls[1][0])).toContain('/AVsecond/media');
+  });
+
+  it('a key that matches no photo in the fresh list answers 404, records notFound and makes NO media request', async () => {
+    await load();
+    const { photoDisplayKey } = await import('@/lib/photoDisplayKey');
+    const { photoMetricsSnapshot } = await import('@/lib/photoRouteMetrics');
+    const before = photoMetricsSnapshot('by-place').notFound;
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(detailsResponse(withMaps({ googleMapsUri: `${MAPS}-changed` })));
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const res = await GET(req(q(`&k=${photoDisplayKey(`${MAPS}-gone`)}`)));
+    expect(res.status).toBe(404);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0][0])).not.toContain('/media');
+    expect(photoMetricsSnapshot('by-place').notFound).toBe(before + 1);
+  });
+
   it('answers 404 with NO media request when Google now has a different photo at that position', async () => {
     await load();
     const { photoDisplayKey } = await import('@/lib/photoDisplayKey');
