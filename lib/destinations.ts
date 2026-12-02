@@ -5,7 +5,9 @@ import { Destination as DestinationModel, type DestinationDocument } from '@/mod
 import { searchDestinations, placeName, placePhotoUrls, type RawGooglePlace } from '@/lib/googlePlaces';
 import { photoPersistenceMode } from '@/lib/photoPersistenceMode';
 import { destinationForPersistence, scrubDocumentForPersistence, storedDestinationForRead } from '@/lib/photoPersistenceGuard';
-
+import { isPlaceIdExplicitlyAllowedForDisplay, photoDisplayMode } from '@/lib/photoDisplayMode';
+import { placePhotoByPlaceUrl } from '@/lib/placePhotoUrl';
+import { resolveDestinationPhoto } from '@/lib/destinationPhotoCredit';
 import { logPhotoShadowSummary, summarizePhotoShadow } from '@/lib/photoProvenanceShadow';
 import { isRecentFailure, markFailure } from '@/lib/negativeCache';
 import { isLocalDevelopment } from '@/lib/env';
@@ -127,6 +129,50 @@ function mapPlaceToDestination(place: RawGooglePlace, location: string): Destina
 // The same image `mapPlaceToDestination` has always used for a Google place without a photo (read lazily: never at import time).
 const noGooglePhotoImage = (): string => mockDestinations[0]?.image ?? '';
 
+/**
+ * ROOT CAUSE of expired destination photos: `mapPlaceToDestination` stored `/api/places/photo?name=<Google photo name>` URLs
+ * (in `photos` and as `image`) inside DestinationSearchCache. Google says a photo name cannot be cached and can expire, so
+ * every cached destination eventually pointed at a dead name.
+ *
+ * In `display-time` mode (GOOGLE_PHOTO_DISPLAY_MODE) the two functions below replace that:
+ *  - `withoutStoredPhotoNames` is applied to what is WRITTEN: no photo name is persisted any more (the place ID is kept);
+ *  - `presentAtDisplayTime` is applied to what is RETURNED, for fresh and previously cached (legacy) documents alike: stored
+ *    names are dropped and, only for a Place ID on the pilot allowlist, `image` becomes the by-place URL (which asks Google for
+ *    a fresh photo when the image is viewed) together with its in-memory `photoCredit`. Every other destination shows the
+ *    existing no-photo fallback image and makes NO Google request, so this adds no API usage unless the operator opts the Place ID in.
+ * Curated destinations (no `placeId`) and legacy mode are returned exactly as before.
+ */
+function isGoogleDestinationInDisplayTimeMode(destination: Destination): boolean {
+  return Boolean(destination.placeId) && photoDisplayMode(process.env) === 'display-time';
+}
+
+export function withoutStoredPhotoNames(destination: Destination): Destination {
+  if (!isGoogleDestinationInDisplayTimeMode(destination)) return destination;
+  return { ...destination, photos: [], image: noGooglePhotoImage() };
+}
+
+/**
+ * `excluded` is the owner-exclusion set the caller has ALREADY applied to the list (read fail-closed). Without it nothing is
+ * resolved, so this function can never be the reason an excluded place is looked up.
+ *
+ * A Google photo is attached only together with its credit: the credit and the photo position come from one Place Details
+ * lookup (lib/destinationPhotoCredit.ts, in memory, never stored). If that lookup fails, is rate limited, or the photo has no
+ * complete credit, the destination gets the fallback image and no credit; a Google photo is never shown uncredited.
+ */
+export async function presentAtDisplayTime(destination: Destination, excluded?: ReadonlySet<string>): Promise<Destination> {
+  if (!isGoogleDestinationInDisplayTimeMode(destination)) return destination;
+  const { photoCredit: _dropped, ...rest } = destination;
+  void _dropped;
+  const fallback: Destination = { ...rest, photos: [], image: noGooglePhotoImage() };
+  const placeId = destination.placeId as string;
+  if (!excluded) return fallback;
+  // Explicit allowlist only (a destination has no Stay record, so "no list = all allowed" must not apply): the route enforces the same rule.
+  if (!isPlaceIdExplicitlyAllowedForDisplay(placeId, process.env)) return fallback;
+  const photo = await resolveDestinationPhoto(placeId, !excluded.has(placeId));
+  if (!photo) return fallback;
+  return { ...fallback, image: placePhotoByPlaceUrl(placeId, photo.index, 1200, photo.key, 'destination'), photoCredit: photo.credit };
+}
+
 /** `unavailable` is true only when the owner-exclusion list could not be read: Google-sourced results are then
  *  withheld entirely (fail closed) — never returned, never written to the cache — and callers must not cache it. */
 export interface DestinationsLookup {
@@ -173,7 +219,7 @@ export async function getDestinationsForLocationResult(location: string, options
   try {
     const cached = await DestinationSearchCache.findOne({ location: key }).lean();
     // A document cached before a property was excluded is filtered on every read too.
-    if (cached) return { destinations: Array.isArray(cached.results) ? visible(cached.results as Destination[]).map((item) => storedDestinationForRead(item, noGooglePhotoImage(), process.env)) : [] };
+    if (cached) return { destinations: Array.isArray(cached.results) ? await Promise.all(visible(cached.results as Destination[]).map((item) => presentAtDisplayTime(storedDestinationForRead(item, noGooglePhotoImage(), process.env), excluded))) : [] };
 
     if (!liveSearch || isLiveDestinationSearchDisabled()) return mockFallback();
     if (isRecentFailure(failureKey)) return mockFallback();
@@ -181,7 +227,9 @@ export async function getDestinationsForLocationResult(location: string, options
     const rawPlaces = await searchDestinations(location, apiKey);
     // Only the filtered list is ever written, so an excluded place is never persisted by this path.
     // In display-time mode `mapped` is the version that is stored: no photo name in it (see withoutStoredPhotoNames).
-    const mapped = visible(rawPlaces.map((place) => mapPlaceToDestination(place, location))).map((item) => destinationForPersistence(item, noGooglePhotoImage(), process.env));
+    const mapped = visible(rawPlaces.map((place) => mapPlaceToDestination(place, location)))
+      .map(withoutStoredPhotoNames)
+      .map((item) => destinationForPersistence(item, noGooglePhotoImage(), process.env));
     // Shadow monitoring (opt-in, default off): ONE numbers-only log line about the photo values about to be cached. Nothing about the
     // cache write, the returned destinations or any response changes, and this public path exposes no statistics.
     try {
@@ -193,7 +241,7 @@ export async function getDestinationsForLocationResult(location: string, options
     const persisted = scrubDocumentForPersistence(mapped, process.env);
     if (persisted.removed > 0) console.warn(`[photo-persistence] destination cache write: removed ${persisted.removed} Google photo reference(s)`);
     await DestinationSearchCache.findOneAndUpdate({ location: key }, { location: key, results: persisted.value }, { upsert: true });
-    return { destinations: mapped };
+    return { destinations: await Promise.all(mapped.map((item) => presentAtDisplayTime(item, excluded))) };
   } catch (error) {
     console.error(`Failed to fetch destinations for "${location}" from Google Places — falling back to mock data`, error);
     markFailure(failureKey);

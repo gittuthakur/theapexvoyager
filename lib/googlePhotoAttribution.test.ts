@@ -252,7 +252,9 @@ describe('no persistence of new Google data and existing photo URL mapping uncha
     // persistence path (asserted in lib/googlePhotoFetch.test.ts), so the metadata still cannot reach storage or the UI.
     // D1-3b: lib/stayPhotoGallery.ts imports only the author TYPE, to describe a credited gallery photo. Still no page,
     // component, route, model or persistence path imports the module itself.
-    expect(importers.sort()).toEqual(['lib/googlePhotoFetch.ts', 'lib/googlePlaces.ts', 'lib/stayPhotoGallery.ts']);
+    // Region attractions: services/providers/google/googlePlaces.attractions.ts normalizes the photo it already holds from the
+    // live Text Search response, to show its credit. It reads in memory and has no persistence path (no model, no cache write).
+    expect(importers.sort()).toEqual(['lib/googlePhotoFetch.ts', 'lib/googlePlaces.ts', 'lib/stayPhotoGallery.ts', 'services/providers/google/googlePlaces.attractions.ts']);
   });
 });
 

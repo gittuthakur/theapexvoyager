@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { SafeImage } from '@/components/ui/SafeImage';
+import { MediaPlaceholder } from '@/components/ui/MediaPlaceholder';
+import { canShowImageWithoutCredit } from '@/lib/destinationPhoto';
 import { destinations as allDestinations } from '@/config/destinations.config';
 import { getStayLocationContext } from '@/lib/stayLocation';
 import type { Destination } from '@/types/destination';
@@ -42,13 +44,18 @@ export default function DestinationStayCard({ destinations = defaultDestinations
             href={`/stays/${destination.slug}`}
             className="group relative block h-64 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 transition-transform duration-300 ease-out hover:-translate-y-1"
           >
-            <SafeImage
-              src={destination.image}
-              alt={`Stays in ${destination.title}`}
-              fill
-              sizes="(min-width: 1024px) 22vw, (min-width: 640px) 30vw, 45vw"
-              className="object-cover transition duration-300 ease-out group-hover:scale-105"
-            />
+            {/* A whole-card link with its own overlay cannot also carry a Google photo credit, so a Google photo is never shown here. */}
+            {canShowImageWithoutCredit(destination) ? (
+              <SafeImage
+                src={destination.image}
+                alt={`Stays in ${destination.title}`}
+                fill
+                sizes="(min-width: 1024px) 22vw, (min-width: 640px) 30vw, 45vw"
+                className="object-cover transition duration-300 ease-out group-hover:scale-105"
+              />
+            ) : (
+              <MediaPlaceholder fill />
+            )}
             <div className="absolute inset-0 bg-gradient-to-t from-[#0D1830] via-[#0D1830]/70 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 p-4">
               <div className="flex items-center justify-between gap-2">

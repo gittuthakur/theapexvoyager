@@ -66,8 +66,19 @@ export interface DestinationAccessJourney {
   stages: DestinationAccessJourneyStage[];
 }
 
+/** Credit for a Google photo shown as a destination's `image`. In memory only: resolved per response by
+ *  lib/destinationPhotoCredit.ts, never written to MongoDB or any cache. Absent unless Google supplied the author AND the
+ *  photo's Google Maps link; a Google photo is never rendered without it (see lib/destinationPhoto.ts). */
+export interface DestinationPhotoCredit {
+  authors: Array<{ displayName: string; uri?: string }>;
+  googleMapsUri: string;
+  /** Google's link for reporting a problem with this photo. Present ONLY when Google supplied it; never made up. */
+  flagContentUri?: string;
+}
+
 export interface Destination extends Partial<GooglePlaceEnrichment> {
   id?: string;
+  photoCredit?: DestinationPhotoCredit;
   slug: string;
   title: string;
   category: string;

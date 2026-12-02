@@ -21,6 +21,13 @@ export function isDisplayTimePhotoSrc(src: unknown): src is string {
 
 const LEGACY_PROXY_PREFIX = '/api/places/photo';
 
+/**
+ * The two URL shapes a Google photo <img> can have in the DOM: the display-time route (/api/places/photo/by-place?...) and the legacy proxy
+ * (/api/places/photo?name=...). components/ui/PhotoCreditGate.tsx finds the photo a credit belongs to with this selector; matching only one
+ * shape hid every credit shown next to the other.
+ */
+export const GOOGLE_PHOTO_SRC_FRAGMENTS = ['/api/places/photo/', '/api/places/photo?'] as const;
+export const GOOGLE_PHOTO_IMG_SELECTOR = GOOGLE_PHOTO_SRC_FRAGMENTS.map((fragment) => `img[src*="${fragment}"]`).join(', ');
 
 /**
  * Any image served by one of the two Google photo routes: the display-time route (/api/places/photo/by-place...) or the legacy proxy

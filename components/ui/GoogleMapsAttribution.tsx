@@ -6,8 +6,15 @@ import { cn } from '@/lib/utils';
  * Google's attribution rules (https://developers.google.com/maps/documentation/places/web-service/policies, reviewed
  * 2026-10-16): Places data shown without a Google map must carry the Google Maps LOGO whenever possible; the text
  * "Google Maps" is acceptable only "in cases where space is limited". The logo must never be modified or recreated,
- * keeps its aspect ratio, is 16-19 high with 10 clear space left/right/top and 5 below, uses the outlined variant on a
+ * keeps its aspect ratio, is 16-19dp high with 10dp clear space left/right/top and 5dp below, uses the outlined variant on a
  * busy background (a photo) and a plain one on a plain background, and carries the accessible name "Google Maps".
+ *
+ * LOGO HEIGHT, WHAT IS AND IS NOT ESTABLISHED (measured, see components/ui/GoogleMapsLogoGeometry.test.ts): the plain files are
+ * 98x18, the logo fills the whole file, so 18 is inside 16-19. In the outlined files (105x22) the logo itself (\`Inner_text\`) is 18 high,
+ * sitting 2 inside a 22-high file whose outline adds 2 on every side. The policy page does not say whether the 16-19dp counts the
+ * outline. Read as "the logo", the native size is 18 and fits. Read as "the whole asset", 22 does not fit, and scaling the file to 19
+ * would shrink the logo itself to about 15.5, below 16: no size satisfies that reading both ways. The files are rendered at native
+ * size, unscaled, and compliance for the outlined variant is NOT claimed; it needs Google's confirmation.
  *
  * OFFICIAL ASSETS: the files under public/brand/google-maps/ are Google's own Google Maps logo files, supplied by the
  * owner and committed UNMODIFIED. They are rendered as <img> at their own native size (the 1x size Google ships) - never

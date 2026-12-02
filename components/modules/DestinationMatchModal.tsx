@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { X } from 'lucide-react';
 import { FloatingOverlay } from '@/components/ui/FloatingOverlay';
 import { SafeImage } from '@/components/ui/SafeImage';
+import { MediaPlaceholder } from '@/components/ui/MediaPlaceholder';
+import { canShowImageWithoutCredit } from '@/lib/destinationPhoto';
 import { getJSON } from '@/lib/api';
 import type { Destination, DestinationMatchScores } from '@/types';
 
@@ -115,7 +117,8 @@ export default function DestinationMatchModal({ open, onClose }: DestinationMatc
                     className="cursor-hover group flex items-center gap-3 rounded-xl border border-slate-200 p-3 transition-all duration-300 ease-in-out hover:border-apex-400/50 hover:bg-apex-50"
                   >
                     <span className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg">
-                      <SafeImage src={destination.image} alt={destination.title} fill sizes="64px" className="object-cover" />
+                      {/* A 64px thumbnail cannot carry a visible Google photo credit, so a Google photo is never shown here. */}
+                      {canShowImageWithoutCredit(destination) ? <SafeImage src={destination.image} alt={destination.title} fill sizes="64px" className="object-cover" /> : <MediaPlaceholder fill />}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-slate-900">{destination.title}</span>

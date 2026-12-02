@@ -1,6 +1,6 @@
 # Google Places storage compliance
 
-What this site stores of Google Places content, how long, and what is still undecided. The rules and every field
+What this site stores of Google Places content, how long, what it shows and how it attributes it, and what is still undecided. The rules and every field
 classification are also in code (`lib/googlePlacesRetention.ts`, `lib/photoPersistenceGuard.ts`) and pinned by tests that fail when a field is added without a
 decision; this page is the human summary.
 
@@ -18,6 +18,14 @@ Read on 2026-12-01 from the Places API policies page and the Place Photos page (
 | Latitude and longitude | May be cached "for up to 30 consecutive calendar days, after which you must delete the cached coordinates". |
 | Photo names | "You cannot cache a photo name. Also, the name can expire." |
 | Other content | Prohibited: "copy and save business names, addresses, or user reviews". Cache or store Google Maps Content "only as expressly permitted under the ... Service Specific Terms". Recommended: "Store exempt identifiers such as the place ID to fetch fresh details when a user interacts with a place." Ratings and review counts are not mentioned individually; the general rule applies to them. |
+| Attribution without a Google map | "Attribution should take the form of the Google Maps logo whenever possible." "In cases where space is limited, the text Google Maps is acceptable." |
+| Logo | Height 16 to 19dp; clear space 10dp left, right, top and 5dp bottom; the outlined logo on a busy background (a map or image), the plain logo on a plain background; do not modify it or distort it; keep an accessible contrast; "Include an accessibility label with the text Google Maps". |
+| Text form | White, #1F1F1F or #5E5E5E; 12sp minimum, 16sp maximum; "Don't wrap Google Maps onto multiple lines". |
+| Placement | "Position attribution near the top or bottom of the content, and within the same visual container." |
+| Photo credit | "You must always credit the author when displaying photos or reviews": the author's avatar, name and profile link, "when space allows". |
+| Source photo | "End-users must always have access to view the individual source photo ... on Google Maps using the provided googleMapsUri." |
+| Thumbnails | "If space is limited (such as in a gallery or for thumbnails), the author attribution can be omitted", provided "the user is able to access a larger version of the image" that carries the full attribution. |
+| Reporting | `flagContentUri` is under "Enable content reporting (recommended)". |
 
 ## Every stored Google-derived field and its treatment
 
@@ -95,6 +103,24 @@ store the Place ID and fetch fresh details when a user interacts with a place.
 Alternatives: **B2** a written confirmation or contract exception from Google for caching these fields (then document it here and add the expiry it requires); **B3** keep as is, knowingly out of line.
 Cost and latency of phase 2 depend on traffic and Google pricing, which are not estimated here.
 
+## Photo attribution: what is shown where
+
+| Surface | Author and profile link | Link to the photo on Google Maps | Report link | Google Maps logo |
+|---|---|---|---|---|
+| Stay detail gallery, main image and lightbox | yes (avatar when supplied) | yes | when supplied | yes (official asset) |
+| Stay detail thumbnails | no (the enlarged view carries it) | no | no | no |
+| **Stay listing card** (a card-size photo that links to the property page) | **no, by the thumbnail allowance** | **reachable on the property page** | no | yes, one per card, same container |
+| Destination hero | yes | yes ("View photo on Google Maps") | when supplied | **yes: the official outlined logo** in the same container |
+| Destination and popular-destination cards | yes | yes ("Google Maps" link, 12px, one line) | when supplied | text form (space is limited) |
+| Region "Nearby to Explore" tiles and section | yes | yes | when supplied | yes, in the section (official asset) |
+
+**Stay listing card.** Google allows the author line to be omitted on a thumbnail "provided that the user is able to access a larger version of the image" that has the full attribution. The card links to the property page, whose gallery shows each photo
+with author, profile link, the individual photo link and the logo. For that to hold, the card may only show a photo the gallery can show with its link: `/api/places/photo/by-place` now answers 404 (the card shows its placeholder) for a
+Stay card request whose photo has no `googleMapsUri`, and a test pins that the card route and the gallery agree on which photos exist. Whether a card-size listing photo counts as a "thumbnail" is **our reading, not Google's statement**;
+if it is not accepted, the alternative is a visible credit line on the card, which can only be built from the same response that carries the image (a client-side fetch of that response), with a layout and speed cost. No extra Google call per card is made either way.
+
+**Destination hero and cards.** The previous 11px text-only credit did not meet the 12sp minimum for the text form. Now: cards and tiles use the text form at 12px on one line; the hero (roomy) uses the official logo.
+
 ## Existing data: the migration (never run by anyone yet)
 
 `npm run db:google-places-retention` (`scripts/googlePlacesRetentionMigration.ts`; rules in `lib/googlePlacesRetentionSafety.ts`, tested in `scripts/googlePlacesRetentionMigration.cli.integration.test.ts` on throwaway databases).
@@ -124,7 +150,10 @@ The manifest lists changed document ids and field **names** only, never a value.
 
 ## Open questions for the owner
 1. PlaceCache business names and addresses (and ratings, types, links): choose phase 1 to 4 above, a Google exception, or knowingly accept.
-2. `nameSimilarity` and `hasCoordinateAnomaly` on mapping rows: accept as non-recoverable derived scores, or drop them.
-3. Fetch fresh coordinates for HBX candidate generation (adds Google calls) versus the name-only rule now in place.
-4. Whether production holds Google enrichment values in `Destination`, and whether `ExcludedPlace.propertyName` was copied from Google.
-5. The Service Specific Terms page must be read by a person: it may contain an exception that changes any of the above.
+2. Is a card-size Stay listing photo a "thumbnail" under Google's attribution allowance? If not, build the visible credit line.
+3. `nameSimilarity` and `hasCoordinateAnomaly` on mapping rows: accept as non-recoverable derived scores, or drop them.
+4. Fetch fresh coordinates for HBX candidate generation (adds Google calls) versus the name-only rule now in place.
+5. Whether production holds Google enrichment values in `Destination`, and whether `ExcludedPlace.propertyName` was copied from Google.
+6. The Service Specific Terms page must be read by a person: it may contain an exception that changes any of the above.
+7. **Outlined Google Maps logo size.** Measured (`components/ui/GoogleMapsLogoGeometry.test.ts`, tied to each file's SHA-256): the plain logos are 98x18 and the logo fills the file; the outlined files are 105x22 with the logo 18 high inside a 2px outline per side. All are rendered at their canvas size, never scaled or modified. Google's page says 16 to 19dp but not whether the outline counts: if it does, 22 exceeds 19 and scaling to 19 would shrink the logo to about 15.5 (under 16), so **no single size satisfies both readings**. Compliance of the outlined variant is **not claimed**; the owner or Google must say which reading applies.
+8. The `translate="no"` attribute is set on every "Google Maps" credit link (hero, cards, Region tiles), as Google's text guidance asks.

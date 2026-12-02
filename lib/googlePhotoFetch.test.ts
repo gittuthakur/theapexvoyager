@@ -524,12 +524,14 @@ describe('scope: not wired anywhere, and existing behaviour unchanged', () => {
     // The display-time card route (app/api/places/photo/by-place/route.ts) is the fourth, deliberate caller: it is gated by its own
     // GOOGLE_PHOTO_DISPLAY_MODE (default legacy = the route answers 404 before any call) and takes only a Place ID that has passed
     // getStayByPlaceIdResult, as this library's PRECONDITION requires.
-
+    // lib/destinationPhotoCredit.ts is the fifth: it reads the credit of an explicitly allowlisted DESTINATION photo, in memory.
+    // It sits beside lib/destinations.ts (which must not import this library itself, see the persistence-file test below) and is
+    // inert unless GOOGLE_PHOTO_DISPLAY_MODE=display-time AND the Place ID is named in the pilot list.
     expect(importers.sort()).toEqual([
       'app/api/places/photo/by-place/route.ts',
       'app/stays/[...segments]/page.tsx',
       'components/modules/stays/StayPhotoSection.tsx',
-
+      'lib/destinationPhotoCredit.ts',
       'lib/stayPhotoGallery.ts'
     ]);
   });

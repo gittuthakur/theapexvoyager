@@ -62,6 +62,15 @@ export function eligiblePlaceIdFrom(lookup: { status: string; stay?: { placeId?:
   return typeof placeId === 'string' && PLACE_ID_PATTERN.test(placeId) ? (placeId as EligiblePlaceId) : null;
 }
 
+/**
+ * The second way to obtain an `EligiblePlaceId`, for a Destination or Region attraction (which have no Stay record). The CALLER
+ * must already have established BOTH facts, passed here as literal flags so the call site documents them: the Place ID is named
+ * in the explicit operator allowlist, and it is not in the owner-exclusion list (read fail-closed). Anything else yields null.
+ */
+export function eligiblePlaceIdForAllowlisted(placeId: unknown, checks: { explicitlyAllowlisted: boolean; notExcluded: boolean }): EligiblePlaceId | null {
+  if (checks.explicitlyAllowlisted !== true || checks.notExcluded !== true) return null;
+  return typeof placeId === 'string' && PLACE_ID_PATTERN.test(placeId) ? (placeId as EligiblePlaceId) : null;
+}
 
 export type FreshPhotosFailureReason =
   | 'legacy' // mode is legacy: the caller keeps today's behaviour

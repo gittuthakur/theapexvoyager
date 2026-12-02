@@ -22,7 +22,7 @@ let GET: (request: Request) => Promise<Response>;
 const req = (query: string, headers: Record<string, string> = {}) => new Request(`http://localhost/api/places/photo/by-place?${query}`, { headers });
 const q = (extra = '') => `placeId=${PLACE}&i=0&w=640${extra}`;
 
-function detailsResponse(photos: unknown[] = [{ name: PHOTO_NAME, widthPx: 800, heightPx: 600, authorAttributions: [{ displayName: 'Jane Doe', uri: 'https://maps.google.com/contrib/1' }] }]) {
+function detailsResponse(photos: unknown[] = [{ name: PHOTO_NAME, widthPx: 800, heightPx: 600, googleMapsUri: 'https://www.google.com/maps/place/@1,1,3a/photos/one', authorAttributions: [{ displayName: 'Jane Doe', uri: 'https://maps.google.com/contrib/1' }] }]) {
   return new Response(JSON.stringify({ photos }), { status: 200, headers: { 'content-type': 'application/json' } });
 }
 const imageResponse = () => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
@@ -190,8 +190,8 @@ describe('happy path', () => {
 
   it('serves the requested index and a missing index is a 404 with no media call', async () => {
     await load();
-    const second = { name: 'places/ChIJabc123/photos/SECONDTOKEN', authorAttributions: [{ displayName: 'Sam' }] };
-    const first = { name: PHOTO_NAME, authorAttributions: [{ displayName: 'Jane Doe' }] };
+    const second = { name: 'places/ChIJabc123/photos/SECONDTOKEN', googleMapsUri: 'https://www.google.com/maps/place/@1,1,3a/photos/two', authorAttributions: [{ displayName: 'Sam' }] };
+    const first = { name: PHOTO_NAME, googleMapsUri: 'https://www.google.com/maps/place/@1,1,3a/photos/one', authorAttributions: [{ displayName: 'Jane Doe' }] };
     const fetchSpy = mockGoogle(detailsResponse([first, second]));
     const res = await GET(req(`placeId=${PLACE}&i=1&w=640`));
     expect(res.status).toBe(200);
