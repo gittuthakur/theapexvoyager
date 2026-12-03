@@ -12,7 +12,7 @@ vi.mock('@/services/properties/propertyExclusion.service', () => ({
 
 const NAME = 'places/ChIJabc123/photos/AVxyz789_-=.';
 const TEST_KEY = 'test-key-not-real-1234567890';
-const ENV_KEYS = ['GOOGLE_PLACES_API_KEY', 'GOOGLE_PHOTO_PROXY_MODE', 'GOOGLE_PHOTO_PROXY_MAX_PER_CLIENT_PER_MINUTE', 'GOOGLE_PHOTO_PROXY_MAX_PER_INSTANCE_PER_MINUTE'] as const;
+const ENV_KEYS = ['GOOGLE_PLACES_API_KEY', 'GOOGLE_PHOTO_DISPLAY_MODE', 'GOOGLE_PHOTO_PROXY_MODE', 'GOOGLE_PHOTO_PROXY_MAX_PER_CLIENT_PER_MINUTE', 'GOOGLE_PHOTO_PROXY_MAX_PER_INSTANCE_PER_MINUTE'] as const;
 const saved: Record<string, string | undefined> = {};
 
 type GetFn = (request: Request) => Promise<Response>;
@@ -30,6 +30,7 @@ function okImage() {
 beforeEach(async () => {
   for (const key of ENV_KEYS) saved[key] = process.env[key];
   process.env.GOOGLE_PLACES_API_KEY = TEST_KEY;
+  delete process.env.GOOGLE_PHOTO_DISPLAY_MODE;
   delete process.env.GOOGLE_PHOTO_PROXY_MODE;
   delete process.env.GOOGLE_PHOTO_PROXY_MAX_PER_CLIENT_PER_MINUTE;
   delete process.env.GOOGLE_PHOTO_PROXY_MAX_PER_INSTANCE_PER_MINUTE;
@@ -244,71 +245,17 @@ describe('upstream failures are answered once and never retried', () => {
       for (const forbidden of [TEST_KEY, 'ChIJ', 'AVxyz789', 'googleapis.com', 'places/', 'key=abc', '?name=']) expect(output).not.toContain(forbidden);
     });
 
-    // TEMPORARY DIAGNOSTICS (photo 400 investigation)
-    describe('temporary sanitized upstream diagnostics', () => {
-      const diagnosticLines = (logged: { mock: { calls: unknown[][] } }) =>
-        logged.mock.calls.map((call) => String(call[0])).filter((line) => line.startsWith('[photo-proxy][diagnostic] '));
-
-      it('a 400 logs the HTTP status, Google status and message (nothing else)', async () => {
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-        vi.spyOn(global, 'fetch').mockResolvedValue(new Response(googleError('Request contains an invalid argument.'), { status: 400 }));
-        await GET(req(q(NAME, '&w=640')));
-        const lines = diagnosticLines(logged);
-        expect(lines).toHaveLength(1);
-        expect(JSON.parse(lines[0].replace('[photo-proxy][diagnostic] ', ''))).toEqual({
-          upstreamStatus: 400,
-          googleStatus: 'INVALID_ARGUMENT',
-          message: 'Request contains an invalid argument.'
-        });
-      });
-
-      it('truncates the message to 300 characters', async () => {
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-        vi.spyOn(global, 'fetch').mockResolvedValue(new Response(googleError('word '.repeat(200)), { status: 400 }));
-        await GET(req(q(NAME, '&w=640')));
-        const parsed = JSON.parse(diagnosticLines(logged)[0].replace('[photo-proxy][diagnostic] ', ''));
-        expect(parsed.message.length).toBeLessThanOrEqual(300);
-        expect(parsed.message.length).toBeGreaterThan(250);
-      });
-
-      it('never logs the API key, photo name, token, place id, URL or query string, even when Google echoes them in its message', async () => {
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const echoed = `Invalid photo ${NAME} (${encodeURIComponent(NAME)}) token AVxyz789_-=. for ${TEST_KEY}; see https://places.googleapis.com/v1/${NAME}/media?maxWidthPx=640&key=${TEST_KEY} AIzaSyA1234567890abcdefghij`;
-        vi.spyOn(global, 'fetch').mockResolvedValue(new Response(googleError(echoed), { status: 400 }));
-        await GET(req(q(NAME, '&w=640')));
-        const output = JSON.stringify(logged.mock.calls);
-        expect(diagnosticLines(logged)).toHaveLength(1);
-        for (const forbidden of [TEST_KEY, 'ChIJ', 'abc123', 'AVxyz789', 'googleapis.com', 'maxWidthPx', 'AIza', 'places/', 'places%2F', '?name=']) expect(output).not.toContain(forbidden);
-        expect(output).toContain('Invalid photo');
-      });
-
-      it('any other upstream error is diagnosed too, with a status-only log when the body is not Google JSON', async () => {
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-        vi.spyOn(global, 'fetch').mockResolvedValue(new Response('<html>Bad gateway</html>', { status: 503 }));
-        await GET(req(q(NAME, '&w=640')));
-        const lines = diagnosticLines(logged);
-        expect(lines).toHaveLength(1);
-        expect(JSON.parse(lines[0].replace('[photo-proxy][diagnostic] ', ''))).toEqual({ upstreamStatus: 503 });
-      });
-
-      it('does not log diagnostics for a successful request, a Google 404, or a request rejected before Google', async () => {
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(okImage()).mockResolvedValueOnce(new Response('not found', { status: 404 }));
-        await GET(req(q(NAME, '&w=640')));
-        await GET(req(q(NAME, '&w=800')));
-        await GET(req('name=bad&w=640'));
-        expect(fetchSpy).toHaveBeenCalledTimes(2);
-        expect(diagnosticLines(logged)).toHaveLength(0);
-      });
-
-      it('changes nothing the client sees: same 502, same body, same 5-minute cache, no Google detail exposed', async () => {
-        vi.spyOn(console, 'error').mockImplementation(() => {});
-        vi.spyOn(global, 'fetch').mockResolvedValue(new Response(googleError('Distinctive Google detail text.'), { status: 400 }));
-        const res = await GET(req(q(NAME, '&w=640')));
-        expect(res.status).toBe(502);
-        expect(res.headers.get('Cache-Control')).toBe(BAD_REFERENCE);
-        expect(await res.json()).toEqual({ error: 'Photo temporarily unavailable' });
-      });
+    it('logs one status line per upstream failure and no separate diagnostic line, and the client response is unchanged', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(global, 'fetch').mockResolvedValue(new Response(googleError('Distinctive Google detail text.'), { status: 400 }));
+      const res = await GET(req(q(NAME, '&w=640')));
+      const lines = logged.mock.calls.map((call) => String(call[0]));
+      expect(lines).toEqual(['[photo-proxy] upstream responded with status 400 (bad-request)']);
+      expect(lines.some((line) => line.includes('[diagnostic]'))).toBe(false);
+      expect(JSON.stringify(logged.mock.calls)).not.toContain('Distinctive Google detail text.');
+      expect(res.status).toBe(502);
+      expect(res.headers.get('Cache-Control')).toBe(BAD_REFERENCE);
+      expect(await res.json()).toEqual({ error: 'Photo temporarily unavailable' });
     });
   });
 
