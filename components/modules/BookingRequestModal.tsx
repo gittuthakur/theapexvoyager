@@ -4,6 +4,7 @@ import { createContext, useContext, useState, type FormEvent, type ReactNode } f
 import Link from 'next/link';
 import { CheckCircle2, X } from 'lucide-react';
 import { postJSON } from '@/lib/api';
+import { trackLeadSubmitted } from '@/lib/googleAds';
 import { buildBookingMessage, buildWhatsAppLink } from '@/lib/whatsapp';
 import type { BookingRequestType } from '@/models/BookingRequest';
 import { FloatingOverlay } from '@/components/ui/FloatingOverlay';
@@ -129,6 +130,8 @@ export function BookingRequestProvider({ children }: { children: ReactNode }) {
 
       setReferenceId(newReferenceId);
       setWhatsappUrl(buildWhatsAppLink({ messageText }));
+      // The save is confirmed and the reference is valid: the one point where a lead conversion is counted (never on click, never on failure).
+      trackLeadSubmitted(newReferenceId);
       setStatus('success');
     } catch (error) {
       console.error('Failed to save booking request', error);
