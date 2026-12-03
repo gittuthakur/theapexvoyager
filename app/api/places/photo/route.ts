@@ -9,7 +9,6 @@ import {
   classifyUpstreamBadRequest,
   createConcurrencyGate,
   clientKey,
-  describeUpstreamError,
   isPhotoProxyDisabled,
   photoMaxConcurrentUpstream,
   photoRateLimits,
@@ -18,6 +17,7 @@ import {
 import { ExclusionLookupError, getActiveExclusionSet } from '@/services/properties/propertyExclusion.service';
 import { createInFlightCoalescer } from '@/lib/photoInFlight';
 import { isCrawlerUserAgent, photoBotPolicy, recordPhotoMetric } from '@/lib/photoRouteMetrics';
+import { photoDisplayMode } from '@/lib/photoDisplayMode';
 
 const PLACES_API_BASE = 'https://places.googleapis.com/v1';
 
@@ -93,6 +93,13 @@ function placeIdOf(photoName: string): string {
 // Proxies the Google Places (New) Photo Media endpoint so the API key never has to
 // appear in a URL sent to the browser — the client only ever sees /api/places/photo?name=...
 export async function GET(request: Request) {
+  // Display-time mode: photo names are no longer stored or sent to pages, so a request here comes from an old page or cache holding an expired
+  // name that Google would reject (400 INVALID_ARGUMENT). Answer at once, before validation, Google, the budget or any upstream log, and let
+  // the CDN hold the answer. Legacy mode (the default, and the rollback path) skips this and behaves exactly as before.
+  if (photoDisplayMode(process.env) === 'display-time') {
+    return NextResponse.json({ error: 'Not found' }, { status: 404, headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300' } });
+  }
+
   const { searchParams } = new URL(request.url);
 
   for (const key of new Set(searchParams.keys())) {
@@ -251,15 +258,6 @@ export async function GET(request: Request) {
         bodyText = '';
       }
       if (res.status === 400) badRequestKind = classifyUpstreamBadRequest(bodyText);
-      // TEMPORARY DIAGNOSTIC (photo 400 investigation; remove once the cause is known). Only for an upstream error: the
-      // HTTP status, Google's error status enum and its message with keys, photo names/tokens and URLs removed, capped at
-      // 300 characters. Never the raw body, URL, query string, photo name, header or key, and never returned to a client.
-      try {
-        const diagnostic = describeUpstreamError(bodyText, [apiKey, name, placeIdOf(name), name.slice(name.lastIndexOf('/') + 1)]);
-        console.error(`[photo-proxy][diagnostic] ${JSON.stringify({ upstreamStatus: res.status, ...diagnostic })}`);
-      } catch {
-        // Diagnostics must never be able to change the response.
-      }
       const configurationProblem = res.status === 401 || res.status === 403 || badRequestKind === 'ambiguous';
       console.error(`[photo-proxy] upstream responded with status ${res.status}${badRequestKind ? ` (${badRequestKind})` : ''}`);
       const cacheControl = badRequestKind === 'bad-request' ? ERROR_CACHE_BAD_REFERENCE : configurationProblem ? ERROR_CACHE_CONFIGURATION : ERROR_CACHE_TRANSIENT;
