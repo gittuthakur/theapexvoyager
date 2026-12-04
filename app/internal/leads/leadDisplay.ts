@@ -29,5 +29,27 @@ export function acquisitionLabel(lead: InternalLead) {
   if (lead.captureKind === 'MANUAL') return `${sourceLabel(lead.source)} · staff-reported`;
   return 'Unknown acquisition source';
 }
-export const phoneLink = (phone: string) => phone.replace(/[^\d+]/g, '');
+export type CopyState = 'idle' | 'copied' | 'failed';
+export const COPIED_RESET_MS = 2000;
+/** Clipboard copy with feedback: 'copied' resets to 'idle' after COPIED_RESET_MS; 'failed' stays until the next attempt. */
+export function createCopyController(setState: (state: CopyState) => void, clipboard: () => Pick<Clipboard, 'writeText'> | undefined = () => globalThis.navigator?.clipboard) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const clear = () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined; } };
+  return {
+    async copy(text: string) {
+      clear();
+      try {
+        const target = clipboard();
+        if (!target) throw new Error('CLIPBOARD_UNAVAILABLE');
+        await target.writeText(text);
+        setState('copied');
+        timer = setTimeout(() => { timer = undefined; setState('idle'); }, COPIED_RESET_MS);
+      } catch {
+        setState('failed');
+      }
+    },
+    dispose: clear
+  };
+}
+export const phoneLink =(phone: string) => phone.replace(/[^\d+]/g, '');
 export const whatsappLink = (phone: string) => `https://wa.me/${phone.replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}`;

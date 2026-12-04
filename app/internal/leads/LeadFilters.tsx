@@ -11,7 +11,7 @@ export function LeadFilters({ filters, page, onChange, onReset }: { filters: Lea
   const select = (key: string, label: string, options: readonly string[]) => <Select id={`filter-${key}`} label={label} className={fieldClass} value={filters[key] ?? ''} onChange={e => onChange(key, e.target.value)}><option value="">Any {label.toLowerCase()}</option>{options.map(v => <option key={v} value={v}>{key === 'source' ? sourceLabel(v) : titleCase(v)}</option>)}</Select>;
   return <section aria-label="Lead filters" className={`${FILTER_PANEL_CLASS} p-4 sm:p-6`}>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Find leads</h2><Button variant="secondary" size="sm" onClick={onReset} disabled={page === 1 && !Object.values(filters).some(Boolean)}>Reset filters</Button></div>
-    <Input id="lead-search" label="Customer name / phone" placeholder="Search name, phone, email or package" className={fieldClass} value={filters.q ?? ''} onChange={e => onChange('q', e.target.value)} />
+    <Input id="lead-search" label="Customer name / phone / booking reference" placeholder="Search name, phone, email, package or booking reference" className={fieldClass} value={filters.q ?? ''} onChange={e => onChange('q', e.target.value)} />
     <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {select('source', 'Source', LEAD_SOURCES)}{select('status', 'Status', LEAD_STATUSES)}
       <Input id="filter-destination" label="Package / destination" className={fieldClass} value={filters.destination ?? ''} onChange={e => onChange('destination', e.target.value)} />

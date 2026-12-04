@@ -178,4 +178,21 @@ describe('explicit cursor pagination and legacy compatibility', () => {
     const response = await list.GET(req('GET', undefined, undefined, url + '?pagination=cursor'));
     expect(response.status).toBe(503); expect(await response.json()).toEqual({ error: 'Unable to read leads' });
   });
+  it('forwards a booking-reference search term (q) to both list services and returns bookingReference', async () => {
+    svc.getLeadSummary.mockResolvedValue({ total: 1 });
+    svc.listLeads.mockResolvedValue({ ok: true, value: [{ id: ID, bookingReference: 'TAP-73325' }] });
+    const unpaged = await list.GET(req('GET', undefined, undefined, url + '?q=TAP-73325'));
+    expect(unpaged.status).toBe(200);
+    expect(svc.listLeads).toHaveBeenCalledWith(expect.objectContaining({ q: 'TAP-73325' }));
+    expect((await unpaged.json()).leads[0].bookingReference).toBe('TAP-73325');
+    svc.listLeadPage.mockResolvedValue({ ok: true, value: { leads: [], pagination: {} } });
+    expect((await list.GET(req('GET', undefined, undefined, url + '?pagination=cursor&q=TAP-73325'))).status).toBe(200);
+    expect(svc.listLeadPage).toHaveBeenCalledWith(expect.objectContaining({ q: 'TAP-73325' }), undefined, 'u1');
+  });
+  it('returns bookingReference on the single-lead endpoint', async () => {
+    svc.getLeadById.mockResolvedValue({ id: ID, bookingReference: 'TAP-73325' });
+    const response = await one.GET(req('GET'), ctx);
+    expect(response.status).toBe(200);
+    expect((await response.json()).lead.bookingReference).toBe('TAP-73325');
+  });
 });
