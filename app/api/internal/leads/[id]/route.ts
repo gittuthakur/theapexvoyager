@@ -2,7 +2,7 @@ import { internalJson, readInternalJson } from '@/lib/leadsAccess';
 import { requireAdmin } from '@/lib/adminGuard';
 import type { LeadPriority, LeadStatus } from '@/lib/leads';
 import {
-  addLeadNote, getLeadById, recordLeadContacted, scheduleLeadFollowUp, serializeLead, setLeadAssignee,
+  addLeadNote, getLeadById, recordLeadContacted, scheduleLeadFollowUp, serializeLead, setLeadAssignee, setLeadBookingReference,
   setLeadPriority, setLeadQuote, updateLeadStatus, type ServiceResult
 } from '@/services/leads/lead.service';
 import type { LeadDocument } from '@/models/Lead';
@@ -18,7 +18,8 @@ const ACTION_FIELDS: Record<string, string[]> = {
   schedule_follow_up: ['action', 'at', 'actor'],
   record_contacted: ['action', 'actor'],
   set_quote: ['action', 'quotedAmount', 'finalAmount', 'actor'],
-  set_assignee: ['action', 'assignedTo', 'actor']
+  set_assignee: ['action', 'assignedTo', 'actor'],
+  set_booking_reference: ['action', 'bookingReference', 'actor']
 };
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -51,6 +52,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       case 'add_note': result = await addLeadNote(id, body.text, actor); break;
       case 'schedule_follow_up': result = await scheduleLeadFollowUp(id, 'at' in body ? body.at : undefined, actor); break;
       case 'record_contacted': result = await recordLeadContacted(id, actor); break;
+      case 'set_booking_reference': result = await setLeadBookingReference(id, body.bookingReference, actor); break;
       case 'set_quote': result = await setLeadQuote(id, { quotedAmount: body.quotedAmount, finalAmount: body.finalAmount }, actor); break;
       default: result = await setLeadAssignee(id, body.assignedTo, actor);
     }

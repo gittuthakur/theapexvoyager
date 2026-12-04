@@ -53,6 +53,8 @@ export interface LeadDocument extends Document {
   assignedTo?: string;
   duplicateOf?: mongoose.Types.ObjectId;
   legacyRef?: { model: string; id: string };
+  /** Staff-entered booking reference (optional, never generated; changes are audited in events with the previous and new value). */
+  bookingReference?: string;
   meta?: MetaProvenance;
   events: LeadEvent[];
   createdAt: Date;
@@ -117,6 +119,7 @@ const LeadSchema = new Schema<LeadDocument>(
     assignedTo: { type: String, maxlength: 100 },
     duplicateOf: { type: Schema.Types.ObjectId },
     legacyRef: { type: new Schema({ model: String, id: String }, { _id: false }) },
+    bookingReference: { type: String, maxlength: 40 },
     // Meta Lead Ads provenance (no tokens/secrets). Idempotency is legacyRef = { MetaLeadAd, leadgen id } (unique index above).
     meta: {
       type: new Schema({
