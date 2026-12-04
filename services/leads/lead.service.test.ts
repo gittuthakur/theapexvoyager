@@ -145,6 +145,20 @@ describe('buildLeadQuery', () => {
     const rx = (query.$and as { $or: { name?: RegExp }[] }[])[0].$or[0].name!;
     expect(rx.source).toBe('\\(\\.\\*\\)\\+');
   });
+  it('search also matches the booking reference, scoped to BookingRequest-mirrored leads and regex-escaped', () => {
+    const { query } = svc.buildLeadQuery({ q: 'TAP-73325' });
+    const or = (query.$and as { $or: Record<string, unknown>[] }[])[0].$or;
+    const clause = or.find(c => 'legacyRef.id' in c)!;
+    expect(clause['legacyRef.model']).toBe('BookingRequest');
+    const rx = clause['legacyRef.id'] as RegExp;
+    expect(rx.test('tap-73325')).toBe(true);
+    expect(rx.test('TAP-99999')).toBe(false);
+    expect(svc.buildLeadQuery({ q: 'TAP-(.*)' }).query.$and).toBeDefined();
+    expect(((svc.buildLeadQuery({ q: 'T.P' }).query.$and as { $or: Record<string, unknown>[] }[])[0].$or.find(c => 'legacyRef.id' in c)!['legacyRef.id'] as RegExp).test('TAP-1')).toBe(false);
+  });
+  it('does not add a booking-reference clause when there is no search term', () => {
+    expect(JSON.stringify(svc.buildLeadQuery({ status: 'NEW' }).query)).not.toContain('legacyRef');
+  });
   it('follow-up filters only target active (non-terminal) leads', () => {
     const { query } = svc.buildLeadQuery({ followUp: 'overdue' }, new Date(2026, 9, 4, 12));
     expect(JSON.stringify(query)).toContain('"$nin":["WON","LOST","SPAM"]');
@@ -171,6 +185,18 @@ describe('internal serializer', () => {
     const base = { _id: ID, name: 'n', captureKind: 'FORM_SUBMITTED', leadType: 'GENERAL', priority: 'NORMAL', source: 'website', events: [], createdAt: new Date(), updatedAt: new Date(), nextFollowUpAt: new Date(2020, 0, 1) };
     expect(svc.serializeLead({ ...base, status: 'FOLLOW_UP' } as never).followUp).toBe('OVERDUE');
     expect(svc.serializeLead({ ...base, status: 'LOST' } as never).followUp).toBe('CLOSED');
+  });
+  it('exposes bookingReference only for BookingRequest-mirrored leads', () => {
+    const base = { _id: ID, name: 'n', captureKind: 'FORM_SUBMITTED', leadType: 'GENERAL', priority: 'NORMAL', status: 'NEW', source: 'website', events: [], createdAt: new Date(), updatedAt: new Date() };
+    expect(svc.serializeLead({ ...base, legacyRef: { model: 'BookingRequest', id: 'TAP-73325' } } as never).bookingReference).toBe('TAP-73325');
+    for (const legacyRef of [{ model: 'Inquiry', id: 'TAP-73325' }, { model: 'MetaLeadAd', id: '555000111222331' }, { model: 'WhatsAppClick', id: 'click-1' }, { model: 'BookingRequest', id: '' }, undefined]) {
+      const out = svc.serializeLead({ ...base, legacyRef } as never);
+      expect('bookingReference' in out).toBe(false);
+    }
+  });
+  it('does not leak the raw legacyRef', () => {
+    const base = { _id: ID, name: 'n', captureKind: 'FORM_SUBMITTED', leadType: 'GENERAL', priority: 'NORMAL', status: 'NEW', source: 'website', events: [], createdAt: new Date(), updatedAt: new Date() };
+    expect(JSON.stringify(svc.serializeLead({ ...base, legacyRef: { model: 'Inquiry', id: 'secret-internal-id' } } as never))).not.toContain('secret-internal-id');
   });
 });
 

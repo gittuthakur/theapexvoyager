@@ -29,6 +29,8 @@ export interface InternalLead {
   utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;
   nextFollowUpAt?: string; lastContactedAt?: string; quotedAmount?: number; finalAmount?: number;
   assignedTo?: string; duplicateOf?: string; followUp: FollowUpBucket; meta?: MetaProvenanceView;
+  /** Public booking reference (e.g. TAP-73325). Derived from legacyRef and only for BookingRequest-mirrored leads. */
+  bookingReference?: string;
   events: { at: string; type: string; actor: string; text?: string; from?: string; to?: string }[];
   createdAt: string; updatedAt: string;
 }
@@ -58,6 +60,7 @@ export function serializeLead(doc: LeadDocument, now = new Date()): InternalLead
     quotedAmount: doc.quotedAmount, finalAmount: doc.finalAmount, assignedTo: doc.assignedTo,
     duplicateOf: doc.duplicateOf ? String(doc.duplicateOf) : undefined,
     meta: doc.meta ? toMetaView(doc.meta) : undefined,
+    bookingReference: doc.legacyRef?.model === 'BookingRequest' && typeof doc.legacyRef.id === 'string' && doc.legacyRef.id ? doc.legacyRef.id : undefined,
     firstPartyAttribution: doc.firstPartyAttribution,
     followUp: followUpBucket(doc.status, doc.nextFollowUpAt, now),
     events: (doc.events ?? []).map(e => strip({ at: new Date(e.at).toISOString(), type: e.type, actor: e.actor, text: e.text, from: e.from, to: e.to })),
@@ -277,7 +280,8 @@ export function buildLeadQuery(f: LeadFilters, now = new Date()): { query: Recor
     const term = f.q.trim().slice(0, 100);
     const rx = new RegExp(escapeRegExp(term), 'i');
     const digits = normalizePhone(term) ?? term.replace(/\D/g, '');
-    const or: Record<string, unknown>[] = [{ name: rx }, { email: rx }, { destination: rx }, { journeySlug: rx }];
+    // Booking reference (legacyRef.id) is matched only for BookingRequest-mirrored leads, never for other legacy/Meta ids.
+    const or: Record<string, unknown>[] = [{ name: rx }, { email: rx }, { destination: rx }, { journeySlug: rx }, { 'legacyRef.model': 'BookingRequest', 'legacyRef.id': rx }];
     if (digits.length >= 4) or.push({ phoneNormalized: new RegExp(escapeRegExp(digits)) });
     and.push({ $or: or });
   }
