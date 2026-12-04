@@ -5,7 +5,7 @@ import { Lead, type LeadDocument } from '@/models/Lead';
 import { escapeRegExp } from '@/lib/regex';
 import {
   DUPLICATE_WINDOW_MS, LEAD_PRIORITIES, LEAD_SOURCES, LEAD_STATUSES, LEAD_TYPES, TERMINAL_STATUSES,
-  checkStatusTransition, followUpBucket, isTerminalStatus, normalizePhone, sortLeads, validateLeadInput,
+  checkStatusTransition, followUpBucket, isTerminalStatus, normalizeBookingReference, normalizePhone, sortLeads, validateLeadInput,
   type FollowUpBucket, type LeadEvent, type LeadInput, type LeadPriority, type LeadSource, type LeadStatus, type LeadType
 } from '@/lib/leads';
 
@@ -29,7 +29,7 @@ export interface InternalLead {
   utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;
   nextFollowUpAt?: string; lastContactedAt?: string; quotedAmount?: number; finalAmount?: number;
   assignedTo?: string; duplicateOf?: string; followUp: FollowUpBucket; meta?: MetaProvenanceView;
-  /** Public booking reference (e.g. TAP-73325). Derived from legacyRef and only for BookingRequest-mirrored leads. */
+  /** Booking reference: the staff-entered value if recorded, otherwise (e.g. TAP-73325) derived from legacyRef for BookingRequest-mirrored leads only. */
   bookingReference?: string;
   events: { at: string; type: string; actor: string; text?: string; from?: string; to?: string }[];
   createdAt: string; updatedAt: string;
@@ -43,6 +43,12 @@ const toMetaView = (m: NonNullable<LeadDocument['meta']>): MetaProvenanceView =>
 });
 
 const iso = (d?: Date | null) => (d ? new Date(d).toISOString() : undefined);
+
+/** The reference mirrored from a public booking request (legacyRef), never from other legacy/Meta ids. */
+const derivedBookingReference = (doc: LeadDocument): string | undefined =>
+  doc.legacyRef?.model === 'BookingRequest' && typeof doc.legacyRef.id === 'string' && doc.legacyRef.id ? doc.legacyRef.id : undefined;
+/** One display value: an explicitly recorded reference wins; nothing is ever generated. */
+const bookingReferenceOf = (doc: LeadDocument): string | undefined => (typeof doc.bookingReference === 'string' && doc.bookingReference ? doc.bookingReference : undefined) ?? derivedBookingReference(doc);
 
 /** Internal serializer. Never import this from a public route. */
 export function serializeLead(doc: LeadDocument, now = new Date()): InternalLead {
@@ -60,7 +66,7 @@ export function serializeLead(doc: LeadDocument, now = new Date()): InternalLead
     quotedAmount: doc.quotedAmount, finalAmount: doc.finalAmount, assignedTo: doc.assignedTo,
     duplicateOf: doc.duplicateOf ? String(doc.duplicateOf) : undefined,
     meta: doc.meta ? toMetaView(doc.meta) : undefined,
-    bookingReference: doc.legacyRef?.model === 'BookingRequest' && typeof doc.legacyRef.id === 'string' && doc.legacyRef.id ? doc.legacyRef.id : undefined,
+    bookingReference: bookingReferenceOf(doc),
     firstPartyAttribution: doc.firstPartyAttribution,
     followUp: followUpBucket(doc.status, doc.nextFollowUpAt, now),
     events: (doc.events ?? []).map(e => strip({ at: new Date(e.at).toISOString(), type: e.type, actor: e.actor, text: e.text, from: e.from, to: e.to })),
@@ -188,6 +194,34 @@ export async function setLeadPriority(id: string, priority: LeadPriority, actor 
   return push(id, { priority }, {}, event('PRIORITY_CHANGE', actor, { from: lead.priority, to: priority }));
 }
 
+/**
+ * Records or corrects the staff-entered booking reference of a lead (authorized staff only: the route is behind the admin guard). Nothing is generated and the
+ * reference can never be cleared. Every change appends an audit event carrying the previous and the new value; re-sending the current value is a no-op with
+ * no event. The write is a compare-and-set on the previously stored value, so two staff members editing at once cannot silently overwrite each other.
+ * A reference mirrored from a booking request (legacyRef) is never modified: a correction is stored beside it and takes precedence for display.
+ */
+export async function setLeadBookingReference(id: string, raw: unknown, actor = ACTOR_DEFAULT): Promise<ServiceResult<LeadDocument>> {
+  const reference = normalizeBookingReference(raw);
+  if (reference === null) return fail('Invalid booking reference');
+  if (reference === undefined) return fail('A booking reference is required');
+  const lead = await load(id);
+  if (!lead) return fail('Lead not found', 404);
+  const stored = typeof lead.bookingReference === 'string' && lead.bookingReference ? lead.bookingReference : undefined;
+  const previous = stored ?? derivedBookingReference(lead);
+  if (previous === reference) return { ok: true, value: lead };
+  // Compare-and-set: the write only applies while the stored value is still the one this change was based on.
+  const guard = stored ? { bookingReference: stored } : { $or: [{ bookingReference: { $exists: false } }, { bookingReference: null }, { bookingReference: '' }] };
+  const audit = previous
+    ? event('BOOKING_REFERENCE_CHANGED', actor, { from: previous, to: reference, text: 'Booking reference corrected' })
+    : event('BOOKING_REFERENCE_SET', actor, { to: reference, text: 'Booking reference recorded' });
+  const updated = await Lead.findOneAndUpdate(
+    { _id: id, ...guard },
+    { $set: { bookingReference: reference }, $push: { events: { $each: [audit], $slice: -MAX_EVENTS } } },
+    { new: true }
+  );
+  return updated ? { ok: true, value: updated } : fail('The booking reference was changed by someone else. Reload the lead and try again.', 409);
+}
+
 export async function addLeadNote(id: string, text: unknown, actor = ACTOR_DEFAULT): Promise<ServiceResult<LeadDocument>> {
   const note = typeof text === 'string' ? text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim() : '';
   if (!note || note.length > MAX_NOTE) return fail(`Note must be 1-${MAX_NOTE} characters`);
@@ -281,7 +315,7 @@ export function buildLeadQuery(f: LeadFilters, now = new Date()): { query: Recor
     const rx = new RegExp(escapeRegExp(term), 'i');
     const digits = normalizePhone(term) ?? term.replace(/\D/g, '');
     // Booking reference (legacyRef.id) is matched only for BookingRequest-mirrored leads, never for other legacy/Meta ids.
-    const or: Record<string, unknown>[] = [{ name: rx }, { email: rx }, { destination: rx }, { journeySlug: rx }, { 'legacyRef.model': 'BookingRequest', 'legacyRef.id': rx }];
+    const or: Record<string, unknown>[] = [{ name: rx }, { email: rx }, { destination: rx }, { journeySlug: rx }, { 'legacyRef.model': 'BookingRequest', 'legacyRef.id': rx }, { bookingReference: rx }];
     if (digits.length >= 4) or.push({ phoneNormalized: new RegExp(escapeRegExp(digits)) });
     and.push({ $or: or });
   }

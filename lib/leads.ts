@@ -129,8 +129,20 @@ export interface LeadInput {
   priority?: LeadPriority;
   attribution?: Attribution;
   legacyRef?: { model: string; id: string };
+  /** Staff-entered booking reference. Only the internal manual-lead route may set it (see validateLeadInput allowBookingReference); never generated. */
+  bookingReference?: string;
   /** Meta Lead Ads provenance - only ever set by the server-side Meta ingest (captureKind META_LEAD_AD). */
   meta?: MetaProvenance;
+}
+
+export const BOOKING_REFERENCE_MAX = 40;
+/** Staff-entered booking reference: letters, digits and . _ / - only, 1-40 characters after trimming. '' / undefined = not provided; null = invalid. */
+export function normalizeBookingReference(raw: unknown): string | undefined | null {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'string') return null;
+  const value = raw.trim();
+  if (!value) return undefined;
+  return value.length <= BOOKING_REFERENCE_MAX && /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value) ? value : null;
 }
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -149,8 +161,9 @@ function parseDate(value: unknown): Date | undefined | null {
 
 /** Validates + normalizes an untrusted payload into LeadInput. Unknown keys are ignored,
  *  never persisted. Deliberately has no field for Aadhaar/PAN/passport/payment data. */
-/** `allowMeta` is true only for the server-side Meta ingest; a public/manual payload can never inject provenance. */
-export function validateLeadInput(raw: unknown, options: { allowMeta?: boolean } = {}): ValidationResult<LeadInput> {
+/** `allowMeta` is true only for the server-side Meta ingest; a public/manual payload can never inject provenance.
+ *  `allowBookingReference` is true only for the authenticated internal manual-lead route; a public payload can never set a booking reference. */
+export function validateLeadInput(raw: unknown, options: { allowMeta?: boolean; allowBookingReference?: boolean } = {}): ValidationResult<LeadInput> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'Invalid lead payload' };
   const r = raw as Record<string, unknown>;
 
@@ -185,6 +198,9 @@ export function validateLeadInput(raw: unknown, options: { allowMeta?: boolean }
   if (start === null || end === null) return { ok: false, error: 'Invalid travel date' };
   if (start && end && end < start) return { ok: false, error: 'Travel end date is before start date' };
 
+  const bookingReference = options.allowBookingReference ? normalizeBookingReference(r.bookingReference) : undefined;
+  if (bookingReference === null) return { ok: false, error: 'Invalid booking reference' };
+
   const legacy = r.legacyRef as { model?: unknown; id?: unknown } | undefined;
   const legacyRef = legacy && typeof legacy.model === 'string' && typeof legacy.id === 'string'
     ? { model: legacy.model.slice(0, 40), id: legacy.id.slice(0, 80) }
@@ -209,6 +225,7 @@ export function validateLeadInput(raw: unknown, options: { allowMeta?: boolean }
       priority,
       attribution: sanitizeAttribution(r.attribution),
       legacyRef,
+      bookingReference,
       meta: options.allowMeta && captureKind === 'META_LEAD_AD' ? sanitizeMeta(r.meta) : undefined
     }
   };
@@ -261,7 +278,7 @@ export function sortLeads<T extends { status: LeadStatus; nextFollowUpAt?: Date 
 
 export interface LeadEvent {
   at: Date;
-  type: 'CREATED' | 'STATUS_CHANGE' | 'NOTE' | 'FOLLOW_UP_SET' | 'CONTACTED' | 'PRIORITY_CHANGE' | 'QUOTE_UPDATED' | 'ASSIGNED' | 'REPEAT_ENQUIRY' | 'DUPLICATE_OF';
+  type: 'CREATED' | 'BOOKING_REFERENCE_SET' | 'BOOKING_REFERENCE_CHANGED' | 'STATUS_CHANGE' | 'NOTE' | 'FOLLOW_UP_SET' | 'CONTACTED' | 'PRIORITY_CHANGE' | 'QUOTE_UPDATED' | 'ASSIGNED' | 'REPEAT_ENQUIRY' | 'DUPLICATE_OF';
   actor: string;
   text?: string;
   from?: string;

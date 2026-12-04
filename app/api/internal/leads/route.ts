@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     const body = await readInternalJson(request);
     const source = body.source;
     if (typeof source !== 'string' || !(LEAD_SOURCES as readonly string[]).includes(source)) return internalJson({ error: 'A valid source is required' }, 400);
-    const parsed = validateLeadInput({ ...body, captureKind: 'MANUAL', attribution: { source, sourceDetail: body.sourceDetail } });
+    const parsed = validateLeadInput({ ...body, captureKind: 'MANUAL', attribution: { source, sourceDetail: body.sourceDetail } }, { allowBookingReference: true });
     if (!parsed.ok) return internalJson({ error: parsed.error }, 400);
     if (!parsed.value.message) return internalJson({ error: 'Requirements are required' }, 400);
     const result = await createLead(parsed.value, auth.identity.email);

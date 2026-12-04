@@ -1,6 +1,8 @@
 import type { InternalLead } from '@/services/leads/lead.service';
 
 export const unavailable = 'Not available';
+/** Empty state for the optional, staff-entered booking reference. */
+export const notRecorded = 'Not recorded';
 export const titleCase = (value: string) => value.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 export const leadName = (lead: InternalLead) => lead.name || (lead.captureKind === 'WHATSAPP_CLICK' ? 'WhatsApp click' : 'Name not available');
 export const dateLabel = (value?: string, time = false) => value && !Number.isNaN(Date.parse(value))

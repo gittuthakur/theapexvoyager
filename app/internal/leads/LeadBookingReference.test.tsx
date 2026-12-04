@@ -10,19 +10,29 @@ const lead = (extra: Partial<InternalLead> = {}) => ({ id: 'l1', name: 'Asha', c
 const list = (leads: InternalLead[]) => renderToStaticMarkup(<LeadList leads={leads} loading={false} hasFilters={false} onOpen={() => undefined} onReset={() => undefined} />);
 
 describe('CRM booking reference display', () => {
-  it('shows the booking reference in the lead list (table and mobile card) when present', () => {
+  it('shows the booking reference in its own table column and its own mobile row, never in the customer name cell', () => {
     const html = list([lead({ bookingReference: 'TAP-73325' })]);
-    expect(html).toContain('Booking ref:');
-    expect(html).toContain('Booking reference');
-    expect(html.match(/TAP-73325/g)?.length).toBe(2);
+    expect(html).toMatch(/<th scope="col"[^>]*>Booking reference<\/th>/);
+    expect(html).toMatch(/<td[^>]*data-testid="lead-booking-reference"[^>]*>.*TAP-73325.*<\/td>/);
+    expect(html.match(/TAP-73325/g)?.length).toBe(2); // one table cell + one mobile row
+    expect(html).toMatch(/<dt[^>]*>Booking reference<\/dt><dd[^>]*>TAP-73325<\/dd>/);
+    const nameCell = html.match(/<th scope="row"[^>]*>.*?<\/th>/)![0];
+    expect(nameCell).not.toContain('TAP-73325');
+    expect(nameCell).not.toContain('Booking ref');
+    expect(html.match(/<h3[^>]*>[^<]*<\/h3>/)![0]).not.toContain('TAP-73325'); // mobile card title is the name only
   });
-  it('renders no booking reference text for leads without one', () => {
+  it('shows "Not recorded" for leads without a reference, in the column and on the mobile card', () => {
     const html = list([lead()]);
-    expect(html).not.toContain('Booking ref');
+    expect(html).toMatch(/<td[^>]*data-testid="lead-booking-reference"[^>]*><span[^>]*>Not recorded<\/span><\/td>/);
+    expect(html).toMatch(/<dt[^>]*>Booking reference<\/dt><dd[^>]*>Not recorded<\/dd>/);
   });
   it('detail drawer section shows the reference with an accessible copy control', () => {
-    const html = renderToStaticMarkup(<BookingReference reference="TAP-73325" />);
+    const html = renderToStaticMarkup(<BookingReference reference="TAP-73325" onSave={async () => true} />);
     expect(html).toContain('Booking reference');
+    expect(html).toContain('Correct booking reference'); // authorized staff can correct it
+    expect(html).toContain('Save correction');
+    expect(html).toContain('previous and new reference');
+    expect(renderToStaticMarkup(<BookingReference reference="TAP-73325" />)).not.toContain('<input'); // no handler, no editing it
     expect(html).toContain('data-testid="booking-reference"');
     expect(html).toContain('TAP-73325');
     expect(html).toContain('aria-label="Copy booking reference TAP-73325"');
