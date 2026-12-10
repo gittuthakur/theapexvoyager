@@ -278,7 +278,7 @@ export function sortLeads<T extends { status: LeadStatus; nextFollowUpAt?: Date 
 
 export interface LeadEvent {
   at: Date;
-  type: 'CREATED' | 'BOOKING_REFERENCE_SET' | 'BOOKING_REFERENCE_CHANGED' | 'STATUS_CHANGE' | 'NOTE' | 'FOLLOW_UP_SET' | 'CONTACTED' | 'PRIORITY_CHANGE' | 'QUOTE_UPDATED' | 'ASSIGNED' | 'REPEAT_ENQUIRY' | 'DUPLICATE_OF';
+  type: 'CREATED' | 'BOOKING_REFERENCE_SET' | 'BOOKING_REFERENCE_CHANGED' | 'STATUS_CHANGE' | 'NOTE' | 'FOLLOW_UP_SET' | 'CONTACTED' | 'PRIORITY_CHANGE' | 'QUOTE_UPDATED' | 'ASSIGNED' | 'REPEAT_ENQUIRY' | 'DUPLICATE_OF' | 'AI_ANALYSIS';
   actor: string;
   text?: string;
   from?: string;

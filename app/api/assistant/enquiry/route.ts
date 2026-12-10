@@ -9,6 +9,9 @@ export const dynamic = 'force-dynamic';
 
 const ENQUIRY_LIMIT_PER_MINUTE = 5;
 
+// A new lead may be analysed by the AI Lead Agent in after() (<= ~20s worst case, services/leads/leadAnalysis.service.ts); after() work counts against this limit.
+export const maxDuration = 60;
+
 /**
  * Saves an assistant enquiry through the existing lead service (captureLead -> Lead), exactly as app/api/lead-events
  * does. It does not involve the AI model, so it works while the assistant is switched off, and the response is a bare

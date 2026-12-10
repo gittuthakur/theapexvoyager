@@ -1,6 +1,7 @@
 import mongoose, { Schema, type Document } from 'mongoose';
 import type { FirstPartyAttribution } from '@/lib/attributionEvidence';
 import type { MetaProvenance } from '@/lib/metaProvenance';
+import { ANALYSIS_STATUSES, MISSING_FIELDS, QUALIFICATIONS } from '@/lib/leadAgent/types';
 import { CAPTURE_KINDS, LEAD_PRIORITIES, LEAD_SOURCES, LEAD_STATUSES, LEAD_TYPES, type CaptureKind, type LeadEvent, type LeadPriority, type LeadSource, type LeadStatus, type LeadType } from '@/lib/leads';
 
 const { model, models } = mongoose;
@@ -56,9 +57,26 @@ export interface LeadDocument extends Document {
   /** Staff-entered booking reference (optional, never generated; changes are audited in events with the previous and new value). */
   bookingReference?: string;
   meta?: MetaProvenance;
+  /** Apex AI Lead Agent state + result. Advisory only: nothing in it ever changes status, amounts, booking reference or supplier data. INTERNAL: lock/attempt fields never leave the server. */
+  aiAnalysis?: AiAnalysisStored;
   events: LeadEvent[];
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface AiAnalysisStored {
+  status: (typeof ANALYSIS_STATUSES)[number];
+  trigger?: 'auto' | 'manual';
+  attempts: number;
+  nextAttemptAt?: Date;
+  requestedAt?: Date;
+  lockToken?: string;
+  lockedUntil?: Date;
+  errorCode?: string;
+  result?: {
+    summary: string; qualification: (typeof QUALIFICATIONS)[number]; score: number; confidence: number; missingFields: (typeof MISSING_FIELDS)[number][];
+    nextAction: string; replyDraft: string; analysedAt: Date; version: number; usedFallbackText: boolean;
+  };
 }
 
 const EventSchema = new Schema<LeadEvent>(
@@ -76,6 +94,19 @@ const EventSchema = new Schema<LeadEvent>(
 const EvidenceSchema = new Schema({ value: { type: String, maxlength: 300, default: null }, kind: { type: String, enum: ['FIRST_PARTY_OBSERVED', 'URL_REPORTED', 'UNKNOWN'] }, origin: { type: String, enum: ['website', 'request_url'] }, observedAt: { type: String, maxlength: 30, default: null } }, { _id: false });
 const TouchSchema = new Schema({ observedAt: { type: String, maxlength: 30 }, ...Object.fromEntries(['landingPage', 'externalReferrerOrigin', 'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm', 'gclid', 'gbraid', 'wbraid'].map(key => [key, EvidenceSchema])) }, { _id: false });
 const FirstPartySchema = new Schema({ version: { type: Number, enum: [2] }, firstTouch: { type: TouchSchema, default: null }, latestTaggedTouch: { type: TouchSchema, default: null }, submissionPage: EvidenceSchema, recordedAt: { type: String, maxlength: 30 } }, { _id: false });
+const AiAnalysisSchema = new Schema({
+  status: { type: String, enum: ANALYSIS_STATUSES, required: true },
+  trigger: { type: String, enum: ['auto', 'manual'] },
+  attempts: { type: Number, default: 0, min: 0 },
+  nextAttemptAt: { type: Date }, requestedAt: { type: Date },
+  lockToken: { type: String, maxlength: 64 }, lockedUntil: { type: Date },
+  errorCode: { type: String, maxlength: 40 },
+  result: { type: new Schema({
+    summary: { type: String, maxlength: 600 }, qualification: { type: String, enum: QUALIFICATIONS }, score: { type: Number, min: 0, max: 100 }, confidence: { type: Number, min: 0, max: 1 },
+    missingFields: [{ type: String, enum: MISSING_FIELDS }], nextAction: { type: String, maxlength: 400 }, replyDraft: { type: String, maxlength: 1000 },
+    analysedAt: { type: Date }, version: { type: Number }, usedFallbackText: { type: Boolean }
+  }, { _id: false }) }
+}, { _id: false });
 const LeadSchema = new Schema<LeadDocument>(
   {
     firstPartyAttribution: { type: FirstPartySchema, default: undefined },
@@ -128,6 +159,7 @@ const LeadSchema = new Schema<LeadDocument>(
         answers: [new Schema({ name: String, values: [String] }, { _id: false })]
       }, { _id: false })
     },
+    aiAnalysis: { type: AiAnalysisSchema, default: undefined },
     events: { type: [EventSchema], default: [] }
   },
   { timestamps: true }
@@ -142,6 +174,8 @@ LeadSchema.index({ nextFollowUpAt: 1 }, { partialFilterExpression: { nextFollowU
 LeadSchema.index({ source: 1, createdAt: -1 });
 LeadSchema.index({ phoneNormalized: 1, createdAt: -1 }, { partialFilterExpression: { phoneNormalized: { $exists: true } } });
 LeadSchema.index({ journeySlug: 1 }, { partialFilterExpression: { journeySlug: { $exists: true } } });
+// Sweep for the Apex AI Lead Agent: only leads that carry an analysis state are indexed.
+LeadSchema.index({ 'aiAnalysis.status': 1, 'aiAnalysis.nextAttemptAt': 1 }, { partialFilterExpression: { 'aiAnalysis.status': { $exists: true } } });
 LeadSchema.index({ 'legacyRef.model': 1, 'legacyRef.id': 1 }, { unique: true, partialFilterExpression: { 'legacyRef.id': { $exists: true } } });
 
 export const Lead = models.Lead ?? model<LeadDocument>('Lead', LeadSchema);

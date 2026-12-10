@@ -68,7 +68,7 @@ async function main() {
   const [{ Lead }, { captureLead }] = await Promise.all([import('../models/Lead'), import('../services/leads/lead.service')]);
   let created = 0;
   for (let i = 0; i < payloads.length; i++) {
-    const result = await captureLead(payloads[i], 'meta-import', { allowMeta: true, skipDuplicateCheck: true });
+    const result = await captureLead(payloads[i], 'meta-import', { allowMeta: true, skipDuplicateCheck: true, skipAiAnalysis: true });
     if (result.ok && result.value.created) {
       created++;
       const at = createdAt[i];

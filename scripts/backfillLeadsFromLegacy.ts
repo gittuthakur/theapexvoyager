@@ -112,7 +112,7 @@ async function execute() {
       if (await Lead.exists({ 'legacyRef.model': source.model, 'legacyRef.id': source.key(row) })) continue;
       const parsed = validateLeadInput(source.map(row));
       if (!parsed.ok) continue;
-      const result = await createLead(parsed.value, 'backfill', { skipDuplicateCheck: true });
+      const result = await createLead(parsed.value, 'backfill', { skipDuplicateCheck: true, skipAiAnalysis: true });
       if (result.ok && result.value.created) {
         created++;
         const at = row.createdAt as Date | undefined;

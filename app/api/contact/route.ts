@@ -62,6 +62,9 @@ function escapeHtml(value: unknown) {
     });
 }
 
+// A new lead may be analysed by the AI Lead Agent in after() (<= ~20s worst case, services/leads/leadAnalysis.service.ts); after() work counts against this limit.
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const parsed = await readPublicForm(request);

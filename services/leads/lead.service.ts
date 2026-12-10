@@ -3,6 +3,8 @@ import type { FirstPartyAttribution } from '@/lib/attributionEvidence';
 import { connectDB } from '@/lib/mongodb';
 import { Lead, type LeadDocument } from '@/models/Lead';
 import { escapeRegExp } from '@/lib/regex';
+import { toAiAnalysisView, type AiAnalysisView } from '@/lib/leadAgent/view';
+import { initialAiAnalysis, scheduleAutoAnalysis } from '@/services/leads/leadAnalysis.service';
 import {
   DUPLICATE_WINDOW_MS, LEAD_PRIORITIES, LEAD_SOURCES, LEAD_STATUSES, LEAD_TYPES, TERMINAL_STATUSES,
   checkStatusTransition, followUpBucket, isTerminalStatus, normalizeBookingReference, normalizePhone, sortLeads, validateLeadInput,
@@ -18,6 +20,8 @@ const fail = (error: string, status: 400 | 404 | 409 = 400): { ok: false; error:
 
 export interface InternalLead {
   firstPartyAttribution?: FirstPartyAttribution;
+  /** Apex AI Lead Agent result (advisory, browser-safe view: no locks, attempts, error codes or prompts). */
+  aiAnalysis?: AiAnalysisView;
   id: string;
   name?: string; phone?: string; email?: string; whatsappNumber?: string;
   captureKind: string; leadType: LeadType; status: LeadStatus; priority: LeadPriority;
@@ -68,6 +72,7 @@ export function serializeLead(doc: LeadDocument, now = new Date()): InternalLead
     meta: doc.meta ? toMetaView(doc.meta) : undefined,
     bookingReference: bookingReferenceOf(doc),
     firstPartyAttribution: doc.firstPartyAttribution,
+    aiAnalysis: toAiAnalysisView(doc.aiAnalysis),
     followUp: followUpBucket(doc.status, doc.nextFollowUpAt, now),
     events: (doc.events ?? []).map(e => strip({ at: new Date(e.at).toISOString(), type: e.type, actor: e.actor, text: e.text, from: e.from, to: e.to })),
     createdAt: new Date(doc.createdAt).toISOString(), updatedAt: new Date(doc.updatedAt).toISOString()
@@ -84,7 +89,7 @@ const isObjectId = (id: unknown): id is string => typeof id === 'string' && /^[a
  *    a NEW lead is still created (history preserved) but linked via `duplicateOf` to the
  *    earliest matching lead, which also gets a REPEAT_ENQUIRY event. Nothing is merged or deleted.
  */
-export async function createLead(input: LeadInput, actor = 'website', opts: { skipDuplicateCheck?: boolean } = {}): Promise<ServiceResult<{ lead: LeadDocument; created: boolean; duplicateOf?: string }>> {
+export async function createLead(input: LeadInput, actor = 'website', opts: { skipDuplicateCheck?: boolean; skipAiAnalysis?: boolean } = {}): Promise<ServiceResult<{ lead: LeadDocument; created: boolean; duplicateOf?: string }>> {
   await connectDB();
   if (input.legacyRef) {
     const existing = await Lead.findOne({ 'legacyRef.model': input.legacyRef.model, 'legacyRef.id': input.legacyRef.id });
@@ -111,8 +116,10 @@ export async function createLead(input: LeadInput, actor = 'website', opts: { sk
   if (duplicate) events.push(event('DUPLICATE_OF', 'system', { text: `Repeat enquiry within 24h of lead ${String(duplicate._id)}` }));
 
   try {
+    // Historical imports/backfills pass skipAiAnalysis: they must never queue old customer data for the AI provider, whatever LEAD_AGENT_MODE is.
+    const aiAnalysis = opts.skipAiAnalysis ? undefined : initialAiAnalysis(input.captureKind);
     const lead = await Lead.create({
-      ...fields, phoneNormalized,
+      ...fields, phoneNormalized, ...(aiAnalysis ? { aiAnalysis } : {}),
       firstPartyAttribution: a.firstParty,
       source: a.source ?? base, sourceDetail: a.sourceDetail, landingPage: a.landingPage, referrer: a.referrer,
       utmSource: a.utmSource, utmMedium: a.utmMedium, utmCampaign: a.utmCampaign, utmContent: a.utmContent, utmTerm: a.utmTerm,
@@ -122,6 +129,7 @@ export async function createLead(input: LeadInput, actor = 'website', opts: { sk
     if (duplicate) {
       await Lead.updateOne({ _id: duplicate._id }, { $push: { events: { $each: [event('REPEAT_ENQUIRY', 'system', { text: `New enquiry ${String(lead._id)}` })], $slice: -MAX_EVENTS } } });
     }
+    if (aiAnalysis) scheduleAutoAnalysis(String(lead._id)); // after the response; the persisted PENDING state is the durable guarantee
     return { ok: true, value: { lead, created: true, duplicateOf: duplicate ? String(duplicate._id) : undefined } };
   } catch (error) {
     // Unique legacyRef race (two concurrent submits): return the winner instead of failing.
@@ -134,10 +142,10 @@ export async function createLead(input: LeadInput, actor = 'website', opts: { sk
 }
 
 /** Validate an untrusted payload and create the lead. */
-export async function captureLead(raw: unknown, actor = 'website', options: { allowMeta?: boolean; skipDuplicateCheck?: boolean } = {}) {
+export async function captureLead(raw: unknown, actor = 'website', options: { allowMeta?: boolean; skipDuplicateCheck?: boolean; skipAiAnalysis?: boolean } = {}) {
   const parsed = validateLeadInput(raw, { allowMeta: options.allowMeta });
   if (!parsed.ok) return fail(parsed.error);
-  return createLead(parsed.value, actor, { skipDuplicateCheck: options.skipDuplicateCheck });
+  return createLead(parsed.value, actor, { skipDuplicateCheck: options.skipDuplicateCheck, skipAiAnalysis: options.skipAiAnalysis });
 }
 
 /**
