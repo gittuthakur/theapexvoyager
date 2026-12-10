@@ -6,8 +6,11 @@ import {
   setLeadPriority, setLeadQuote, updateLeadStatus, type ServiceResult
 } from '@/services/leads/lead.service';
 import type { LeadDocument } from '@/models/Lead';
+import { requestManualAnalysis } from '@/services/leads/leadAnalysis.service';
 
 export const dynamic = 'force-dynamic';
+// The OWNER's manual (re-)analysis runs a provider call (15s timeout) inside this request; every other action here is a quick database write.
+export const maxDuration = 30;
 
 // Explicit per-action field allowlist - an unknown action or stray key is rejected, so
 // this endpoint can never be used to write arbitrary Lead fields.
@@ -19,7 +22,9 @@ const ACTION_FIELDS: Record<string, string[]> = {
   record_contacted: ['action', 'actor'],
   set_quote: ['action', 'quotedAmount', 'finalAmount', 'actor'],
   set_assignee: ['action', 'assignedTo', 'actor'],
-  set_booking_reference: ['action', 'bookingReference', 'actor']
+  set_booking_reference: ['action', 'bookingReference', 'actor'],
+  // Apex AI Lead Agent: advisory analysis only; carries no fields at all, so nothing client-side can steer it.
+  analyse_ai: ['action']
 };
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -44,6 +49,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (!allowed || Object.keys(body).some(k => !allowed.includes(k))) return internalJson({ error: 'Invalid action fields' }, 400);
     // The audit actor is the authenticated identity - never a client-supplied name.
     const actor = auth.identity.email;
+
+    if (action === 'analyse_ai') {
+      const analysed = await requestManualAnalysis(id, actor);
+      return analysed.ok ? internalJson({ lead: serializeLead(analysed.value) }) : internalJson({ error: analysed.error }, analysed.status);
+    }
 
     let result: ServiceResult<LeadDocument>;
     switch (action) {

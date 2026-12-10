@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/refresh-stays",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/lead-analysis",
+      "schedule": "30 4 * * *"
     }
   ]
 }

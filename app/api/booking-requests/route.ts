@@ -116,6 +116,9 @@ async function readBodyWithLimit(request: Request, maxBytes: number): Promise<Bo
   return { ok: true, text: new TextDecoder('utf-8').decode(combined) };
 }
 
+// A new lead may be analysed by the AI Lead Agent in after() (<= ~20s worst case, services/leads/leadAnalysis.service.ts); after() work counts against this limit.
+export const maxDuration = 60;
+
 // Saves a booking/enquiry request under a human-readable reference ID before the
 // browser is redirected to wa.me — the record of intent (and the ID shown to the
 // visitor) even if they never actually send the prefilled WhatsApp message. Mirrors
