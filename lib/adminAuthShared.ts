@@ -32,11 +32,19 @@ export function readSessionToken(request: Request): string | undefined {
  * Origin header must name this very host (and https in production). With no Origin, only
  * a browser-asserted `Sec-Fetch-Site: same-origin` is accepted; anything else (including
  * non-browser clients that send neither) is refused. SameSite=Strict is a second layer.
+ *
+ * Fetch Metadata is also enforced when an Origin is present: if the browser sent a
+ * `Sec-Fetch-Site` value it must be exactly `same-origin`. `cross-site`, `same-site`, `none`
+ * and any unknown/garbled value are refused (an Origin naming this very host is always
+ * `same-origin` in a real browser, so any other value is contradictory). Clients that send no
+ * Fetch Metadata at all (older browsers) fall back to Origin validation alone.
  */
 export function isSameOriginRequest(request: Request): boolean {
   const host = request.headers.get('host');
   if (!host) return false;
   const origin = request.headers.get('origin');
+  const fetchSite = request.headers.get('sec-fetch-site');
+  if (fetchSite !== null && fetchSite.trim().toLowerCase() !== 'same-origin') return false;
   if (origin) {
     try {
       const parsed = new URL(origin);
@@ -45,7 +53,7 @@ export function isSameOriginRequest(request: Request): boolean {
       return false;
     }
   }
-  return request.headers.get('sec-fetch-site') === 'same-origin';
+  return fetchSite !== null;
 }
 
 export const isStateChanging = (method: string) => !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
