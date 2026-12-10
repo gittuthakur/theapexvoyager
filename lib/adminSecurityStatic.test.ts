@@ -15,8 +15,8 @@ const walk = (dir: string): string[] => readdirSync(join(root, dir)).flatMap(n =
   return statSync(join(root, p)).isDirectory() ? walk(p) : [p.replace(/\\/g, '/')];
 });
 
-describe('internal route inventory: only the CRM + auth are enabled in production', () => {
-  const ENABLED = /^app\/(api\/)?internal\/(leads|auth|login)\//;
+describe('internal route inventory: only the CRM + auth + quotations are enabled in production', () => {
+  const ENABLED = /^app\/(api\/)?internal\/(leads|auth|login|quotations|supplier-management)\//;
   const others = [...walk('app/internal'), ...walk('app/api/internal')].filter(f => /(page|route)\.tsx?$/.test(f) && !ENABLED.test(f));
 
   it('finds the existing tools to check', () => expect(others.length).toBeGreaterThanOrEqual(14));
@@ -96,7 +96,33 @@ describe('server component guard', () => {
   it('lists the inventory used by this suite (documentation of what is enabled)', () => {
     const enabled = [...walk('app/internal'), ...walk('app/api/internal')].filter(f => /(page|route)\.tsx?$/.test(f)).map(f => relative('app', f).replace(/\\/g, '/'));
     expect(enabled.filter(f => /adminGuard/.test(read(`app/${f}`)) || /getAdminFromCookies/.test(read(`app/${f}`))).sort()).toEqual([
-      'api/internal/leads/[id]/route.ts', 'api/internal/leads/route.ts', 'internal/leads/page.tsx', 'internal/login/page.tsx'
+      'api/internal/leads/[id]/route.ts',
+      'api/internal/leads/route.ts',
+      'api/internal/quotations/[id]/pdf/route.ts',
+      'api/internal/quotations/[id]/preview/route.ts',
+      'api/internal/quotations/[id]/route.ts',
+      'api/internal/quotations/[id]/share/route.ts',
+      'api/internal/quotations/catalogue/route.ts',
+      'api/internal/quotations/route.ts',
+      'api/internal/supplier-management/[id]/availability/[avId]/route.ts',
+      'api/internal/supplier-management/[id]/availability/route.ts',
+      'api/internal/supplier-management/[id]/rates/[rateId]/route.ts',
+      'api/internal/supplier-management/[id]/rates/route.ts',
+      'api/internal/supplier-management/[id]/route.ts',
+      'api/internal/supplier-management/availability/route.ts',
+      'api/internal/supplier-management/import/route.ts',
+      'api/internal/supplier-management/overview/route.ts',
+      'api/internal/supplier-management/rates/route.ts',
+      'api/internal/supplier-management/route.ts',
+      'api/internal/supplier-management/search/route.ts',
+      'internal/leads/page.tsx',
+      'internal/login/page.tsx',
+      'internal/quotations/[id]/page.tsx',
+      'internal/quotations/new/page.tsx',
+      'internal/quotations/page.tsx',
+      'internal/supplier-management/[id]/page.tsx',
+      'internal/supplier-management/new/page.tsx',
+      'internal/supplier-management/page.tsx'
     ]);
   });
 });

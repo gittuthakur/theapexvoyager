@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { siteConfig } from '@/config/site.config';
 import { formatPriceOrQuote } from '@/lib/pricing';
 
@@ -13,7 +13,7 @@ const SMTP_PASS = process.env.SMTP_PASS;
 // TCP/TLS handshake on every submission instead of reusing an open socket.
 declare global {
   // eslint-disable-next-line no-var
-  var bookingMailTransporter: nodemailer.Transporter | undefined;
+  var bookingMailTransporter: Transporter | undefined;
 }
 
 const transporter =

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { connectDB } from '@/lib/mongodb';
 import { Enquiry } from '@/models/Enquiry';
 import { readPublicForm, isContactPhone } from '@/lib/publicFormRequest';
@@ -18,7 +18,7 @@ const SMTP_PASS = process.env.SMTP_PASS;
 // a new TCP/TLS handshake on every submission instead of reusing an open socket.
 declare global {
   // eslint-disable-next-line no-var
-  var contactMailTransporter: nodemailer.Transporter | undefined;
+  var contactMailTransporter: Transporter | undefined;
 }
 
 const transporter =

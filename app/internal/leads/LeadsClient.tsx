@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import type { InternalLead, LeadPage, LeadPagination as Pagination, LeadSummary } from '@/services/leads/lead.service';
 import { LeadOverview } from './LeadOverview';
 import { LeadFilters, type LeadFilterValues } from './LeadFilters';
@@ -114,7 +114,7 @@ export default function LeadsClient({ adminEmail }: { adminEmail: string }) {
   }
   const hasFilters = Object.values(filters).some(Boolean);
   return <main className="mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-6 text-slate-900 sm:px-6">
-    <header className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-apex-500">Internal CRM</p><h1 className="mt-1 text-2xl font-bold sm:text-3xl">Leads</h1><p className="mt-2 text-sm text-slate-600">Manage enquiries, travel requirements and follow-ups.</p><p className="mt-1 break-all text-xs text-slate-600">Signed in as {adminEmail}</p></div><div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => setShowCreate(v => !v)}><Plus size={16} aria-hidden="true" />Manual lead</Button><Button variant="secondary" size="sm" disabled={busy} onClick={logout}>Log out</Button></div></header>
+    <header className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-apex-500">Internal CRM</p><h1 className="mt-1 text-2xl font-bold sm:text-3xl">Leads</h1><p className="mt-2 text-sm text-slate-600">Manage enquiries, travel requirements and follow-ups.</p><p className="mt-1 break-all text-xs text-slate-600">Signed in as {adminEmail}</p></div><div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => setShowCreate(v => !v)}><Plus size={16} aria-hidden="true" />Manual lead</Button><ButtonLink variant="secondary" size="sm" href="/internal/quotations">Quotations</ButtonLink><Button variant="secondary" size="sm" disabled={busy} onClick={logout}>Log out</Button></div></header>
     <LeadOverview summary={summary} source={filters.source ?? ''} onSourceChange={value => changeFilter('source', value)} />
     {showCreate ? <ManualLeadForm busy={busy} error={createError} create={create} /> : null}
     <LeadFilters filters={filters} page={page} onChange={changeFilter} onReset={resetFilters} />
