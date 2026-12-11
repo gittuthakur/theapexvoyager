@@ -3,6 +3,7 @@ import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { FILTER_PANEL_CLASS } from '@/components/modules/filters/filterStyles';
 import { LEAD_PRIORITIES, LEAD_SOURCES, LEAD_STATUSES, LEAD_TYPES } from '@/lib/leads';
+import { QUALIFICATIONS } from '@/lib/leadAgent/types';
 import { sourceLabel, titleCase } from './leadDisplay';
 
 export type LeadFilterValues = Record<string, string>;
@@ -19,6 +20,6 @@ export function LeadFilters({ filters, page, onChange, onReset }: { filters: Lea
       <Input id="filter-to" label="Created to" type="date" className={fieldClass} value={filters.to ?? ''} onChange={e => onChange('to', e.target.value)} />
       <Select id="filter-followup" label="Follow-up" className={fieldClass} value={filters.followUp ?? ''} onChange={e => onChange('followUp', e.target.value)}>{[['', 'Any follow-up'], ['overdue', 'Overdue'], ['today', 'Due today'], ['upcoming', 'Upcoming'], ['none', 'None scheduled']].map(([v, label]) => <option key={v} value={v}>{label}</option>)}</Select>
     </div>
-    <details className="mt-4 text-sm"><summary className="cursor-pointer py-2 font-medium text-slate-700">More filters</summary><div className="mt-2 grid gap-3 sm:grid-cols-2">{select('leadType', 'Type', LEAD_TYPES)}{select('priority', 'Priority', LEAD_PRIORITIES)}</div></details>
+    <details className="mt-4 text-sm"><summary className="cursor-pointer py-2 font-medium text-slate-700">More filters</summary><div className="mt-2 grid gap-3 sm:grid-cols-2">{select('leadType', 'Type', LEAD_TYPES)}{select('priority', 'Priority', LEAD_PRIORITIES)}{select('aiQualification', 'AI triage', QUALIFICATIONS)}</div></details>
   </section>;
 }

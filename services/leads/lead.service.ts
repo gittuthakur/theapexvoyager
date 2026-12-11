@@ -4,6 +4,7 @@ import { connectDB } from '@/lib/mongodb';
 import { Lead, type LeadDocument } from '@/models/Lead';
 import { escapeRegExp } from '@/lib/regex';
 import { toAiAnalysisView, type AiAnalysisView } from '@/lib/leadAgent/view';
+import { QUALIFICATIONS, type Qualification } from '@/lib/leadAgent/types';
 import { initialAiAnalysis, scheduleAutoAnalysis } from '@/services/leads/leadAnalysis.service';
 import {
   DUPLICATE_WINDOW_MS, LEAD_PRIORITIES, LEAD_SOURCES, LEAD_STATUSES, LEAD_TYPES, TERMINAL_STATUSES,
@@ -281,7 +282,7 @@ export async function setLeadAssignee(id: string, assignedTo: unknown, actor = A
 
 export interface LeadFilters {
   status?: string; source?: string; leadType?: string; priority?: string;
-  destination?: string; followUp?: string; from?: string; to?: string; q?: string; limit?: number;
+  destination?: string; followUp?: string; aiQualification?: string; from?: string; to?: string; q?: string; limit?: number;
 }
 
 export function buildLeadQuery(f: LeadFilters, now = new Date()): { query: Record<string, unknown>; error?: string } {
@@ -292,9 +293,13 @@ export function buildLeadQuery(f: LeadFilters, now = new Date()): { query: Recor
     query[key] = value;
     return undefined;
   };
-  const bad = oneOf(f.status, LEAD_STATUSES, 'status') ?? oneOf(f.source, LEAD_SOURCES, 'source') ?? oneOf(f.leadType, LEAD_TYPES, 'leadType') ?? oneOf(f.priority, LEAD_PRIORITIES, 'priority');
+  const bad = oneOf(f.status, LEAD_STATUSES, 'status') ?? oneOf(f.source, LEAD_SOURCES, 'source') ?? oneOf(f.leadType, LEAD_TYPES, 'leadType') ?? oneOf(f.priority, LEAD_PRIORITIES, 'priority') ?? oneOf(f.aiQualification, QUALIFICATIONS, 'aiQualification');
   if (bad) return { query: {}, error: `Invalid ${bad} filter` };
 
+  if (f.aiQualification) {
+    query['aiAnalysis.status'] = 'COMPLETED';
+    query['aiAnalysis.result.qualification'] = f.aiQualification;
+  }
   const and: Record<string, unknown>[] = [];
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const tomorrow = new Date(today.getTime() + 86_400_000);
@@ -354,7 +359,7 @@ const CURSOR_TTL_MS = 30 * 60_000;
 const MAX_CURSOR_PAGE = 1000;
 type LeadKey = { at: string; id: string };
 type LeadCursor = { v: 1; filter: string; anchor: LeadKey; upper?: LeadKey; lower?: LeadKey; ids?: string[]; page: number; issued: number };
-const FILTER_KEYS = ['status', 'source', 'leadType', 'priority', 'destination', 'followUp', 'from', 'to', 'q'] as const;
+const FILTER_KEYS = ['status', 'source', 'leadType', 'priority', 'destination', 'followUp', 'aiQualification', 'from', 'to', 'q'] as const;
 const filterDigest = (filters: LeadFilters) => createHash('sha256').update(JSON.stringify(
   FILTER_KEYS.map(key => [key, filters[key] || ''])
 )).digest('hex');
@@ -437,6 +442,8 @@ export async function listLeadPage(filters: LeadFilters = {}, token?: string, ow
 export interface LeadSummary {
   total: number; newLeads: number; dueToday: number; overdue: number; qualified: number; quoteSent: number; won: number; lost: number;
   bySource: Record<string, number>;
+  /** Completed AI classifications, separate from CRM sales stages. */
+  aiQualification: Record<Qualification, number>;
 }
 
 /** Counts only — straight from persisted rows. No conversion rate, revenue or ROAS is derived. */
@@ -445,17 +452,26 @@ export async function getLeadSummary(now = new Date()): Promise<LeadSummary> {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const tomorrow = new Date(today.getTime() + 86_400_000);
   const active = { status: { $nin: [...TERMINAL_STATUSES] } };
-  const [byStatus, bySource, dueToday, overdue] = await Promise.all([
+  const [byStatus, bySource, byAiQualification, dueToday, overdue] = await Promise.all([
     Lead.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
     Lead.aggregate([{ $group: { _id: '$source', n: { $sum: 1 } } }]),
+    Lead.aggregate([
+      { $match: { 'aiAnalysis.status': 'COMPLETED' } },
+      { $group: { _id: '$aiAnalysis.result.qualification', n: { $sum: 1 } } }
+    ]),
     Lead.countDocuments({ ...active, nextFollowUpAt: { $gte: today, $lt: tomorrow } }),
     Lead.countDocuments({ ...active, nextFollowUpAt: { $lt: today } })
   ]);
   const status = Object.fromEntries((byStatus as { _id: string; n: number }[]).map(r => [r._id, r.n]));
+  const aiQualification = Object.fromEntries(QUALIFICATIONS.map(q => [q, 0])) as Record<Qualification, number>;
+  for (const row of byAiQualification as { _id: string; n: number }[]) {
+    if ((QUALIFICATIONS as readonly string[]).includes(row._id)) aiQualification[row._id as Qualification] = row.n;
+  }
   return {
     total: Object.values(status).reduce((s: number, n) => s + (n as number), 0),
     newLeads: status.NEW ?? 0, dueToday, overdue, qualified: status.QUALIFIED ?? 0, quoteSent: status.QUOTE_SENT ?? 0,
     won: status.WON ?? 0, lost: status.LOST ?? 0,
-    bySource: Object.fromEntries((bySource as { _id: string; n: number }[]).map(r => [r._id, r.n]))
+    bySource: Object.fromEntries((bySource as { _id: string; n: number }[]).map(r => [r._id, r.n])),
+    aiQualification
   };
 }

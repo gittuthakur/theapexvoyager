@@ -156,6 +156,11 @@ describe('buildLeadQuery', () => {
     expect(svc.buildLeadQuery({ q: 'TAP-(.*)' }).query.$and).toBeDefined();
     expect(((svc.buildLeadQuery({ q: 'T.P' }).query.$and as { $or: Record<string, unknown>[] }[])[0].$or.find(c => 'legacyRef.id' in c)!['legacyRef.id'] as RegExp).test('TAP-1')).toBe(false);
   });
+  it('filters by completed AI qualification without conflating it with CRM status', () => {
+    const { query } = svc.buildLeadQuery({ aiQualification: 'NEEDS_INFO' });
+    expect(query).toMatchObject({ 'aiAnalysis.status': 'COMPLETED', 'aiAnalysis.result.qualification': 'NEEDS_INFO' });
+    expect(svc.buildLeadQuery({ aiQualification: 'URGENT' }).error).toMatch(/aiQualification/);
+  });
   it('does not add a booking-reference clause when there is no search term', () => {
     expect(JSON.stringify(svc.buildLeadQuery({ status: 'NEW' }).query)).not.toContain('legacyRef');
   });
@@ -172,10 +177,10 @@ describe('buildLeadQuery', () => {
 
 describe('summary uses only persisted counts', () => {
   it('derives tiles from aggregates and exposes no revenue/conversion metric', async () => {
-    m.aggregate.mockResolvedValueOnce([{ _id: 'NEW', n: 3 }, { _id: 'WON', n: 1 }, { _id: 'LOST', n: 2 }]).mockResolvedValueOnce([{ _id: 'meta', n: 4 }]);
+    m.aggregate.mockResolvedValueOnce([{ _id: 'NEW', n: 3 }, { _id: 'WON', n: 1 }, { _id: 'LOST', n: 2 }]).mockResolvedValueOnce([{ _id: 'meta', n: 4 }]).mockResolvedValueOnce([{ _id: 'HOT', n: 2 }, { _id: 'COLD', n: 1 }, { _id: 'NEEDS_INFO', n: 5 }]);
     m.countDocuments.mockResolvedValueOnce(2).mockResolvedValueOnce(5);
     const s = await svc.getLeadSummary();
-    expect(s).toMatchObject({ total: 6, newLeads: 3, won: 1, lost: 2, dueToday: 2, overdue: 5, bySource: { meta: 4 } });
+    expect(s).toMatchObject({ total: 6, newLeads: 3, won: 1, lost: 2, dueToday: 2, overdue: 5, bySource: { meta: 4 }, aiQualification: { HOT: 2, WARM: 0, COLD: 1, NEEDS_INFO: 5 } });
     expect(Object.keys(s).join()).not.toMatch(/revenue|roas|conversion|profit/i);
   });
 });
