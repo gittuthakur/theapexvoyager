@@ -97,6 +97,7 @@ describe('server component guard', () => {
     const enabled = [...walk('app/internal'), ...walk('app/api/internal')].filter(f => /(page|route)\.tsx?$/.test(f)).map(f => relative('app', f).replace(/\\/g, '/'));
     expect(enabled.filter(f => /adminGuard/.test(read(`app/${f}`)) || /getAdminFromCookies/.test(read(`app/${f}`))).sort()).toEqual([
       'api/internal/leads/[id]/route.ts',
+      'api/internal/leads/ai-backfill/route.ts',
       'api/internal/leads/route.ts',
       'api/internal/quotations/[id]/pdf/route.ts',
       'api/internal/quotations/[id]/preview/route.ts',
