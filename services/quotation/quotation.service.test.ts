@@ -176,6 +176,41 @@ describe('status workflow', () => {
     const r = await svc.transitionStatus(c.value.quotation.id, 'ready_for_review', 'o');
     expect(!r.ok && r.status).toBe(422);
   });
+  it('blocks release when explicit linked-enquiry traveller counts disagree with the quotation', async () => {
+    store.leads[0].adults = undefined;
+    store.leads[0].children = undefined;
+    store.leads[0].rooms = undefined;
+    store.leads[0].message = 'Re: Smart Choice — Himachal Pradesh, Manali Travellers: 2 Adults · 1 Child · 1 Room';
+
+    const data = raw();
+    data.trip.adults = 1;
+    data.trip.children = 0;
+    data.trip.rooms = 1;
+    const created = await svc.createQuotation({ data, leadId: LEAD_ID, idempotencyKey: KEY(21), actor: 'o' });
+    if (!created.ok) throw new Error(created.error);
+
+    const moved = await svc.transitionStatus(created.value.quotation.id, 'ready_for_review', 'o');
+    expect(!moved.ok && moved.status).toBe(422);
+    expect(!moved.ok && moved.details?.join(' ')).toContain('enquiry 2 adults, quotation 1 adult');
+    expect(!moved.ok && moved.details?.join(' ')).toContain('enquiry 1 child, quotation 0 children');
+    expect(store.quotations[0].status).toBe('draft');
+  });
+  it('allows release when the quotation agrees with the explicit linked-enquiry traveller counts', async () => {
+    store.leads[0].adults = undefined;
+    store.leads[0].children = undefined;
+    store.leads[0].rooms = undefined;
+    store.leads[0].message = 'Re: Smart Choice — Himachal Pradesh, Manali Travellers: 2 Adults · 1 Child · 1 Room';
+
+    const data = raw();
+    data.trip.adults = 2;
+    data.trip.children = 1;
+    data.trip.rooms = 1;
+    const created = await svc.createQuotation({ data, leadId: LEAD_ID, idempotencyKey: KEY(22), actor: 'o' });
+    if (!created.ok) throw new Error(created.error);
+
+    const moved = await svc.transitionStatus(created.value.quotation.id, 'ready_for_review', 'o');
+    expect(moved.ok && moved.value.status).toBe('ready_for_review');
+  });
   it('derives expiry from the validity date and refuses to accept an expired quotation', async () => {
     const id = await ready(); await svc.transitionStatus(id, 'shared', 'o');
     store.quotations[0].data.customerContent.validUntil = '2020-01-01';
