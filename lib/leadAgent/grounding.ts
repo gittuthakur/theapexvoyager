@@ -28,8 +28,8 @@ export function allowedNumbers(input: AiLeadInput): Set<string> {
   };
   [input.adults, input.children, input.infants, input.rooms, input.nights].forEach(add);
   for (const d of [input.travelStart, input.travelEnd, input.today]) d?.split('-').forEach(add);
-  // Anything the customer wrote or selected is theirs to quote back.
-  for (const t of [input.budget, input.duration, input.enquiryText, input.destination, input.package, input.pickupLocation, input.travelStyle]) digitsOf(t).forEach(add);
+  // Only structured facts explicitly included in the model payload may be repeated.
+  for (const t of [input.budget, input.duration, input.destination, input.package]) digitsOf(t).forEach(add);
   // "<n> nights / <n+1> days" is arithmetic on a stated duration, not an invention.
   if (input.nights !== undefined) add(input.nights + 1);
   return allowed;
