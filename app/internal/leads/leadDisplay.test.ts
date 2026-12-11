@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acquisitionLabel, captureLabel, publisherLabel, travellersLabel, dateLabel } from './leadDisplay';
+import { acquisitionLabel, captureLabel, publisherLabel, travellersLabel, dateLabel, whatsappDraftLink, whatsappLink } from './leadDisplay';
 import type { InternalLead } from '@/services/leads/lead.service';
 const lead = (extra: Partial<InternalLead> = {}) => ({ source: 'website', captureKind: 'FORM_SUBMITTED', ...extra }) as InternalLead;
 describe('CRM evidence and missing values', () => {
@@ -29,5 +29,17 @@ describe('CRM evidence and missing values', () => {
     expect(dateLabel()).toBe('Not available');
     expect(dateLabel('invalid')).toBe('Not available');
     expect(dateLabel('2026-10-08T20:00:00Z')).toContain('9 Oct 2026');
+  });
+});
+
+describe('WhatsApp reply draft', () => {
+  it('prefills a customer-named draft but does not send it', () => {
+    const link = whatsappDraftLink('9876543210', 'Hi [Customer name], thanks for enquiring.', 'Asha');
+    expect(link.startsWith(whatsappLink('9876543210') + '?text=')).toBe(true);
+    expect(decodeURIComponent(link.split('?text=')[1])).toBe('Hi Asha, thanks for enquiring.');
+  });
+  it('uses a neutral greeting when the customer name is unavailable and keeps plain WhatsApp fallback', () => {
+    expect(decodeURIComponent(whatsappDraftLink('9876543210', 'Hi [Customer name].').split('?text=')[1])).toBe('Hi there.');
+    expect(whatsappDraftLink('9876543210')).toBe(whatsappLink('9876543210'));
   });
 });
