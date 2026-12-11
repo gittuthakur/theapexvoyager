@@ -50,7 +50,7 @@ describe('lead scoring (deterministic)', () => {
       captureKind: 'FORM_SUBMITTED',
       leadType: 'CUSTOM_TRIP',
       destination: 'Manali',
-      message: 'Re: Smart Choice — Himachal Pradesh, Manali\\nTravellers: 2 Adults · 1 Child · 1 Room'
+      message: 'Re: Smart Choice — Himachal Pradesh, Manali Travellers: 2 Adults · 1 Child · 1 Room'
     }, NOW);
     expect(input).toMatchObject({ adults: 2, children: 1, rooms: 1 });
     expect(scoreDeterministic(input).missingFields).not.toContain('travellers');
