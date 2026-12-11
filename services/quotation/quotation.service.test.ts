@@ -117,6 +117,25 @@ describe('CRM lead linking', () => {
     expect(store.quotations).toHaveLength(0);
     expect(store.leads[0].events).toHaveLength(0);
   });
+  it('recovers missing structured traveller fields from the explicitly labelled legacy requirements line', async () => {
+    store.leads[0].adults = undefined;
+    store.leads[0].children = undefined;
+    store.leads[0].rooms = undefined;
+    store.leads[0].message = 'Re: Smart Choice — Himachal Pradesh, Manali Travellers: 2 Adults · 1 Child · 1 Room';
+    const p = await svc.prefillFromLead(LEAD_ID);
+    if (!p.ok) throw new Error(p.error);
+    const d = p.value.data as any;
+    expect(d.trip).toMatchObject({ adults: 2, children: 1, rooms: 1 });
+    expect(store.quotations).toHaveLength(0);
+    expect(store.leads[0].events).toHaveLength(0);
+  });
+  it('keeps structured traveller counts authoritative when the free-text line conflicts', async () => {
+    store.leads[0].message = 'Travellers: 9 Adults · 8 Children · 7 Rooms';
+    const p = await svc.prefillFromLead(LEAD_ID);
+    if (!p.ok) throw new Error(p.error);
+    const d = p.value.data as any;
+    expect(d.trip).toMatchObject({ adults: 3, children: 1, rooms: 2 });
+  });
   it('lists quotations per lead without cost or profit fields', async () => {
     await svc.createQuotation({ data: raw(), leadId: LEAD_ID, idempotencyKey: KEY(1), actor: 'o' });
     await svc.createQuotation({ data: raw(), idempotencyKey: KEY(2), actor: 'o' });

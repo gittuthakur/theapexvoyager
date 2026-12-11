@@ -45,6 +45,25 @@ describe('lead scoring (deterministic)', () => {
     expect(qualify(finalScore(det, 'unclear'), det)).toBe('NEEDS_INFO');
     expect(finalScore(det, 'unclear')).toBeLessThan(25);
   });
+  it('recovers traveller counts only from a labelled legacy Travellers line for qualification', () => {
+    const input = buildAiLeadInput({
+      captureKind: 'FORM_SUBMITTED',
+      leadType: 'CUSTOM_TRIP',
+      destination: 'Manali',
+      message: 'Re: Smart Choice — Himachal Pradesh, Manali Travellers: 2 Adults · 1 Child · 1 Room'
+    }, NOW);
+    expect(input).toMatchObject({ adults: 2, children: 1, rooms: 1 });
+    expect(scoreDeterministic(input).missingFields).not.toContain('travellers');
+
+    const unlabelled = buildAiLeadInput({
+      captureKind: 'FORM_SUBMITTED',
+      leadType: 'CUSTOM_TRIP',
+      message: 'Family group of 2 adults, 1 child and 1 room.'
+    }, NOW);
+    expect(unlabelled.adults).toBeUndefined();
+    expect(unlabelled.children).toBeUndefined();
+    expect(unlabelled.rooms).toBeUndefined();
+  });
   it('dates already in the past never qualify as HOT/WARM', () => {
     const det = scoreDeterministic({ ...full, travelStart: '2029-01-01', travelEnd: '2029-01-04' });
     expect(det.datesInPast).toBe(true);
