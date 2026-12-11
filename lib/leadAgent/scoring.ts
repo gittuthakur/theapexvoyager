@@ -29,19 +29,19 @@ export function scoreDeterministic(input: AiLeadInput): Deterministic {
   const datesInPast = daysToTravel !== undefined && daysToTravel < 0;
   const datesOk = daysToTravel !== undefined && !datesInPast;
   const durationOk = has(input.nights) || has(input.duration);
-  const detailOk = (input.enquiryText?.length ?? 0) >= 20;
+  const detailOk = input.requirementsProvided === true;
 
   if (!hasDestination) missing.push('destination_or_package');
   if (!datesOk) missing.push('travel_dates');
   if (!durationOk) missing.push('trip_duration');
   if (!travellersKnown) missing.push('travellers');
   if (!has(input.budget)) missing.push('budget');
-  if (TRAVEL_LEG_TYPES.includes(input.leadType) && !has(input.pickupLocation)) missing.push('pickup_location');
-  if (!detailOk && !has(input.travelStyle)) missing.push('requirements_detail');
+  if (TRAVEL_LEG_TYPES.includes(input.leadType) && input.pickupLocationProvided !== true) missing.push('pickup_location');
+  if (!detailOk && input.travelStyleProvided !== true) missing.push('requirements_detail');
 
   // Weights sum to 100.
   const completeness = ((hasDestination ? 25 : 0) + (datesOk ? 20 : 0) + (travellersKnown ? 15 : 0) + (has(input.budget) ? 15 : 0)
-    + (durationOk ? 10 : 0) + (!TRAVEL_LEG_TYPES.includes(input.leadType) || has(input.pickupLocation) ? 5 : 0) + (detailOk || has(input.travelStyle) ? 10 : 0)) / 100;
+    + (durationOk ? 10 : 0) + (!TRAVEL_LEG_TYPES.includes(input.leadType) || input.pickupLocationProvided === true ? 5 : 0) + (detailOk || input.travelStyleProvided === true ? 10 : 0)) / 100;
 
   // Urgency: travelling soon and already specified means a decision is near.
   let urgencyPoints = 0;
