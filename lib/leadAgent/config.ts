@@ -1,10 +1,10 @@
 // Server-only configuration for the Apex AI Lead Agent. Independent of the public website assistant: its own flag
-// (LEAD_AGENT_MODE), its own daily limits and its own usage counter. OFF unless LEAD_AGENT_MODE is exactly "on" AND an
-// API key AND an explicit daily request limit are present (no default limit exists). Read at call time, never at import.
+// (LEAD_AGENT_MODE). "rules" runs the deterministic lead triage with no external API or usage cost;
+// "on" adds optional OpenAI wording under explicit daily limits; anything else is OFF.
 import { DEFAULT_ASSISTANT_MODEL, DEFAULT_REASONING_EFFORT, REASONING_EFFORTS, type ReasoningEffort } from '@/lib/assistant/config';
 
 export interface LeadAgentConfig {
-  mode: 'on' | 'off';
+  mode: 'on' | 'off' | 'rules';
   apiKey?: string;
   model: string;
   reasoningEffort: ReasoningEffort;
@@ -24,7 +24,7 @@ export function readLeadAgentConfig(env: Readonly<Record<string, string | undefi
   const apiKey = env.OPENAI_API_KEY?.trim();
   const effort = env.LEAD_AGENT_REASONING_EFFORT?.trim() ?? '';
   return {
-    mode: env.LEAD_AGENT_MODE?.trim() === 'on' ? 'on' : 'off',
+    mode: env.LEAD_AGENT_MODE?.trim() === 'rules' ? 'rules' : env.LEAD_AGENT_MODE?.trim() === 'on' ? 'on' : 'off',
     apiKey: apiKey && VALID_API_KEY.test(apiKey) ? apiKey : undefined,
     model: env.LEAD_AGENT_MODEL?.trim() || DEFAULT_ASSISTANT_MODEL,
     reasoningEffort: (REASONING_EFFORTS as readonly string[]).includes(effort) ? (effort as ReasoningEffort) : DEFAULT_REASONING_EFFORT,
@@ -33,6 +33,12 @@ export function readLeadAgentConfig(env: Readonly<Record<string, string | undefi
   };
 }
 
+/** True when the internal CRM lead triage is enabled, including its zero-cost deterministic mode. */
+export function isLeadAgentEnabled(config: LeadAgentConfig): boolean {
+  return config.mode === 'rules' || isLeadAgentReady(config);
+}
+
+/** True only when an OpenAI call is permitted: mode on, a valid API key and an explicit daily request cap. */
 export function isLeadAgentReady(config: LeadAgentConfig): config is LeadAgentConfig & { apiKey: string; requestLimit: number } {
   return config.mode === 'on' && Boolean(config.apiKey) && typeof config.requestLimit === 'number' && config.requestLimit > 0;
 }

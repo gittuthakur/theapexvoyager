@@ -26,7 +26,7 @@ const TEST_JOURNEY: TravelPackage = {
   addOns: []
 };
 
-const REQUEST = { journeySlug: 'test-journey', travelDate: '2026-11-10', adults: 2, children: 0, addOnIds: [] };
+const REQUEST = { journeySlug: 'test-journey', travelDate: '2027-11-10', adults: 2, children: 0, addOnIds: [] };
 
 async function issueToken(): Promise<string> {
   vi.stubEnv('BOOKING_QUOTE_SECRET', VALID_SECRET);

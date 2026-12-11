@@ -68,7 +68,7 @@ function journeyBody(overrides: Record<string, unknown> = {}) {
     details: {
       source: 'catalog',
       slug: 'test-journey',
-      travelDate: '2026-11-10',
+      travelDate: '2027-11-10',
       adults: 2,
       children: 0,
       addOnIds: [],
@@ -202,7 +202,7 @@ describe('POST /api/booking-requests — CRM mirroring', () => {
     const response = await POST(jsonRequest({ ...journeyBody(), attribution: { utmSource: 'instagram', landingPage: '/journeys/test-journey' } }));
     expect(response.status).toBe(201);
     expect(mirrorLegacyLeadMock).toHaveBeenCalledWith(expect.objectContaining({
-      leadType: 'JOURNEY', journeySlug: 'test-journey', travelStartDate: '2026-11-10', adults: 2, captureKind: 'FORM_SUBMITTED',
+      leadType: 'JOURNEY', journeySlug: 'test-journey', travelStartDate: '2027-11-10', adults: 2, captureKind: 'FORM_SUBMITTED',
       legacyRef: { model: 'BookingRequest', id: 'TAP-99999' }, attribution: expect.objectContaining({ source: 'instagram' })
     }));
     expect(Object.keys(await response.json())).toEqual(['referenceId']);

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ findOneAndUpdate: vi.fn(), updateOne: vi.fn(), find: vi.fn(), exists: vi.fn(), findById: vi.fn() }));
+const m = vi.hoisted(() => ({ findOneAndUpdate: vi.fn(), updateOne: vi.fn(), find: vi.fn(), exists: vi.fn(), findById: vi.fn(), countDocuments: vi.fn() }));
 const b = vi.hoisted(() => ({ reserveLeadAgentRequest: vi.fn(), recordLeadAgentTokens: vi.fn() }));
 vi.mock('@/lib/mongodb', () => ({ connectDB: vi.fn() }));
 vi.mock('@/models/Lead', () => ({ Lead: m }));
@@ -11,6 +11,7 @@ const last = <T,>(a: T[]): T => a[a.length - 1];
 const ID = 'a'.repeat(24);
 const NOW = new Date('2030-05-01T10:00:00Z');
 const cfg = { mode: 'on' as const, apiKey: 'sk-test', model: 'm', reasoningEffort: 'none' as const, requestLimit: 50 };
+const rulesCfg = { mode: 'rules' as const, model: 'm', reasoningEffort: 'none' as const };
 const doc = (over: Record<string, unknown> = {}) => ({ _id: ID, captureKind: 'FORM_SUBMITTED', source: 'website', leadType: 'JOURNEY', name: 'Priya Sharma', phone: '9876543210', email: 'p@example.com', status: 'NEW', journeySlug: 'manali-premium-escape', destination: 'Manali', adults: 2, travelStartDate: new Date('2030-05-10'), travelEndDate: new Date('2030-05-15'), message: 'Priya wants a quiet trip', aiAnalysis: { status: 'PENDING', attempts: 0 }, ...over });
 const goodModel = JSON.stringify({ summary: 'Two adults want the Manali premium escape.', intent: 'strong', confidence: 0.8, next_action: 'Call the customer today.', reply_draft: 'Hi [Customer name], thanks for your enquiry. Which dates suit you best?' });
 const okFetch = () => vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: goodModel } }], usage: { total_tokens: 100 } }), { status: 200 }));
@@ -22,17 +23,18 @@ beforeEach(() => {
   m.updateOne.mockResolvedValue({ modifiedCount: 1 });
   m.exists.mockResolvedValue({ _id: ID });
   m.findById.mockResolvedValue(doc());
+  m.countDocuments.mockResolvedValue(0);
   b.reserveLeadAgentRequest.mockResolvedValue({ ok: true, day: '2030-05-01' });
 });
 
 describe('initialAiAnalysis / automation eligibility', () => {
-  it('creates PENDING only for Meta/website forms and only when the agent is ready', () => {
+  it('creates PENDING for eligible Meta/website forms in rules or AI mode, never WhatsApp clicks or manual entries', () => {
     expect(svc.initialAiAnalysis('FORM_SUBMITTED', NOW, cfg)).toMatchObject({ status: 'PENDING', attempts: 0, trigger: 'auto' });
     expect(svc.initialAiAnalysis('META_LEAD_AD', NOW, cfg)?.status).toBe('PENDING');
+    expect(svc.initialAiAnalysis('FORM_SUBMITTED', NOW, rulesCfg)).toMatchObject({ status: 'PENDING', attempts: 0, trigger: 'auto' });
     expect(svc.initialAiAnalysis('WHATSAPP_CLICK', NOW, cfg)).toBeUndefined();
     expect(svc.initialAiAnalysis('MANUAL', NOW, cfg)).toBeUndefined();
     expect(svc.initialAiAnalysis('FORM_SUBMITTED', NOW, { ...cfg, mode: 'off' })).toBeUndefined();
-    expect(svc.initialAiAnalysis('FORM_SUBMITTED', NOW, { ...cfg, requestLimit: undefined })).toBeUndefined();
   });
   it('scheduleAutoAnalysis never throws outside a request scope', () => {
     expect(() => svc.scheduleAutoAnalysis(ID)).not.toThrow();
@@ -43,6 +45,16 @@ describe('runLeadAnalysis - idempotency and retry', () => {
   it('does nothing at all when the agent is off', async () => {
     expect(await svc.runLeadAnalysis(ID, 'auto', { config: { ...cfg, mode: 'off' }, now: NOW })).toEqual({ outcome: 'disabled' });
     expect(m.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+  it('runs deterministic rules mode without reserving a provider request or making an external call', async () => {
+    const fetchImpl = okFetch();
+    expect(await svc.runLeadAnalysis(ID, 'auto', { config: rulesCfg, fetchImpl, now: NOW })).toEqual({ outcome: 'completed' });
+    expect(b.reserveLeadAgentRequest).not.toHaveBeenCalled();
+    expect(b.recordLeadAgentTokens).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const [, update] = last(m.updateOne.mock.calls);
+    expect(update.$set['aiAnalysis.status']).toBe('COMPLETED');
+    expect(update.$set['aiAnalysis.result']).toMatchObject({ usedFallbackText: true, qualification: 'HOT' });
   });
   it('skips (no budget spent, no provider call) when the claim finds nothing due - e.g. COMPLETED, running elsewhere or a duplicate trigger', async () => {
     m.findOneAndUpdate.mockResolvedValue(null);
@@ -79,35 +91,27 @@ describe('runLeadAnalysis - idempotency and retry', () => {
     m.updateOne.mockResolvedValue({ modifiedCount: 0 });
     expect(await svc.runLeadAnalysis(ID, 'auto', { config: cfg, fetchImpl: okFetch(), now: NOW })).toEqual({ outcome: 'skipped' });
   });
-  it('provider failure marks FAILED with a fixed code and backoff, releases the lease, and keeps any previous result', async () => {
+  it('provider failures fall back to deterministic analysis and complete the lead instead of retrying a 429/5xx', async () => {
     const out = await svc.runLeadAnalysis(ID, 'auto', { config: cfg, fetchImpl: vi.fn(async () => new Response('x', { status: 503 })), now: NOW });
-    expect(out).toEqual({ outcome: 'failed' });
+    expect(out).toEqual({ outcome: 'completed' });
     const [, update] = last(m.updateOne.mock.calls);
-    expect(update.$set['aiAnalysis.status']).toBe('FAILED');
-    expect(update.$set['aiAnalysis.errorCode']).toBe('PROVIDER_HTTP');
-    expect(update.$set['aiAnalysis.nextAttemptAt'].getTime()).toBe(NOW.getTime() + 5 * 60_000);
+    expect(update.$set['aiAnalysis.status']).toBe('COMPLETED');
+    expect(update.$set['aiAnalysis.result']).toMatchObject({ usedFallbackText: true });
     expect(update.$unset).toMatchObject({ 'aiAnalysis.lockToken': 1 });
-    expect(Object.keys(update.$set)).not.toContain('aiAnalysis.result');
-  });
-  it('backoff grows with each attempt', async () => {
-    m.findOneAndUpdate.mockResolvedValue(doc({ aiAnalysis: { status: 'FAILED', attempts: 1 } }));
-    await svc.runLeadAnalysis(ID, 'auto', { config: cfg, fetchImpl: vi.fn(async () => { throw new TypeError('x'); }), now: NOW });
-    expect(last(m.updateOne.mock.calls)[1].$set['aiAnalysis.nextAttemptAt'].getTime()).toBe(NOW.getTime() + 30 * 60_000);
   });
   it('a model answer that fails validation still completes with rule-based wording (the score is the server\'s)', async () => {
     const bad = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ summary: 'Costs ₹9,999', intent: 'strong', confidence: 1, next_action: 'x', reply_draft: 'y' }) } }] }), { status: 200 }));
     expect(await svc.runLeadAnalysis(ID, 'auto', { config: cfg, fetchImpl: bad, now: NOW })).toEqual({ outcome: 'completed' });
     expect(last(m.updateOne.mock.calls)[1].$set['aiAnalysis.result']).toMatchObject({ usedFallbackText: true });
   });
-  it('daily budget exhausted: no provider call, lead restored without consuming an attempt, retried after the reset', async () => {
+  it('daily provider budget exhausted: local analysis still completes without another API call', async () => {
     b.reserveLeadAgentRequest.mockResolvedValue({ ok: false, reason: 'exhausted' });
     const fetchImpl = okFetch();
-    expect(await svc.runLeadAnalysis(ID, 'auto', { config: cfg, fetchImpl, now: NOW })).toEqual({ outcome: 'budget' });
+    expect(await svc.runLeadAnalysis(ID, 'auto', { config: cfg, fetchImpl, now: NOW })).toEqual({ outcome: 'completed' });
     expect(fetchImpl).not.toHaveBeenCalled();
     const [, update] = last(m.updateOne.mock.calls);
-    expect(update.$set['aiAnalysis.status']).toBe('PENDING');
-    expect(update.$set['aiAnalysis.attempts']).toBe(0);
-    expect(update.$set['aiAnalysis.nextAttemptAt'].toISOString()).toBe('2030-05-02T00:05:00.000Z');
+    expect(update.$set['aiAnalysis.status']).toBe('COMPLETED');
+    expect(update.$set['aiAnalysis.result']).toMatchObject({ usedFallbackText: true });
   });
   it('the payload given to the provider carries no customer identity', async () => {
     const fetchImpl = okFetch();
@@ -131,16 +135,22 @@ describe('manual analysis (OWNER action)', () => {
     ['disabled', () => undefined, { mode: 'off' as const }, 503],
     ['unknown lead', () => m.exists.mockResolvedValue(null), {}, 404],
     ['already running', () => m.findOneAndUpdate.mockResolvedValue(null), {}, 409],
-    ['daily limit reached', () => b.reserveLeadAgentRequest.mockResolvedValue({ ok: false, reason: 'exhausted' }), {}, 429]
+
   ])('%s -> explicit error status', async (_n, arrange, cfgOver, status) => {
     arrange();
     const out = await svc.requestManualAnalysis(ID, 'o@example.com', { config: { ...cfg, ...cfgOver }, fetchImpl: okFetch(), now: NOW });
     expect(out).toMatchObject({ ok: false, status });
   });
-  it('provider failure -> 502 with a generic message (no provider detail)', async () => {
+  it('provider failure still returns a completed deterministic analysis without exposing upstream details', async () => {
     const out = await svc.requestManualAnalysis(ID, 'o@example.com', { config: cfg, fetchImpl: vi.fn(async () => new Response('SECRET upstream body', { status: 500 })), now: NOW });
-    expect(out).toMatchObject({ ok: false, status: 502 });
+    expect(out.ok).toBe(true);
     expect(JSON.stringify(out)).not.toContain('SECRET');
+    expect(last(m.updateOne.mock.calls)[1].$set['aiAnalysis.result']).toMatchObject({ usedFallbackText: true });
+  });
+  it('manual analysis also works in rules mode with no provider key or quota', async () => {
+    const out = await svc.requestManualAnalysis(ID, 'o@example.com', { config: rulesCfg, fetchImpl: okFetch(), now: NOW });
+    expect(out.ok).toBe(true);
+    expect(b.reserveLeadAgentRequest).not.toHaveBeenCalled();
   });
   it('rejects a malformed id before any database access', async () => {
     expect(await svc.requestManualAnalysis('../etc', 'o@example.com', { config: cfg })).toMatchObject({ ok: false, status: 404 });
@@ -148,15 +158,35 @@ describe('manual analysis (OWNER action)', () => {
   });
 });
 
+describe('historical backlog', () => {
+  it('backfills only old website/Meta form leads in zero-cost rules mode', async () => {
+    const chain = { sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([{ _id: 'a'.repeat(24) }, { _id: 'b'.repeat(24) }]) };
+    m.find.mockReturnValue(chain);
+    m.countDocuments.mockResolvedValue(0);
+    const out = await svc.backfillUnanalysedLeadAnalyses({ config: rulesCfg, now: NOW });
+    expect(m.find.mock.calls[0][0]).toMatchObject({ status: { $ne: 'SPAM' }, captureKind: { $in: ['FORM_SUBMITTED', 'META_LEAD_AD'] }, 'aiAnalysis.status': { $exists: false } });
+    expect(chain.limit).toHaveBeenCalledWith(25);
+    expect(out).toEqual({ enabled: true, processed: 2, completed: 2, skipped: 0, remaining: 0 });
+    expect(b.reserveLeadAgentRequest).not.toHaveBeenCalled();
+  });
+  it('refuses historical backfill unless explicit zero-cost rules mode is enabled', async () => {
+    expect(await svc.backfillUnanalysedLeadAnalyses({ config: cfg })).toMatchObject({ enabled: false, processed: 0 });
+    expect(m.find).not.toHaveBeenCalled();
+  });
+});
+
 describe('sweep', () => {
-  it('processes due leads oldest-first with a hard cap and stops cleanly when the daily budget runs out', async () => {
+  it('continues processing due leads with deterministic fallback after the optional provider budget is exhausted', async () => {
     const chain = { sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([{ _id: 'a'.repeat(24) }, { _id: 'b'.repeat(24) }, { _id: 'c'.repeat(24) }]) };
     m.find.mockReturnValue(chain);
     b.reserveLeadAgentRequest.mockResolvedValueOnce({ ok: true, day: 'd' }).mockResolvedValue({ ok: false, reason: 'exhausted' });
-    const out = await svc.sweepLeadAnalyses({ config: cfg, fetchImpl: okFetch(), now: NOW, limit: 99 });
+    const fetchImpl = okFetch();
+    const out = await svc.sweepLeadAnalyses({ config: cfg, fetchImpl, now: NOW, limit: 99 });
     expect(chain.limit).toHaveBeenCalledWith(svc.SWEEP_MAX_BATCH);
     expect(m.find.mock.calls[0][0]).toMatchObject({ status: { $ne: 'SPAM' } });
-    expect(out).toMatchObject({ processed: 1, completed: 1, stoppedBy: 'budget' });
+    expect(out).toMatchObject({ processed: 3, completed: 3 });
+    expect(out.stoppedBy).toBeUndefined();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
   it('defaults to the conservative batch size', async () => {
     const chain = { sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([]) };
