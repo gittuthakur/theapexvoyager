@@ -1,5 +1,6 @@
 import { redactContactDetails, REDACTED } from '@/lib/assistant/redact';
 import type { AiLeadInput } from '@/lib/leadAgent/types';
+import { parseTravellerCounts } from '@/lib/tripDetails';
 
 /** The structural subset of a Lead that sanitisation reads. Customer identity fields are accepted ONLY so they can be scrubbed out of free text. */
 export interface LeadFacts {
@@ -63,6 +64,7 @@ const slugLabel = (slug?: string) => (slug ? sanitizeText(slug.replace(/[-_]+/g,
 export function buildAiLeadInput(lead: LeadFacts, now: Date = new Date()): AiLeadInput {
   const travelStart = dateOnly(lead.travelStartDate);
   const travelEnd = dateOnly(lead.travelEndDate);
+  const parsedTravellers = parseTravellerCounts(lead.message);
   const out: AiLeadInput = {
     sourceChannel: lead.captureKind === 'META_LEAD_AD' || lead.source === 'meta' ? 'meta' : 'website',
     leadType: lead.leadType,
@@ -71,7 +73,11 @@ export function buildAiLeadInput(lead: LeadFacts, now: Date = new Date()): AiLea
     travelStart, travelEnd,
     nights: nightsBetween(travelStart, travelEnd),
     duration: sanitizeText(lead.duration, lead.name, 60),
-    adults: lead.adults, children: lead.children, infants: lead.infants, rooms: lead.rooms,
+    // Keep structured fields authoritative; parse only a clearly labelled legacy traveller line as a fallback.
+    adults: lead.adults ?? parsedTravellers.adults,
+    children: lead.children ?? parsedTravellers.children,
+    infants: lead.infants ?? parsedTravellers.infants,
+    rooms: lead.rooms ?? parsedTravellers.rooms,
     budget: sanitizeText(lead.budget, lead.name, 100),
     // Exact pickup addresses and customer-authored free text may contain third-party PII; send presence only.
     pickupLocationProvided: Boolean(lead.pickupLocation?.trim()),
