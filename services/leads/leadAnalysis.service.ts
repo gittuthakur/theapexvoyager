@@ -30,8 +30,11 @@ const MAX_EVENTS = 300;
  */
 export const SWEEP_BUDGET_MS = 60_000;
 export const PER_LEAD_WORST_CASE_MS = 20_000;
-export const SWEEP_DEFAULT_BATCH = 3;
-export const SWEEP_MAX_BATCH = 5;
+// Rules mode is zero-cost and local-only, so a daily Hobby-plan cron should drain a useful batch
+// instead of taking months to work through a historical backlog.
+export const SWEEP_DEFAULT_BATCH = 25;
+export const SWEEP_MAX_BATCH = 25;
+export const RULES_PER_LEAD_WORST_CASE_MS = 1_500;
 
 export type ServiceResult<T> = { ok: true; value: T } | { ok: false; error: string; status: 400 | 404 | 409 | 429 | 502 | 503 };
 const fail = (error: string, status: 400 | 404 | 409 | 429 | 502 | 503): { ok: false; error: string; status: 400 | 404 | 409 | 429 | 502 | 503 } => ({ ok: false, error, status });
@@ -151,8 +154,9 @@ export async function sweepLeadAnalyses(opts: RunOptions & { limit?: number; bud
   const now = opts.now ?? new Date();
   await connectDB();
   const rows = (await Lead.find({ status: { $ne: 'SPAM' }, $or: dueFilters(now) }).sort({ 'aiAnalysis.nextAttemptAt': 1 }).limit(Math.min(Math.max(opts.limit ?? SWEEP_DEFAULT_BATCH, 1), SWEEP_MAX_BATCH)).select('_id').lean()) as { _id: unknown }[];
+  const perLeadWorstCaseMs = isLeadAgentReady(config) ? PER_LEAD_WORST_CASE_MS : RULES_PER_LEAD_WORST_CASE_MS;
   for (const row of rows) {
-    if (clock() - started + PER_LEAD_WORST_CASE_MS > budgetMs) { summary.stoppedBy = 'time'; break; } // never start a lead that could outlive the function
+    if (clock() - started + perLeadWorstCaseMs > budgetMs) { summary.stoppedBy = 'time'; break; } // never start a lead that could outlive the function
     const { outcome } = await runLeadAnalysis(String(row._id), 'auto', { ...opts, config });
     if (outcome === 'budget' || outcome === 'disabled') { summary.stoppedBy = outcome; break; }
     if (outcome === 'skipped') continue;
