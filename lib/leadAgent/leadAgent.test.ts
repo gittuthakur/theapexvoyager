@@ -11,7 +11,7 @@ import { readAssistantConfig } from '@/lib/assistant/config';
 import type { AiLeadInput } from './types';
 
 const NOW = new Date('2030-05-01T10:00:00Z');
-const full: AiLeadInput = { sourceChannel: 'website', leadType: 'JOURNEY', package: 'manali premium escape', destination: 'Manali', travelStart: '2030-05-10', travelEnd: '2030-05-15', nights: 5, adults: 2, children: 1, budget: '80000', pickupLocation: 'Delhi', enquiryText: 'We want a family trip with a river view stay.', today: '2030-05-01' };
+const full: AiLeadInput = { sourceChannel: 'website', leadType: 'JOURNEY', package: 'manali premium escape', destination: 'Manali', travelStart: '2030-05-10', travelEnd: '2030-05-15', nights: 5, adults: 2, children: 1, budget: '80000', pickupLocationProvided: true, requirementsProvided: true, today: '2030-05-01' };
 const sparse: AiLeadInput = { sourceChannel: 'meta', leadType: 'GENERAL', today: '2030-05-01' };
 const goodModel = JSON.stringify({ summary: 'A family of 2 adults and 1 child wants the Manali premium escape for 5 nights from 2030-05-10.', intent: 'strong', confidence: 0.9, next_action: 'Call the customer today and confirm the travel dates.', reply_draft: 'Hi [Customer name], thank you for your interest in the Manali premium escape. Could you confirm your preferred room type?' });
 
@@ -57,7 +57,7 @@ describe('lead scoring (deterministic)', () => {
     expect(soon).toBeGreaterThan(later);
   });
   it('WARM / COLD thresholds', () => {
-    const mid = scoreDeterministic({ sourceChannel: 'website', leadType: 'STAY', destination: 'Manali', adults: 2, enquiryText: 'Looking for a quiet stay near the river please', today: '2030-05-01' });
+    const mid = scoreDeterministic({ sourceChannel: 'website', leadType: 'STAY', destination: 'Manali', adults: 2, requirementsProvided: true, today: '2030-05-01' });
     expect(['WARM', 'COLD']).toContain(qualify(finalScore(mid, 'unclear'), mid));
     const cold = scoreDeterministic({ sourceChannel: 'website', leadType: 'GENERAL', destination: 'Goa', today: '2030-05-01' });
     expect(qualify(finalScore(cold, 'unclear'), cold)).not.toBe('HOT');
@@ -121,6 +121,7 @@ describe('PII redaction and the provider payload', () => {
   const lead = {
     captureKind: 'META_LEAD_AD', source: 'meta', leadType: 'CUSTOM_TRIP', name: 'Priya Sharma', phone: '+91 98765 43210', email: 'priya.sharma@example.com', whatsappNumber: '9876543210',
     destination: 'Manali', journeySlug: 'manali-premium-escape', travelStartDate: new Date('2030-05-10'), travelEndDate: new Date('2030-05-15'), adults: 2, budget: '60k',
+    pickupLocation: 'Flat 5, 123 Orchard Road, Delhi 110001', travelStyle: 'Adventure trip for Rahul Sharma',
     message: 'Hi I am Priya Sharma, call me on +91 98765 43210 or priya.sharma@example.com, insta @priya_s, see https://example.com/me. PAN ABCDE1234F. Want a quiet trip.',
     meta: { leadId: '123456789012345678', pageId: '99887766554433', formId: '55443322110099', campaignName: 'SecretCampaign' }
   };
@@ -132,7 +133,10 @@ describe('PII redaction and the provider payload', () => {
   it('builds the AI input from an allowlist: no identity, contact or Meta fields exist in it', () => {
     const json = JSON.stringify(buildAiLeadInput(lead, NOW));
     for (const bad of ['Priya', 'Sharma', '98765', 'priya.sharma', '123456789012345678', '99887766554433', '55443322110099', 'SecretCampaign', 'whatsapp', 'phone', 'email', 'leadId', 'pageId', 'formId']) expect(json.toLowerCase()).not.toContain(bad.toLowerCase());
-    expect(buildAiLeadInput(lead, NOW)).toMatchObject({ sourceChannel: 'meta', destination: 'Manali', package: 'manali premium escape', travelStart: '2030-05-10', nights: 5 });
+    expect(buildAiLeadInput(lead, NOW)).toMatchObject({ sourceChannel: 'meta', destination: 'Manali', package: 'manali premium escape', travelStart: '2030-05-10', nights: 5, pickupLocationProvided: true, travelStyleProvided: true, requirementsProvided: true });
+    expect(json).not.toContain('Orchard');
+    expect(json).not.toContain('Rahul');
+    expect(json).not.toContain('quiet trip');
   });
   it('the actual HTTP request body sent to the provider contains none of it, and the key only travels in the Authorization header', async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: goodModel } }], usage: { total_tokens: 321 } }), { status: 200 }));
@@ -141,7 +145,7 @@ describe('PII redaction and the provider payload', () => {
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://api.openai.com/v1/chat/completions');
     const body = String(init.body);
-    for (const bad of ['Priya', 'Sharma', '98765', 'priya.sharma', '123456789012345678', 'SecretCampaign', 'sk-test-SECRET']) expect(body).not.toContain(bad);
+    for (const bad of ['Priya', 'Sharma', 'Rahul', 'Orchard', '98765', 'priya.sharma', '123456789012345678', 'SecretCampaign', 'sk-test-SECRET', 'quiet trip']) expect(body).not.toContain(bad);
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer sk-test-SECRET');
     expect(JSON.parse(body).max_completion_tokens).toBe(LEAD_AGENT_MAX_COMPLETION_TOKENS);
   });
