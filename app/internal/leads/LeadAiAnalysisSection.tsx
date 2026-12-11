@@ -9,7 +9,7 @@ const TONE: Record<Qualification, string> = {
 };
 const LABEL: Record<Qualification, string> = { HOT: 'Hot', WARM: 'Warm', COLD: 'Cold', NEEDS_INFO: 'Needs info' };
 
-/** "Apex AI Analysis" drawer section. Advisory only: it shows the analysis and offers an OWNER (re-)analyse action; it changes no lead status, price or booking data and sends nothing to the customer. */
+/** "Apex Lead Analysis" drawer section. Advisory only: it shows the analysis and offers an OWNER (re-)analyse action; it changes no lead status, price or booking data and sends nothing to the customer. */
 export function LeadAiAnalysisSection({ analysis, busy, onAnalyse }: { analysis: InternalLead['aiAnalysis']; busy: boolean; onAnalyse: () => Promise<boolean> }) {
   const [copied, setCopied] = useState(false);
   const [pending, setPending] = useState(false);
@@ -25,9 +25,9 @@ export function LeadAiAnalysisSection({ analysis, busy, onAnalyse }: { analysis:
     : analysis.status === 'PROCESSING' ? 'Analysis is running…'
     : analysis.status === 'FAILED' ? (analysis.willRetry ? 'The last attempt failed. It will be retried automatically.' : 'Automatic attempts failed. Use Re-analyse to try again.')
     : null;
-  return <section className="space-y-3 border-b border-slate-200 pb-5" data-testid="ai-analysis" aria-label="Apex AI Analysis">
+  return <section className="space-y-3 border-b border-slate-200 pb-5" data-testid="ai-analysis" aria-label="Apex Lead Analysis">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-semibold">Apex AI Analysis</h3>
+      <h3 className="font-semibold">Apex Lead Analysis</h3>
       <Button type="button" size="sm" className="min-h-11" disabled={working} onClick={() => void run()}>{working ? 'Analysing…' : hasResult ? 'Re-analyse' : 'Analyse'}</Button>
     </div>
     {state && <p role="status" className="text-sm text-slate-600">{state}</p>}
@@ -42,7 +42,7 @@ export function LeadAiAnalysisSection({ analysis, busy, onAnalyse }: { analysis:
       <div><p className="text-xs uppercase tracking-wide text-slate-500">Recommended next action</p><p className="break-words">{analysis.nextAction}</p></div>
       <div className="space-y-2"><p className="text-xs uppercase tracking-wide text-slate-500">Suggested reply (draft - not sent)</p><p className="whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-slate-50 p-3" data-testid="ai-reply-draft">{analysis.replyDraft}</p>
         <Button type="button" size="sm" variant="secondary" className="min-h-11" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy draft'}</Button></div>
-      <p className="text-xs text-slate-500">{analysis.analysedAt ? `Last analysed ${new Date(analysis.analysedAt).toLocaleString('en-IN')}` : ''}{analysis.usedFallbackText ? ' · Rule-based wording (AI text was unavailable or not verifiable)' : ''}. AI suggestions are advisory: verify dates, prices and availability before replying.</p>
+      <p className="text-xs text-slate-500">{analysis.analysedAt ? `Last analysed ${new Date(analysis.analysedAt).toLocaleString('en-IN')}` : ''}{analysis.usedFallbackText ? ' · Rule-based analysis (external AI text was not used)' : ''}. Suggestions are advisory: verify dates, prices and availability before replying.</p>
     </div>}
   </section>;
 }
