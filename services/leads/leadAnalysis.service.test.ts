@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ findOneAndUpdate: vi.fn(), updateOne: vi.fn(), find: vi.fn(), exists: vi.fn(), findById: vi.fn() }));
+const m = vi.hoisted(() => ({ findOneAndUpdate: vi.fn(), updateOne: vi.fn(), find: vi.fn(), exists: vi.fn(), findById: vi.fn(), countDocuments: vi.fn() }));
 const b = vi.hoisted(() => ({ reserveLeadAgentRequest: vi.fn(), recordLeadAgentTokens: vi.fn() }));
 vi.mock('@/lib/mongodb', () => ({ connectDB: vi.fn() }));
 vi.mock('@/models/Lead', () => ({ Lead: m }));
@@ -23,6 +23,7 @@ beforeEach(() => {
   m.updateOne.mockResolvedValue({ modifiedCount: 1 });
   m.exists.mockResolvedValue({ _id: ID });
   m.findById.mockResolvedValue(doc());
+  m.countDocuments.mockResolvedValue(0);
   b.reserveLeadAgentRequest.mockResolvedValue({ ok: true, day: '2030-05-01' });
 });
 
@@ -154,6 +155,25 @@ describe('manual analysis (OWNER action)', () => {
   it('rejects a malformed id before any database access', async () => {
     expect(await svc.requestManualAnalysis('../etc', 'o@example.com', { config: cfg })).toMatchObject({ ok: false, status: 404 });
     expect(m.exists).not.toHaveBeenCalled();
+  });
+});
+
+describe('historical backlog', () => {
+  it('backfills only old website/Meta form leads in zero-cost rules mode', async () => {
+    const chain = { sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([{ _id: 'a'.repeat(24) }, { _id: 'b'.repeat(24) }]) };
+    m.find.mockReturnValue(chain);
+    m.countDocuments.mockResolvedValue(0);
+    const fetchImpl = okFetch();
+    const out = await svc.backfillUnanalysedLeadAnalyses({ config: rulesCfg, now: NOW });
+    expect(m.find.mock.calls[0][0]).toMatchObject({ status: { $ne: 'SPAM' }, captureKind: { $in: ['FORM_SUBMITTED', 'META_LEAD_AD'] }, 'aiAnalysis.status': { $exists: false } });
+    expect(chain.limit).toHaveBeenCalledWith(25);
+    expect(out).toEqual({ enabled: true, processed: 2, completed: 2, skipped: 0, remaining: 0 });
+    expect(b.reserveLeadAgentRequest).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+  it('refuses historical backfill unless explicit zero-cost rules mode is enabled', async () => {
+    expect(await svc.backfillUnanalysedLeadAnalyses({ config: cfg })).toMatchObject({ enabled: false, processed: 0 });
+    expect(m.find).not.toHaveBeenCalled();
   });
 });
 
