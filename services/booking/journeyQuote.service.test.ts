@@ -42,7 +42,7 @@ const TEST_JOURNEY: TravelPackage = {
 
 const BASE_REQUEST = {
   journeySlug: 'test-journey',
-  travelDate: '2026-11-10',
+  travelDate: '2027-11-10',
   adults: 2,
   children: 0,
   addOnIds: []
