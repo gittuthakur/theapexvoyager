@@ -159,6 +159,7 @@ describe('buildLeadQuery', () => {
   it('filters by completed AI qualification without conflating it with CRM status', () => {
     const { query } = svc.buildLeadQuery({ aiQualification: 'NEEDS_INFO' });
     expect(query).toMatchObject({ 'aiAnalysis.status': 'COMPLETED', 'aiAnalysis.result.qualification': 'NEEDS_INFO' });
+    expect(query).not.toHaveProperty('aiQualification');
     expect(svc.buildLeadQuery({ aiQualification: 'URGENT' }).error).toMatch(/aiQualification/);
   });
   it('does not add a booking-reference clause when there is no search term', () => {

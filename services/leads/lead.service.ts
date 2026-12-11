@@ -293,8 +293,11 @@ export function buildLeadQuery(f: LeadFilters, now = new Date()): { query: Recor
     query[key] = value;
     return undefined;
   };
-  const bad = oneOf(f.status, LEAD_STATUSES, 'status') ?? oneOf(f.source, LEAD_SOURCES, 'source') ?? oneOf(f.leadType, LEAD_TYPES, 'leadType') ?? oneOf(f.priority, LEAD_PRIORITIES, 'priority') ?? oneOf(f.aiQualification, QUALIFICATIONS, 'aiQualification');
+  const bad = oneOf(f.status, LEAD_STATUSES, 'status') ?? oneOf(f.source, LEAD_SOURCES, 'source') ?? oneOf(f.leadType, LEAD_TYPES, 'leadType') ?? oneOf(f.priority, LEAD_PRIORITIES, 'priority');
   if (bad) return { query: {}, error: `Invalid ${bad} filter` };
+  if (f.aiQualification && !(QUALIFICATIONS as readonly string[]).includes(f.aiQualification)) {
+    return { query: {}, error: 'Invalid aiQualification filter' };
+  }
 
   if (f.aiQualification) {
     query['aiAnalysis.status'] = 'COMPLETED';
