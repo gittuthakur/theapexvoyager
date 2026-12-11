@@ -121,7 +121,7 @@ describe('CRM lead linking', () => {
     store.leads[0].adults = undefined;
     store.leads[0].children = undefined;
     store.leads[0].rooms = undefined;
-    store.leads[0].message = 'Re: Smart Choice — Himachal Pradesh, Manali\\nTravellers: 2 Adults · 1 Child · 1 Room';
+    store.leads[0].message = 'Re: Smart Choice — Himachal Pradesh, Manali Travellers: 2 Adults · 1 Child · 1 Room';
     const p = await svc.prefillFromLead(LEAD_ID);
     if (!p.ok) throw new Error(p.error);
     const d = p.value.data as any;
