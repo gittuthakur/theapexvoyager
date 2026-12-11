@@ -25,10 +25,8 @@ const MAX_EVENTS = 300;
 
 /**
  * Cron worker bounds (see app/api/cron/lead-analysis/route.ts, maxDuration 60). Leads are processed ONE AT A TIME (no concurrency), and each
- * costs at most one provider call (MODEL_TIMEOUT_MS = 15s) plus a handful of database round-trips; PER_LEAD_WORST_CASE_MS is a deliberately
- * generous ceiling for that. A new lead is only started while elapsed + PER_LEAD_WORST_CASE_MS still fits the budget, so the invocation can
- * never run past maxDuration however slow the provider is. The default batch (3) is the conservative size: 3 x 20s = 60s is never reached
- * because of that guard, and in the normal case a call takes ~1-3s.
+ * in AI mode, an optional provider call (MODEL_TIMEOUT_MS = 15s) plus database round-trips; deterministic rules mode makes no external call.
+ * PER_LEAD_WORST_CASE_MS is deliberately conservative. A lead is only started while enough time remains before maxDuration.
  */
 export const SWEEP_BUDGET_MS = 60_000;
 export const PER_LEAD_WORST_CASE_MS = 20_000;
@@ -76,10 +74,10 @@ async function claim(id: string, trigger: 'auto' | 'manual', now: Date, actor?: 
   } else {
     update.$inc = { 'aiAnalysis.attempts': 1 };
   }
-  // returnDocument 'before': the pre-claim state is what a budget refusal restores.
+  // Keep the original lead fields for analysis; the claim itself is the only mutation before completion.
   const before = (await Lead.findOneAndUpdate(filter, update, { returnDocument: 'before', timestamps: false })) as LeadDocument | null;
   if (!before) return null;
-  return { doc: before, token, before: before.aiAnalysis ? { ...(before.aiAnalysis as AiAnalysisStored) } : undefined };
+  return { doc: before, token };
 }
 
 const unlock = { 'aiAnalysis.lockToken': 1, 'aiAnalysis.lockedUntil': 1 } as const;
