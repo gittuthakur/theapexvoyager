@@ -57,8 +57,8 @@ const nightsBetween = (start?: string, end?: string): number | undefined => {
 const slugLabel = (slug?: string) => (slug ? sanitizeText(slug.replace(/[-_]+/g, ' '), undefined, 120) : undefined);
 
 /**
- * The single, allowlisted bridge from a Lead to the AI provider. Anything not copied here (name, phone, WhatsApp number, email,
- * Meta lead/page/form ids, campaign/ad ids, attribution URLs, legacy refs, raw Meta answers) cannot reach the model.
+ * The single, allowlisted bridge from a Lead to the AI provider. Customer-written message text, exact pickup locations, names,
+ * phone numbers, emails, Meta ids, attribution URLs and legacy refs never reach the model. Only presence flags are sent for free-text fields.
  */
 export function buildAiLeadInput(lead: LeadFacts, now: Date = new Date()): AiLeadInput {
   const travelStart = dateOnly(lead.travelStartDate);
@@ -73,9 +73,10 @@ export function buildAiLeadInput(lead: LeadFacts, now: Date = new Date()): AiLea
     duration: sanitizeText(lead.duration, lead.name, 60),
     adults: lead.adults, children: lead.children, infants: lead.infants, rooms: lead.rooms,
     budget: sanitizeText(lead.budget, lead.name, 100),
-    pickupLocation: sanitizeText(lead.pickupLocation, lead.name, 120),
-    travelStyle: sanitizeText(lead.travelStyle, lead.name, 100),
-    enquiryText: sanitizeText(lead.message, lead.name),
+    // Exact pickup addresses and customer-authored free text may contain third-party PII; send presence only.
+    pickupLocationProvided: Boolean(lead.pickupLocation?.trim()),
+    travelStyleProvided: Boolean(lead.travelStyle?.trim()),
+    requirementsProvided: Boolean(lead.message?.trim()),
     today: now.toISOString().slice(0, 10)
   };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined)) as unknown as AiLeadInput;

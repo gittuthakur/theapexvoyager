@@ -25,7 +25,7 @@ export type IntentSignal = 'strong' | 'moderate' | 'weak' | 'unclear';
 
 /**
  * The ONLY lead data that may ever be sent to the AI provider. Deliberately has no name, phone, WhatsApp number, email,
- * Meta lead/page/form/ad id, attribution URL or raw Meta answer. `enquiryText` is already redacted (see sanitize.ts).
+ * Meta lead/page/form/ad id, attribution URL, customer-authored text or exact pickup address. Presence flags only are sent for free-text fields.
  */
 export interface AiLeadInput {
   sourceChannel: 'website' | 'meta';
@@ -41,9 +41,9 @@ export interface AiLeadInput {
   infants?: number;
   rooms?: number;
   budget?: string;
-  pickupLocation?: string;
-  travelStyle?: string;
-  enquiryText?: string;
+  pickupLocationProvided?: boolean;
+  travelStyleProvided?: boolean;
+  requirementsProvided?: boolean;
   /** "today" for the model, so relative urgency is judged against a server-provided date, never a guessed one. */
   today: string;
 }
