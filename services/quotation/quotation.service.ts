@@ -12,6 +12,7 @@ import { QuotationCounter } from '@/models/QuotationCounter';
 import { Lead } from '@/models/Lead';
 import { BookingRequest } from '@/models/BookingRequest';
 import { applySupplierLinks, supplierLinkReadiness } from '@/services/supplier/quotationLink.service';
+import { parseTravellerCounts } from '@/lib/tripDetails';
 
 export type QResult<T> = { ok: true; value: T } | { ok: false; error: string; status: 400 | 404 | 409 | 422; details?: string[] };
 const fail = (error: string, status: 400 | 404 | 409 | 422 = 400, details?: string[]): { ok: false; error: string; status: 400 | 404 | 409 | 422; details?: string[] } => ({ ok: false, error, status, details });
@@ -96,9 +97,14 @@ export async function prefillFromLead(leadId: string): Promise<QResult<{ leadId:
   const day = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : '');
   const startDate = day(lead.travelStartDate); const endDate = day(lead.travelEndDate);
   const destination = typeof lead.destination === 'string' ? lead.destination : '';
+  const parsedTravellers = parseTravellerCounts(lead.message);
+  // Prefer structured lead fields; fall back to the labelled legacy "Travellers:" line when those fields were not captured.
+  const adults = Number.isInteger(lead.adults) && lead.adults > 0 ? lead.adults : parsedTravellers.adults ?? 1;
+  const children = Number.isInteger(lead.children) && lead.children >= 0 ? lead.children : parsedTravellers.children ?? 0;
+  const rooms = Number.isInteger(lead.rooms) && lead.rooms > 0 ? lead.rooms : parsedTravellers.rooms ?? 1;
   const data = {
     customer: { name: lead.name ?? '', phone: lead.phone ?? lead.whatsappNumber ?? '', email: lead.email ?? '' },
-    trip: { tripType: 'round_trip', adults: lead.adults > 0 ? lead.adults : 1, children: lead.children ?? 0, rooms: lead.rooms > 0 ? lead.rooms : 1, startingDestination: lead.pickupLocation ?? '', finalDestination: destination, startDate, endDate, travelStyle: lead.travelStyle ?? '', budgetRange: lead.budget ?? '', specialRequirements: lead.message ?? '' },
+    trip: { tripType: 'round_trip', adults, children, rooms, startingDestination: lead.pickupLocation ?? '', finalDestination: destination, startDate, endDate, travelStyle: lead.travelStyle ?? '', budgetRange: lead.budget ?? '', specialRequirements: lead.message ?? '' },
     stops: destination && startDate && endDate ? [{ name: destination, arrivalDate: startDate, departureDate: endDate }] : [],
     days: [], hotels: [], transport: [], services: [], otherExpenses: [], additionalCharges: [],
     pricingConfig: { mode: 'margin', marginType: 'percentage', marginValue: 0, discountType: 'none', discountValue: 0, taxMode: 'none', taxRules: [], rounding: { mode: 'none', step: 1 }, priceDisplay: 'group' },
