@@ -52,10 +52,18 @@ export function scheduleAutoAnalysis(leadId: string): void {
   } catch { /* not inside a request scope (scripts/tests): the sweep picks it up */ }
 }
 
+const UNANALYSED_CAPTURE_KINDS = ['FORM_SUBMITTED', 'META_LEAD_AD'] as const;
+const unanalysedLeadFilter = {
+  status: { $ne: 'SPAM' },
+  captureKind: { $in: [...UNANALYSED_CAPTURE_KINDS] },
+  'aiAnalysis.status': { $exists: false }
+};
+
 const dueFilters = (now: Date) => [
   { 'aiAnalysis.status': 'PENDING', 'aiAnalysis.nextAttemptAt': { $lte: now } },
   { 'aiAnalysis.status': 'FAILED', 'aiAnalysis.attempts': { $lt: MAX_AUTO_ATTEMPTS }, 'aiAnalysis.nextAttemptAt': { $lte: now } },
-  { 'aiAnalysis.status': 'PROCESSING', 'aiAnalysis.lockedUntil': { $lt: now } }
+  { 'aiAnalysis.status': 'PROCESSING', 'aiAnalysis.lockedUntil': { $lt: now } },
+  { 'aiAnalysis.status': { $exists: false }, captureKind: { $in: [...UNANALYSED_CAPTURE_KINDS] } }
 ];
 
 interface Claim { doc: LeadDocument; token: string; before: AiAnalysisStored | undefined }
@@ -152,4 +160,29 @@ export async function sweepLeadAnalyses(opts: RunOptions & { limit?: number; bud
     if (outcome === 'completed') summary.completed += 1; else summary.failed += 1;
   }
   return summary;
+}
+
+/**
+ * Owner-triggered, zero-cost backlog pass for previously captured form leads.
+ * It deliberately requires rules mode: existing customer rows are scored locally and no
+ * customer content is sent to an external provider. Manual and WhatsApp-click records
+ * are excluded because they are not verified form enquiries.
+ */
+export async function backfillUnanalysedLeadAnalyses(opts: { config?: LeadAgentConfig; limit?: number; now?: Date } = {}): Promise<{
+  enabled: boolean; processed: number; completed: number; skipped: number; remaining: number;
+}> {
+  const config = opts.config ?? readLeadAgentConfig();
+  if (config.mode !== 'rules') return { enabled: false, processed: 0, completed: 0, skipped: 0, remaining: 0 };
+  await connectDB();
+  const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 25), 1), 25);
+  const rows = (await Lead.find(unanalysedLeadFilter).sort({ createdAt: 1, _id: 1 }).limit(limit).select('_id').lean()) as { _id: unknown }[];
+  let completed = 0;
+  let skipped = 0;
+  for (const row of rows) {
+    const { outcome } = await runLeadAnalysis(String(row._id), 'auto', { config, now: opts.now });
+    if (outcome === 'completed') completed += 1;
+    else skipped += 1;
+  }
+  const remaining = await Lead.countDocuments(unanalysedLeadFilter);
+  return { enabled: true, processed: rows.length, completed, skipped, remaining };
 }
