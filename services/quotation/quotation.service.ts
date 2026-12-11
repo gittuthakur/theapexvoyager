@@ -145,9 +145,9 @@ export async function createQuotation(input: { data: unknown; leadId?: string; i
 }
 
 
-function travellerLabel(value: number | undefined, noun: string): string | undefined {
+function travellerLabel(value: number | undefined, singular: string, plural = `${singular}s`): string | undefined {
   if (value === undefined) return undefined;
-  return `${value} ${noun}${value === 1 ? '' : 's'}`;
+  return `${value} ${value === 1 ? singular : plural}`;
 }
 
 /** Refuse customer-facing quotation progression when explicit linked-enquiry group counts disagree. */
@@ -167,8 +167,8 @@ async function linkedLeadTravellerProblems(current: QuotationRecord): Promise<st
   for (const key of ['adults', 'children', 'rooms'] as const) {
     const enquiryCount = expected[key];
     if (enquiryCount !== undefined && actual[key] !== enquiryCount) {
-      const noun = key === 'adults' ? 'adult' : key === 'children' ? 'child' : 'room';
-      problems.push(`Traveller mismatch with linked enquiry: enquiry ${travellerLabel(enquiryCount, noun)}, quotation ${travellerLabel(actual[key], noun)}. Correct the quotation before marking it ready or sharing it.`);
+      const [singular, plural] = key === 'adults' ? ['adult', 'adults'] : key === 'children' ? ['child', 'children'] : ['room', 'rooms'];
+      problems.push(`Traveller mismatch with linked enquiry: enquiry ${travellerLabel(enquiryCount, singular, plural)}, quotation ${travellerLabel(actual[key], singular, plural)}. Correct the quotation before marking it ready or sharing it.`);
     }
   }
   return problems;
