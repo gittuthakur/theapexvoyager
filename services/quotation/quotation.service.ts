@@ -153,7 +153,7 @@ function travellerLabel(value: number | undefined, noun: string): string | undef
 /** Refuse customer-facing quotation progression when explicit linked-enquiry group counts disagree. */
 async function linkedLeadTravellerProblems(current: QuotationRecord): Promise<string[]> {
   if (!current.leadId) return [];
-  const lead = await Lead.findById(current.leadId).select('adults children rooms message').lean() as Record<string, unknown> | null;
+  const lead = await Lead.findById(current.leadId).lean() as Record<string, unknown> | null;
   if (!lead) return [];
 
   const parsed = parseTravellerCounts(lead.message);
