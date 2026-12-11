@@ -66,7 +66,7 @@ const dueFilters = (now: Date) => [
   { 'aiAnalysis.status': { $exists: false }, captureKind: { $in: [...UNANALYSED_CAPTURE_KINDS] } }
 ];
 
-interface Claim { doc: LeadDocument; token: string; before: AiAnalysisStored | undefined }
+interface Claim { doc: LeadDocument; token: string }
 
 async function claim(id: string, trigger: 'auto' | 'manual', now: Date, actor?: string): Promise<Claim | null> {
   const token = randomBytes(16).toString('hex');
