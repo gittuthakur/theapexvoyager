@@ -60,6 +60,6 @@ export function whatsappDraftLink(phone: string, draft?: string, customerName?: 
   const base = whatsappLink(phone);
   if (!draft?.trim()) return base;
   const greeting = customerName?.trim() || 'there';
-  const text = draft.replace(/\\[Customer name\\]/g, greeting);
+  const text = draft.replace(/\[Customer name\]/g, greeting);
   return `${base}?text=${encodeURIComponent(text)}`;
 }
