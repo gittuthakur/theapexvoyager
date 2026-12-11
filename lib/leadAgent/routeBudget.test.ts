@@ -40,13 +40,14 @@ describe('function duration budgets', () => {
   });
   it('the cron route literal equals the sweep budget, and the batch is sequential, conservative and time-guarded', () => {
     expect(maxDuration('app/api/cron/lead-analysis/route.ts')! * 1000).toBe(SWEEP_BUDGET_MS);
-    expect(SWEEP_DEFAULT_BATCH).toBeLessThanOrEqual(3);
-    expect(SWEEP_MAX_BATCH).toBeLessThanOrEqual(5);
+    expect(SWEEP_DEFAULT_BATCH).toBe(25);
+    expect(SWEEP_MAX_BATCH).toBe(25);
     const route = read('app/api/cron/lead-analysis/route.ts');
     expect(route).toContain('SWEEP_DEFAULT_BATCH');
     expect(route).toContain('SWEEP_BUDGET_MS');
     const svc = read('services/leads/leadAnalysis.service.ts');
-    expect(svc).toContain('PER_LEAD_WORST_CASE_MS > budgetMs'); // a lead is never started if it could outlive the function
+    expect(svc).toContain('perLeadWorstCaseMs > budgetMs'); // a lead is never started if it could outlive the function
+    expect(svc).toContain('isLeadAgentReady(config) ? PER_LEAD_WORST_CASE_MS : RULES_PER_LEAD_WORST_CASE_MS'); // local-only mode gets a bounded faster path; AI mode keeps provider timeout headroom
     expect(svc).not.toMatch(/Promise\.all\([^)]*runLeadAnalysis/); // strictly sequential: no concurrent provider calls from the sweep
   });
   it('even a sweep that starts its last lead at the guard limit finishes inside the function duration', () => {
