@@ -188,12 +188,24 @@ describe('sweep', () => {
     expect(out.stoppedBy).toBeUndefined();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
-  it('defaults to the conservative batch size', async () => {
+  it('defaults to a 25-lead batch for the daily rules-mode recovery sweep', async () => {
     const chain = { sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([]) };
     m.find.mockReturnValue(chain);
-    await svc.sweepLeadAnalyses({ config: cfg, now: NOW });
-    expect(chain.limit).toHaveBeenCalledWith(svc.SWEEP_DEFAULT_BATCH);
-    expect(svc.SWEEP_DEFAULT_BATCH).toBe(3);
+    await svc.sweepLeadAnalyses({ config: rulesCfg, now: NOW });
+    expect(chain.limit).toHaveBeenCalledWith(25);
+    expect(svc.SWEEP_DEFAULT_BATCH).toBe(25);
+    expect(svc.SWEEP_MAX_BATCH).toBe(25);
+  });
+  it('uses the smaller local-only safety estimate to process the full rules batch in one cron invocation', async () => {
+    const rows = Array.from({ length: 25 }, (_, i) => ({ _id: String(i + 1).padStart(24, 'a') }));
+    const chain = { sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(rows) };
+    m.find.mockReturnValue(chain);
+    let tick = 0;
+    const out = await svc.sweepLeadAnalyses({ config: rulesCfg, now: NOW, clock: () => (tick += 100) });
+    expect(out).toMatchObject({ processed: 25, completed: 25 });
+    expect(out.stoppedBy).toBeUndefined();
+    expect(chain.limit).toHaveBeenCalledWith(25);
+    expect(m.updateOne).toHaveBeenCalledTimes(25);
   });
   it('processes leads strictly one at a time (a slow provider never overlaps another call)', async () => {
     const chain = { sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([{ _id: 'a'.repeat(24) }, { _id: 'b'.repeat(24) }, { _id: 'c'.repeat(24) }]) };
