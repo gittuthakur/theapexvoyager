@@ -17,15 +17,18 @@ function count(line: string, pattern: RegExp, min: number, max: number): number 
 }
 
 /**
- * Reads the single line beginning "Travellers:" (or "Traveller:") and recognises
- * values such as "2 Adults · 1 Child · 1 Room". Unlabelled prose is ignored.
+ * Reads text after an explicit "Travellers:" (or "Traveller:") marker and recognises
+ * values such as "2 Adults · 1 Child · 1 Room", even when the marker follows the package name
+ * on the same line in a legacy booking request.
  */
 export function parseTravellerCounts(message: unknown): TravellerCounts {
   if (typeof message !== 'string' || !message.trim()) return {};
-  const line = message.split(/\r?\n/, 20).find(part => /^\s*travellers?\s*:/i.test(part));
-  if (!line) return {};
+  const lines = message.split(/\r?\n/, 20);
+  const match = lines.map(line => ({ line, marker: /\btravellers?\s*:\s*/i.exec(line) })).find(x => x.marker);
+  if (!match?.marker) return {};
 
-  const bounded = line.slice(0, 300);
+  const start = match.marker.index + match.marker[0].length;
+  const bounded = match.line.slice(start, start + 300);
   const adults = count(bounded, /\b(\d{1,3})\s*adults?\b/i, 1, 100);
   const children = count(bounded, /\b(\d{1,3})\s*child(?:ren)?\b/i, 0, 100);
   const infants = count(bounded, /\b(\d{1,3})\s*infants?\b/i, 0, 100);
