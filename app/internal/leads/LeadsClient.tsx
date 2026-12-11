@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw, Sparkles } from 'lucide-react';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import type { InternalLead, LeadPage, LeadPagination as Pagination, LeadSummary } from '@/services/leads/lead.service';
 import { LeadOverview } from './LeadOverview';
@@ -34,6 +34,8 @@ export default function LeadsClient({ adminEmail }: { adminEmail: string }) {
   const [showCreate, setShowCreate] = useState(false);
   const [createError, setCreateError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [backfillBusy, setBackfillBusy] = useState(false);
+  const [backfillMessage, setBackfillMessage] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selected, setSelected] = useState<InternalLead | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -80,6 +82,32 @@ export default function LeadsClient({ adminEmail }: { adminEmail: string }) {
   function changeFilter(key: string, value: string) { changeQuery({ filters: { ...filters, [key]: value }, page: 1 }); }
   function resetFilters() { changeQuery({ filters: {}, page: 1 }); }
   function refreshList() { changeQuery({ filters, page: 1 }); setRefresh(v => v + 1); }
+  async function analyseBacklog() {
+    if (backfillBusy || busy || mutationLock.current) return;
+    setBackfillBusy(true); setBackfillMessage('Preparing the existing lead backlog…');
+    let completed = 0; let remaining = 1; let batches = 0;
+    try {
+      // Each server call is capped at 25 records. Rules mode makes no external API calls.
+      while (remaining > 0 && batches < 10) {
+        const result = await call<{ processed: number; completed: number; skipped: number; remaining: number }>(
+          '/api/internal/leads/ai-backfill', { method: 'POST' }
+        );
+        completed += result.completed;
+        remaining = result.remaining;
+        batches += 1;
+        setBackfillMessage(`Analysed ${completed} existing enquiries · ${remaining} remaining`);
+        if (result.processed === 0) break;
+      }
+      setBackfillMessage(remaining === 0
+        ? `Completed: ${completed} older website/Meta enquiries analysed. No customer messages were sent.`
+        : `Processed ${completed} enquiries. ${remaining} remain; run again to continue.`);
+      refreshList();
+    } catch (e) {
+      setBackfillMessage(e instanceof Error ? e.message : 'Unable to process the existing lead backlog.');
+    } finally {
+      setBackfillBusy(false);
+    }
+  }
   function navigate(direction: 'previous' | 'next') {
     if (loading || !pagination) return;
     const nextPage = direction === 'next' ? page + 1 : page - 1;
@@ -114,7 +142,8 @@ export default function LeadsClient({ adminEmail }: { adminEmail: string }) {
   }
   const hasFilters = Object.values(filters).some(Boolean);
   return <main className="mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-6 text-slate-900 sm:px-6">
-    <header className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-apex-500">Internal CRM</p><h1 className="mt-1 text-2xl font-bold sm:text-3xl">Leads</h1><p className="mt-2 text-sm text-slate-600">Manage enquiries, travel requirements and follow-ups.</p><p className="mt-1 break-all text-xs text-slate-600">Signed in as {adminEmail}</p></div><div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => setShowCreate(v => !v)}><Plus size={16} aria-hidden="true" />Manual lead</Button><ButtonLink variant="secondary" size="sm" href="/internal/quotations">Quotations</ButtonLink><Button variant="secondary" size="sm" disabled={busy} onClick={logout}>Log out</Button></div></header>
+    <header className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-apex-500">Internal CRM</p><h1 className="mt-1 text-2xl font-bold sm:text-3xl">Leads</h1><p className="mt-2 text-sm text-slate-600">Manage enquiries, travel requirements and follow-ups.</p><p className="mt-1 break-all text-xs text-slate-600">Signed in as {adminEmail}</p></div><div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy || backfillBusy} onClick={() => setShowCreate(v => !v)}><Plus size={16} aria-hidden="true" />Manual lead</Button><Button variant="secondary" size="sm" disabled={busy || backfillBusy} onClick={() => void analyseBacklog()}><Sparkles size={15} aria-hidden="true" />{backfillBusy ? 'Analysing backlog…' : 'Analyse existing leads'}</Button><ButtonLink variant="secondary" size="sm" href="/internal/quotations">Quotations</ButtonLink><Button variant="secondary" size="sm" disabled={busy || backfillBusy} onClick={logout}>Log out</Button></div></header>
+    {backfillMessage ? <p role="status" aria-live="polite" className="text-sm text-slate-600">{backfillMessage}</p> : null}
     <LeadOverview summary={summary} source={filters.source ?? ''} onSourceChange={value => changeFilter('source', value)} />
     {showCreate ? <ManualLeadForm busy={busy} error={createError} create={create} /> : null}
     <LeadFilters filters={filters} page={page} onChange={changeFilter} onReset={resetFilters} />
