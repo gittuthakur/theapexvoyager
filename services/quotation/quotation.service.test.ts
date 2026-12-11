@@ -292,7 +292,9 @@ describe('sharing', () => {
 describe('conversion to booking', () => {
   async function accepted() { const id = await ready(); await svc.transitionStatus(id, 'shared', 'o'); await svc.transitionStatus(id, 'accepted', 'o'); return id; }
   it('creates exactly one booking with lead attribution and preserves the booking reference', async () => {
-    const created = await svc.createQuotation({ data: raw(), leadId: LEAD_ID, idempotencyKey: KEY(1), actor: 'o' }); if (!created.ok) throw new Error();
+    const data = raw();
+    data.trip.adults = 3; data.trip.children = 1; data.trip.rooms = 2; // match the linked lead's recorded group
+    const created = await svc.createQuotation({ data, leadId: LEAD_ID, idempotencyKey: KEY(1), actor: 'o' }); if (!created.ok) throw new Error();
     const id = created.value.quotation.id;
     for (const s of ['ready_for_review', 'shared', 'accepted']) { const t = await svc.transitionStatus(id, s, 'o'); if (!t.ok) throw new Error(t.error + (t.details ?? []).join()); }
     const [a, b] = await Promise.all([svc.convertToBooking(id, 'o'), svc.convertToBooking(id, 'o')]);
