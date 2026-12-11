@@ -55,3 +55,11 @@ export function createCopyController(setState: (state: CopyState) => void, clipb
 }
 export const phoneLink =(phone: string) => phone.replace(/[^\d+]/g, '');
 export const whatsappLink = (phone: string) => `https://wa.me/${phone.replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}`;
+/** Opens a customer-specific draft in WhatsApp. The customer message is never sent by the CRM. */
+export function whatsappDraftLink(phone: string, draft?: string, customerName?: string) {
+  const base = whatsappLink(phone);
+  if (!draft?.trim()) return base;
+  const greeting = customerName?.trim() || 'there';
+  const text = draft.replace(/\\[Customer name\\]/g, greeting);
+  return `${base}?text=${encodeURIComponent(text)}`;
+}
