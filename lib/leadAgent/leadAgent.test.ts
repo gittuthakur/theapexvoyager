@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildResult } from './analyze';
-import { isLeadAgentReady, isAutoAnalysable, readLeadAgentConfig } from './config';
+import { isLeadAgentEnabled, isLeadAgentReady, isAutoAnalysable, readLeadAgentConfig } from './config';
 import { isGrounded } from './grounding';
 import { callLeadAgentModel, LEAD_AGENT_MAX_COMPLETION_TOKENS } from './provider';
 import { buildAiLeadInput, sanitizeText } from './sanitize';
@@ -183,11 +183,19 @@ describe('AI provider failure', () => {
 });
 
 describe('configuration and cost control', () => {
-  it('is OFF by default and fails closed without a key or an explicit daily limit', () => {
-    expect(isLeadAgentReady(readLeadAgentConfig({}))).toBe(false);
+  it('is OFF by default; rules mode works without an API key or paid usage limit', () => {
+    const off = readLeadAgentConfig({});
+    expect(isLeadAgentEnabled(off)).toBe(false);
+    expect(isLeadAgentReady(off)).toBe(false);
+    const rules = readLeadAgentConfig({ LEAD_AGENT_MODE: 'rules' });
+    expect(rules.mode).toBe('rules');
+    expect(isLeadAgentEnabled(rules)).toBe(true);
+    expect(isLeadAgentReady(rules)).toBe(false);
+  });
+  it('AI mode fails closed without a key or an explicit daily limit', () => {
     expect(isLeadAgentReady(readLeadAgentConfig({ LEAD_AGENT_MODE: 'on', OPENAI_API_KEY: 'k' }))).toBe(false); // no limit
     expect(isLeadAgentReady(readLeadAgentConfig({ LEAD_AGENT_MODE: 'on', LEAD_LIMIT: '1', LEAD_AGENT_DAILY_REQUEST_LIMIT: '50' }))).toBe(false); // no key
-    expect(isLeadAgentReady(readLeadAgentConfig({ LEAD_AGENT_MODE: 'true', OPENAI_API_KEY: 'k', LEAD_AGENT_DAILY_REQUEST_LIMIT: '50' }))).toBe(false); // only exactly "on"
+    expect(isLeadAgentReady(readLeadAgentConfig({ LEAD_AGENT_MODE: 'true', OPENAI_API_KEY: 'k', LEAD_AGENT_DAILY_REQUEST_LIMIT: '50' }))).toBe(false); // invalid mode
     expect(isLeadAgentReady(readLeadAgentConfig({ LEAD_AGENT_MODE: 'on', OPENAI_API_KEY: 'k', LEAD_AGENT_DAILY_REQUEST_LIMIT: '0' }))).toBe(false);
     expect(isLeadAgentReady(readLeadAgentConfig({ LEAD_AGENT_MODE: 'on', OPENAI_API_KEY: 'k', LEAD_AGENT_DAILY_REQUEST_LIMIT: '50' }))).toBe(true);
   });
