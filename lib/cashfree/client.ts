@@ -44,19 +44,21 @@ async function requestCashfree<T>(config: CashfreeConfig, path: string, init: Re
   });
 
   const bodyText = await response.text();
-  let body: Record<string, unknown> = {};
+  let parsed: unknown = {};
   try {
-    const parsed: unknown = bodyText ? JSON.parse(bodyText) : {};
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
+    parsed = bodyText ? JSON.parse(bodyText) : {};
   } catch {
-    body = {};
+    parsed = {};
   }
 
   if (!response.ok) {
+    const body = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : {};
     const code = typeof body.code === 'string' ? body.code : undefined;
     throw new CashfreeApiError(response.status, code);
   }
-  return body as T;
+  return parsed as T;
 }
 
 export async function createCashfreeOrder(
