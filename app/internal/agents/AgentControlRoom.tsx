@@ -191,7 +191,7 @@ export default function AgentControlRoom({ adminEmail }: { adminEmail: string })
       <section className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Users size={17} /> 7 specialist roles</div><p className="mt-2 text-xs text-slate-500">One coordinated team, not seven separate background servers.</p></div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Activity size={17} /> Aggregate-only analytics</div><p className="mt-2 text-xs text-slate-500">CRM, quotation, booking-request, stored payment-state and supplier counts; no customer PII.</p></div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Clock3 size={17} /> Daily scheduled + Owner-triggered</div><p className="mt-2 text-xs text-slate-500">Daily aggregate report at 10:30 AM IST · no paid model usage.</p></div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Clock3 size={17} /> Daily scheduled + Owner-triggered</div><p className="mt-2 text-xs text-slate-500">After production release: one daily aggregate report. On the current Hobby plan, the 05:00 UTC cron may run within roughly 10:30–11:30 AM IST · no paid model usage.</p></div>
       </section>
 
       {error ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><AlertTriangle className="mr-2 inline" size={16} />{error}</div> : null}
