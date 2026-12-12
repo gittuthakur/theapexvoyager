@@ -11,7 +11,7 @@ export interface AgentRunDocument extends Document {
 
 const AgentRunSchema = new Schema<AgentRunDocument>({
   actor: { type: String, required: true, maxlength: 200 },
-  runAt: { type: Date, required: true, default: Date.now, index: true },
+  runAt: { type: Date, required: true, default: Date.now },
   report: { type: Schema.Types.Mixed, required: true }
 }, { timestamps: false, minimize: false });
 
