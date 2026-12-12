@@ -105,7 +105,7 @@ function buildFindings(metrics: AgentMetrics): AgentOutput[] {
   if (leads.total === 0) {
     businessFindings.push(makeFinding('business_analyst', 'crm-no-leads', 'CRM mein abhi enquiries nahi hain', 'Current CRM query ne zero lead records return kiye.', 'Lead capture paths ko test karein: website form, Meta webhook aur manual CRM entry. Test enquiry ko clearly test mark karein.', 'urgent', '/internal/leads'));
   } else if (leads.won === 0 && leads.total >= 10) {
-    businessFindings.push(makeFinding('business_analyst', 'crm-no-won', 'CRM mein WON stage record nahi hua', `${leads.total} CRM leads hain; WON stage count 0 hai. Yeh payment count nahi hai.`, 'Recent enquiries ka sample manually review karke dekhein ki lead ko quote aur follow-up tak kyun nahi le jaya ja raha. Lost reason aur next step consistently record karein.', 'high', '/internal/leads'));
+    businessFindings.push(makeFinding('business_analyst', 'crm-no-won', 'CRM mein WON stage record nahi hua', `${leads.total} CRM leads hain; WON stage count 0 hai. Yeh status-only metric hai.`, 'Recent enquiries ka sample manually review karke dekhein ki lead ko quote aur follow-up tak kyun nahi le jaya ja raha. Lost reason aur next step consistently record karein.', 'high', '/internal/leads'));
   }
   businessFindings.push(makeFinding(
     'business_analyst',
