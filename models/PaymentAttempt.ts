@@ -11,7 +11,7 @@ export interface PaymentAttemptDocument extends Document {
   bookingId: Types.ObjectId;
   bookingReference: string;
   provider: 'cashfree';
-  environment: 'sandbox' | 'production';
+  environment: 'sandbox';
   orderId: string;
   idempotencyKey: string;
   paymentSessionId?: string;
@@ -33,7 +33,7 @@ const PaymentAttemptSchema = new Schema<PaymentAttemptDocument>({
   bookingId: { type: Schema.Types.ObjectId, required: true, index: true },
   bookingReference: { type: String, required: true, maxlength: 40 },
   provider: { type: String, enum: ['cashfree'], required: true },
-  environment: { type: String, enum: ['sandbox', 'production'], required: true },
+  environment: { type: String, enum: ['sandbox'], required: true },
   orderId: { type: String, required: true, maxlength: 45 },
   idempotencyKey: { type: String, required: true, select: false, maxlength: 64 },
   // Payment Session IDs are bearer-like checkout credentials. Keep them out of
