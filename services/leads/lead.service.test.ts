@@ -135,6 +135,20 @@ describe('status / follow-up behaviour', () => {
     expect((await svc.setLeadQuote(ID, { quotedAmount: NaN })).ok).toBe(false);
     expect((await svc.setLeadQuote(ID, { quotedAmount: 45000 })).ok).toBe(true);
   });
+  it('assigns a staff name and clears it with an audit event', async () => {
+    m.findById.mockResolvedValue(lead('NEW'));
+    expect((await svc.setLeadAssignee(ID, 'Riya Sharma', 'owner')).ok).toBe(true);
+    const assignedUpdate = m.findByIdAndUpdate.mock.calls[0][1];
+    expect(assignedUpdate.$set.assignedTo).toBe('Riya Sharma');
+    expect(assignedUpdate.$push.events.$each[0]).toMatchObject({ type: 'ASSIGNED', actor: 'owner', to: 'Riya Sharma' });
+
+    expect((await svc.setLeadAssignee(ID, null, 'owner')).ok).toBe(true);
+    const clearedUpdate = m.findByIdAndUpdate.mock.calls[1][1];
+    expect(clearedUpdate.$unset).toEqual({ assignedTo: 1 });
+    expect(clearedUpdate.$push.events.$each[0]).toMatchObject({ type: 'ASSIGNED', actor: 'owner', to: '' });
+    expect((await svc.setLeadAssignee(ID, '   ', 'owner')).ok).toBe(false);
+    expect(m.findByIdAndUpdate).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('buildLeadQuery', () => {
