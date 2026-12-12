@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { buildAgentTeamReport, type AgentMetrics } from './team';
+
+const metrics: AgentMetrics = {
+  leadSummary: {
+    total: 20, newLeads: 8, dueToday: 2, overdue: 4, unassigned: 5, qualified: 3, quoteSent: 2, won: 0, lost: 1,
+    bySource: { meta: 12, website: 8 }, aiQualification: { HOT: 2, WARM: 4, COLD: 1, NEEDS_INFO: 5 }
+  },
+  leadQuality: {
+    submittedEnquiries: 18, missingDestination: 2, missingTravelDates: 9, missingBudget: 12,
+    missingPickupLocation: 4, missingTravellerCount: 3, withoutCampaignAttribution: 18, withoutFollowUp: 7
+  },
+  quotations: { draft: 3, ready_for_review: 1, shared: 2, viewed: 0, accepted: 0, rejected: 0, expired: 0, converted: 0 },
+  suppliers: {
+    activeSuppliers: 3, inactiveSuppliers: 1, archivedSuppliers: 0, suppliersByType: { hotel: 2, taxi: 1 },
+    activeRates: { hotel: { total: 4, expired: 1 }, transport: { total: 2, expired: 0 } },
+    historical: { archivedRates: 0, ratesOfArchivedSuppliers: 0, ratesOfInactiveSuppliers: 0 },
+    availabilityByStatus: { not_checked: 5, unavailable: 1, confirmed: 2 }, historicalAvailabilityRecords: 1
+  }
+};
+
+describe('buildAgentTeamReport', () => {
+  it('coordinates seven specialist roles and ranks urgent tasks first', () => {
+    const report = buildAgentTeamReport(metrics, new Date('2026-12-12T10:00:00.000Z'));
+    expect(report.agents.map(agent => agent.id)).toEqual([
+      'manager', 'business_analyst', 'sales', 'marketing', 'operations', 'product_ux', 'developer_qa'
+    ]);
+    expect(report.priorityTasks[0].priority).toBe('urgent');
+    expect(report.priorityTasks.some(task => task.id === 'overdue-followups')).toBe(true);
+    expect(report.priorityTasks.some(task => task.id === 'expired-rates')).toBe(true);
+  });
+
+  it('never describes lead volume or WON stage as paid revenue', () => {
+    const report = buildAgentTeamReport(metrics);
+    expect(report.agents.find(agent => agent.id === 'business_analyst')?.findings.some(
+      finding => /payment|paid revenue/i.test(finding.evidence)
+    )).toBe(false);
+  });
+
+  it('creates a safe baseline when data is empty', () => {
+    const empty: AgentMetrics = {
+      leadSummary: { total: 0, newLeads: 0, dueToday: 0, overdue: 0, unassigned: 0, qualified: 0, quoteSent: 0, won: 0, lost: 0, bySource: {}, aiQualification: {} },
+      leadQuality: { submittedEnquiries: 0, missingDestination: 0, missingTravelDates: 0, missingBudget: 0, missingPickupLocation: 0, missingTravellerCount: 0, withoutCampaignAttribution: 0, withoutFollowUp: 0 },
+      quotations: {},
+      suppliers: { activeSuppliers: 0, inactiveSuppliers: 0, archivedSuppliers: 0, suppliersByType: {}, activeRates: {}, historical: { archivedRates: 0, ratesOfArchivedSuppliers: 0, ratesOfInactiveSuppliers: 0 }, availabilityByStatus: {}, historicalAvailabilityRecords: 0 }
+    };
+    const report = buildAgentTeamReport(empty);
+    expect(report.agents).toHaveLength(7);
+    expect(report.priorityTasks.length).toBeGreaterThan(0);
+    expect(report.summary).toContain('0 CRM leads');
+  });
+
+  it('labels the developer role as approval-gated', () => {
+    const report = buildAgentTeamReport(metrics);
+    expect(report.agents.find(agent => agent.id === 'developer_qa')?.operatingMode).toBe('approval-gated');
+  });
+});

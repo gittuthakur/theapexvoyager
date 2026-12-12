@@ -15,8 +15,8 @@ const walk = (dir: string): string[] => readdirSync(join(root, dir)).flatMap(n =
   return statSync(join(root, p)).isDirectory() ? walk(p) : [p.replace(/\\/g, '/')];
 });
 
-describe('internal route inventory: only the CRM + auth + quotations are enabled in production', () => {
-  const ENABLED = /^app\/(api\/)?internal\/(leads|auth|login|quotations|supplier-management)\//;
+describe('internal route inventory: only the CRM + auth + quotations + supplier management + owner agent workspace are enabled in production', () => {
+  const ENABLED = /^app\/(api\/)?internal\/(agents|leads|auth|login|quotations|supplier-management)\//;
   const others = [...walk('app/internal'), ...walk('app/api/internal')].filter(f => /(page|route)\.tsx?$/.test(f) && !ENABLED.test(f));
 
   it('finds the existing tools to check', () => expect(others.length).toBeGreaterThanOrEqual(14));
@@ -58,7 +58,7 @@ describe('no public signup / insecure auth patterns', () => {
 
 describe('private pages are not cached or indexed', () => {
   it('login and CRM pages are noindex and dynamic', () => {
-    for (const f of ['app/internal/login/page.tsx', 'app/internal/leads/page.tsx']) {
+    for (const f of ['app/internal/login/page.tsx', 'app/internal/leads/page.tsx', 'app/internal/agents/page.tsx']) {
       expect(read(f)).toMatch(/index: false, follow: false/);
       expect(read(f)).toContain("dynamic = 'force-dynamic'");
     }
@@ -96,6 +96,7 @@ describe('server component guard', () => {
   it('lists the inventory used by this suite (documentation of what is enabled)', () => {
     const enabled = [...walk('app/internal'), ...walk('app/api/internal')].filter(f => /(page|route)\.tsx?$/.test(f)).map(f => relative('app', f).replace(/\\/g, '/'));
     expect(enabled.filter(f => /adminGuard/.test(read(`app/${f}`)) || /getAdminFromCookies/.test(read(`app/${f}`))).sort()).toEqual([
+      'api/internal/agents/route.ts',
       'api/internal/leads/[id]/route.ts',
       'api/internal/leads/ai-backfill/route.ts',
       'api/internal/leads/route.ts',
@@ -116,6 +117,7 @@ describe('server component guard', () => {
       'api/internal/supplier-management/rates/route.ts',
       'api/internal/supplier-management/route.ts',
       'api/internal/supplier-management/search/route.ts',
+      'internal/agents/page.tsx',
       'internal/leads/page.tsx',
       'internal/login/page.tsx',
       'internal/quotations/[id]/page.tsx',
