@@ -14,7 +14,7 @@ export function LeadFilters({ filters, page, onChange, onReset }: { filters: Lea
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Find leads</h2><Button variant="secondary" size="sm" onClick={onReset} disabled={page === 1 && !Object.values(filters).some(Boolean)}>Reset filters</Button></div>
     <Input id="lead-search" label="Customer name / phone / booking reference" placeholder="Search name, phone, email, package or booking reference" className={fieldClass} value={filters.q ?? ''} onChange={e => onChange('q', e.target.value)} />
     <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {select('source', 'Source', LEAD_SOURCES)}{select('status', 'Status', LEAD_STATUSES)}
+      {select('source', 'Source', LEAD_SOURCES)}{select('status', 'Status', LEAD_STATUSES)}{select('assignment', 'Assignment', ['assigned', 'unassigned'])}
       <Input id="filter-destination" label="Package / destination" className={fieldClass} value={filters.destination ?? ''} onChange={e => onChange('destination', e.target.value)} />
       <Input id="filter-from" label="Created from" type="date" className={fieldClass} value={filters.from ?? ''} onChange={e => onChange('from', e.target.value)} />
       <Input id="filter-to" label="Created to" type="date" className={fieldClass} value={filters.to ?? ''} onChange={e => onChange('to', e.target.value)} />

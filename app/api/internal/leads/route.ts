@@ -5,7 +5,7 @@ import { createLead, getLeadSummary, listLeadPage, listLeads, serializeLead } fr
 
 export const dynamic = 'force-dynamic';
 
-const FILTERS = ['status', 'source', 'leadType', 'priority', 'destination', 'followUp', 'aiQualification', 'from', 'to', 'q'] as const;
+const FILTERS = ['status', 'source', 'leadType', 'priority', 'destination', 'followUp', 'assignment', 'aiQualification', 'from', 'to', 'q'] as const;
 
 /** Internal CRM list + dashboard counts. OWNER session required (lib/adminGuard.ts). */
 export async function GET(request: Request) {

@@ -155,6 +155,7 @@ describe('buildLeadQuery', () => {
   it('rejects unknown enum filters and escapes regex metacharacters in search', () => {
     expect(svc.buildLeadQuery({ status: 'HACKED' }).error).toMatch(/status/);
     expect(svc.buildLeadQuery({ followUp: 'soon' }).error).toMatch(/followUp/);
+    expect(svc.buildLeadQuery({ assignment: 'everyone' }).error).toMatch(/assignment/);
     const { query } = svc.buildLeadQuery({ q: '(.*)+' });
     const rx = (query.$and as { $or: { name?: RegExp }[] }[])[0].$or[0].name!;
     expect(rx.source).toBe('\\(\\.\\*\\)\\+');
@@ -184,6 +185,15 @@ describe('buildLeadQuery', () => {
     expect(JSON.stringify(query)).toContain('"$nin":["WON","LOST","SPAM"]');
     expect((query.$and as Record<string, unknown>[])[1]).toEqual({ nextFollowUpAt: { $lt: new Date(2026, 9, 4) } });
   });
+  it('working assignment filters show only active assigned or unassigned records', () => {
+    const unassigned = svc.buildLeadQuery({ assignment: 'unassigned' }, new Date(2026, 9, 4, 12)).query;
+    expect(JSON.stringify(unassigned)).toContain('"$nin":["WON","LOST","SPAM"]');
+    expect((unassigned.$and as Record<string, unknown>[])[1]).toEqual({
+      $or: [{ assignedTo: { $exists: false } }, { assignedTo: null }, { assignedTo: '' }]
+    });
+    const assigned = svc.buildLeadQuery({ assignment: 'assigned' }).query;
+    expect((assigned.$and as Record<string, unknown>[])[1]).toEqual({ assignedTo: { $exists: true, $nin: [null, ''] } });
+  });
   it('date range includes the whole end day', () => {
     const { query } = svc.buildLeadQuery({ from: '2026-10-01', to: '2026-10-03' });
     expect((query.createdAt as { $lte: Date }).$lte.getTime()).toBe(new Date('2026-10-03').getTime() + 86_399_999);
@@ -193,9 +203,9 @@ describe('buildLeadQuery', () => {
 describe('summary uses only persisted counts', () => {
   it('derives tiles from aggregates and exposes no revenue/conversion metric', async () => {
     m.aggregate.mockResolvedValueOnce([{ _id: 'NEW', n: 3 }, { _id: 'WON', n: 1 }, { _id: 'LOST', n: 2 }]).mockResolvedValueOnce([{ _id: 'meta', n: 4 }]).mockResolvedValueOnce([{ _id: 'HOT', n: 2 }, { _id: 'COLD', n: 1 }, { _id: 'NEEDS_INFO', n: 5 }]);
-    m.countDocuments.mockResolvedValueOnce(2).mockResolvedValueOnce(5);
+    m.countDocuments.mockResolvedValueOnce(2).mockResolvedValueOnce(5).mockResolvedValueOnce(4);
     const s = await svc.getLeadSummary();
-    expect(s).toMatchObject({ total: 6, newLeads: 3, won: 1, lost: 2, dueToday: 2, overdue: 5, bySource: { meta: 4 }, aiQualification: { HOT: 2, WARM: 0, COLD: 1, NEEDS_INFO: 5 } });
+    expect(s).toMatchObject({ total: 6, newLeads: 3, won: 1, lost: 2, dueToday: 2, overdue: 5, unassigned: 4, bySource: { meta: 4 }, aiQualification: { HOT: 2, WARM: 0, COLD: 1, NEEDS_INFO: 5 } });
     expect(Object.keys(s).join()).not.toMatch(/revenue|roas|conversion|profit/i);
   });
 });
@@ -323,6 +333,7 @@ describe('live keyset CRM pagination with frozen visited-page membership', () =>
     expect(ids(second)).toEqual(Array.from({ length: 10 }, (_, i) => id(207 - i * 3)));
     expect(first.pagination.total).toBe(79);
     expect(await svc.listLeadPage({ source: 'website' }, first.pagination.nextCursor, 'synthetic-owner')).toMatchObject({ ok: false, status: 400 });
+    expect(await svc.listLeadPage({ assignment: 'unassigned' }, first.pagination.nextCursor, 'synthetic-owner')).toMatchObject({ ok: false, status: 400 });
     expect(await svc.listLeadPage(filters, first.pagination.nextCursor, 'another-owner')).toMatchObject({ ok: false, status: 400 });
     const oldest = await page(undefined, { q: 'Synthetic 1$' });
     expect(ids(oldest)).toEqual([]); // Search metacharacters are literal.
