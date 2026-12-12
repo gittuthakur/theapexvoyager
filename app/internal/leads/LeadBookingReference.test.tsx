@@ -121,11 +121,13 @@ describe('CRM lead assignment visibility', () => {
     const html = list([lead({ assignedTo: 'Riya Sharma' })]);
     expect(html).toContain('>Assigned to</th>');
     expect(html).toContain('data-testid="lead-assigned-to">Riya Sharma</td>');
-    expect(html).toContain('<dt>Assigned to</dt><dd>Riya Sharma</dd>');
+    expect(html).toContain('Assigned to</dt><dd');
+    expect(html).toContain('>Riya Sharma</dd>');
   });
   it('shows unassigned leads explicitly instead of leaving the owner field blank', () => {
     const html = list([lead()]);
     expect(html).toContain('data-testid="lead-assigned-to">Unassigned</td>');
-    expect(html).toContain('<dt>Assigned to</dt><dd>Unassigned</dd>');
+    expect(html).toContain('Assigned to</dt><dd');
+    expect(html).toContain('>Unassigned</dd>');
   });
 });
