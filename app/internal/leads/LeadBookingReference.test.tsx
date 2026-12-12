@@ -4,7 +4,7 @@ import { COPIED_RESET_MS, createCopyController, type CopyState } from './leadDis
 import type { InternalLead } from '@/services/leads/lead.service';
 import { LeadList } from './LeadList';
 import { LeadFilters } from './LeadFilters';
-import { BookingReference } from './LeadDetailDrawer';
+import { BookingReference, LeadAssignment } from './LeadDetailDrawer';
 
 const lead = (extra: Partial<InternalLead> = {}) => ({ id: 'l1', name: 'Asha', captureKind: 'FORM_SUBMITTED', leadType: 'JOURNEY', status: 'NEW', priority: 'NORMAL', source: 'website', followUp: 'NONE', events: [], createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z', ...extra }) as InternalLead;
 const list = (leads: InternalLead[]) => renderToStaticMarkup(<LeadList leads={leads} loading={false} hasFilters={false} onOpen={() => undefined} onReset={() => undefined} />);
@@ -102,5 +102,32 @@ describe('booking reference copy controller', () => {
     controller.dispose();
     vi.advanceTimersByTime(5000);
     expect(states).toEqual(['copied', 'failed', 'copied']);
+  });
+});
+
+
+describe('CRM lead assignment visibility', () => {
+  it('renders an owner-controlled staff-name assignment editor and clear action', () => {
+    const html = renderToStaticMarkup(<LeadAssignment assignedTo="Riya Sharma" busy={false} onSave={async () => true} />);
+    expect(html).toContain('Lead assignment');
+    expect(html).toContain('Current assignee:');
+    expect(html).toContain('Riya Sharma');
+    expect(html).toContain('Assigned staff member');
+    expect(html).toContain('Save assignment');
+    expect(html).toContain('Clear assignment');
+    expect(html).toContain('not a login or permission grant');
+  });
+  it('shows assigned staff in the desktop lead table and the mobile lead card', () => {
+    const html = list([lead({ assignedTo: 'Riya Sharma' })]);
+    expect(html).toContain('>Assigned to</th>');
+    expect(html).toContain('data-testid="lead-assigned-to">Riya Sharma</td>');
+    expect(html).toContain('Assigned to</dt><dd');
+    expect(html).toContain('>Riya Sharma</dd>');
+  });
+  it('shows unassigned leads explicitly instead of leaving the owner field blank', () => {
+    const html = list([lead()]);
+    expect(html).toContain('data-testid="lead-assigned-to">Unassigned</td>');
+    expect(html).toContain('Assigned to</dt><dd');
+    expect(html).toContain('>Unassigned</dd>');
   });
 });
