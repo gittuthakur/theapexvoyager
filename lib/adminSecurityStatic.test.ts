@@ -16,7 +16,7 @@ const walk = (dir: string): string[] => readdirSync(join(root, dir)).flatMap(n =
 });
 
 describe('internal route inventory: only the CRM + auth + quotations + supplier management + owner agent workspace are enabled in production', () => {
-  const ENABLED = /^app\/(api\/)?internal\/(agents|leads|auth|login|quotations|supplier-management)\//;
+  const ENABLED = /^app\/(api\/)?internal\/(agents|leads|auth|login|payments|quotations|supplier-management)\//;
   const others = [...walk('app/internal'), ...walk('app/api/internal')].filter(f => /(page|route)\.tsx?$/.test(f) && !ENABLED.test(f));
 
   it('finds the existing tools to check', () => expect(others.length).toBeGreaterThanOrEqual(14));
@@ -106,6 +106,8 @@ describe('server component guard', () => {
       'api/internal/quotations/[id]/share/route.ts',
       'api/internal/quotations/catalogue/route.ts',
       'api/internal/quotations/route.ts',
+      'api/internal/payments/cashfree/orders/route.ts',
+      'api/internal/payments/cashfree/reconcile/route.ts',
       'api/internal/supplier-management/[id]/availability/[avId]/route.ts',
       'api/internal/supplier-management/[id]/availability/route.ts',
       'api/internal/supplier-management/[id]/rates/[rateId]/route.ts',
@@ -120,6 +122,7 @@ describe('server component guard', () => {
       'internal/agents/page.tsx',
       'internal/leads/page.tsx',
       'internal/login/page.tsx',
+      'internal/payments/cashfree/page.tsx',
       'internal/quotations/[id]/page.tsx',
       'internal/quotations/new/page.tsx',
       'internal/quotations/page.tsx',
