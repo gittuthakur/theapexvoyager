@@ -34,7 +34,7 @@ The team reads aggregate counts only. It does not return customer names, phone/e
 
 ## Daily report
 
-Vercel Cron calls \`/api/cron/agent-team\` at \`0 5 * * *\` UTC (10:30 AM India time). The endpoint requires the configured \`CRON_SECRET\` in an Authorization Bearer header and fails closed if it is absent. The Owner can also run the team manually from the Control Room.
+After a production release, Vercel Cron calls \`/api/cron/agent-team\` on the \`0 5 * * *\` UTC schedule. The project is currently on the Hobby plan, where Cron has hour-level timing precision; the expected India-time window is approximately 10:30–11:30 AM IST, not an exact 10:30 start. Preview deployments do not receive production Cron invocations. The endpoint requires the configured \`CRON_SECRET\` in an Authorization Bearer header and fails closed if it is absent. The Owner can also run the team manually from the Control Room.
 
 Each run stores one aggregate report in the \`AgentRun\` collection. It does not backfill or alter existing customer, lead, quotation, booking, supplier or payment records. Existing older reports remain readable in the UI through compatibility defaults.
 
