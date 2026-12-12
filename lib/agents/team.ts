@@ -27,6 +27,8 @@ export interface AgentMetrics {
     dueToday: number;
     overdue: number;
     unassigned: number;
+    newWithoutFirstContact: number;
+    activeWithoutFollowUp: number;
     qualified: number;
     quoteSent: number;
     won: number;
@@ -45,6 +47,20 @@ export interface AgentMetrics {
     withoutFollowUp: number;
   };
   quotations: Record<string, number>;
+  quotationFunnel: {
+    total: number;
+    linkedLeadsWithQuotes: number;
+    staleOpenQuotes: number;
+  };
+  bookingFunnel: {
+    requestsTotal: number;
+    requestsByStatus: Record<string, number>;
+    requestsByType: Record<string, number>;
+    financialRecords: number;
+    paymentStatusCounts: Record<string, number>;
+    fulfilmentStatusCounts: Record<string, number>;
+    paymentVerificationIntegrated: false;
+  };
   suppliers: {
     activeSuppliers: number;
     inactiveSuppliers: number;
@@ -100,6 +116,7 @@ function buildFindings(metrics: AgentMetrics): AgentOutput[] {
   const expiredRates = sumExpiredRates(suppliers.activeRates);
   const draftQuotes = quotations.draft ?? 0;
   const quoteReady = (quotations.ready_for_review ?? 0) + (quotations.shared ?? 0) + (quotations.viewed ?? 0);
+  const capturedStatusRecords = metrics.bookingFunnel.paymentStatusCounts.CAPTURED ?? 0;
 
   const businessFindings: AgentFinding[] = [];
   if (leads.total === 0) {
@@ -111,8 +128,8 @@ function buildFindings(metrics: AgentMetrics): AgentOutput[] {
     'business_analyst',
     'crm-pipeline-review',
     'Sales pipeline ka weekly review karein',
-    `${leads.newLeads} NEW · ${leads.qualified} QUALIFIED · ${leads.quoteSent} QUOTE_SENT · ${leads.won} WON · ${leads.lost} LOST`,
-    'Har week status movement aur lost reasons review karein. CRM status ko actual staff activity ke baad hi update karein.',
+    `${leads.newLeads} NEW · ${leads.qualified} QUALIFIED · ${leads.quoteSent} QUOTE_SENT · ${leads.won} WON · ${leads.lost} LOST · ${metrics.bookingFunnel.requestsTotal} booking requests`,
+    'Har week enquiry → quotation → booking request → verified payment stages ko alag review karein. CRM status ko actual staff activity ke baad hi update karein.',
     leads.overdue > 0 ? 'high' : 'normal',
     '/internal/leads'
   ));
@@ -124,11 +141,20 @@ function buildFindings(metrics: AgentMetrics): AgentOutput[] {
   if (leads.unassigned > 0) {
     salesFindings.push(makeFinding('sales', 'unassigned-leads', 'Unassigned enquiries assign karein', `${leads.unassigned} active leads kisi staff label ko assigned nahi hain.`, 'Har active lead ko responsible staff member assign karein, phir next follow-up date set karein.', 'high', '/internal/leads'));
   }
+  if (leads.newWithoutFirstContact > 0) {
+    salesFindings.push(makeFinding('sales', 'new-no-first-contact', 'New enquiries ka first response record karein', `${leads.newWithoutFirstContact} leads abhi NEW hain aur first-contact timestamp record nahi hai.`, 'CRM se NEW queue kholein, customer details verify karke call/WhatsApp follow-up manually karein; response hone ke baad hi Record contacted use karein.', 'urgent', '/internal/leads'));
+  }
+  if (leads.activeWithoutFollowUp > 0) {
+    salesFindings.push(makeFinding('sales', 'active-no-followup', 'Active enquiries ke next follow-up dates set karein', `${leads.activeWithoutFollowUp} active leads ke liye next follow-up schedule nahi hai.`, 'Active leads ko owner/staff assign karein aur actual conversation ke mutabik next follow-up date set karein.', 'high', '/internal/leads'));
+  }
+  if (metrics.quotationFunnel.staleOpenQuotes > 0) {
+    salesFindings.push(makeFinding('sales', 'stale-quotes', 'Purane open quotations review karein', `${metrics.quotationFunnel.staleOpenQuotes} open quotations 3 din se update nahi hue; expiry alag se verify karni hogi.`, 'Quotation module mein status, validity date aur customer response check karein. Expired quote ko fresh approval/revision ke bina resend na karein.', 'high', '/internal/quotations'));
+  }
   if (hot + warm > 0) {
     salesFindings.push(makeFinding('sales', 'priority-leads', 'HOT/WARM analysis pehle review karein', `${hot} HOT aur ${warm} WARM leads existing Lead Agent ke result se aaye hain.`, 'Lead drawer mein travel dates, destination, travellers aur budget verify karke personally follow-up karein. AI score ko advisory samjhein.', 'high', '/internal/leads'));
   }
   if (salesFindings.length === 0) {
-    salesFindings.push(makeFinding('sales', 'sales-check-inbox', 'Daily sales inbox review rakhein', 'Abhi overdue aur unassigned active leads ka count zero hai.', 'NEW aur due-today queues check karein, aur har active enquiry ke liye next action record karein.', 'normal', '/internal/leads'));
+    salesFindings.push(makeFinding('sales', 'sales-check-inbox', 'Daily sales inbox review rakhein', 'Abhi overdue, unassigned aur no-follow-up active lead counts zero hain.', 'NEW aur due-today queues check karein, aur har active enquiry ke liye next action record karein.', 'normal', '/internal/leads'));
   }
 
   const marketingFindings: AgentFinding[] = [];
@@ -140,8 +166,9 @@ function buildFindings(metrics: AgentMetrics): AgentOutput[] {
   }
   if (sourceCount > 0) {
     const topSource = Object.entries(leads.bySource).sort((a, b) => b[1] - a[1])[0];
-    if (topSource) marketingFindings.push(makeFinding('marketing', 'source-volume', 'Lead source volume monitor karein', `Highest recorded source: ${topSource[0]} (${topSource[1]} of ${sourceCount} leads).`, 'Is source ke leads ki contactability, qualified progression aur actual WON outcomes ko separately compare karein. Sirf lead volume par ad budget na badhayein.', 'normal', '/internal/leads'));
+    if (topSource) marketingFindings.push(makeFinding('marketing', 'source-volume', 'Lead source volume monitor karein', `Highest recorded source: ${topSource[0]} (${topSource[1]} of ${sourceCount} leads).`, 'Is source ke leads ki contactability, qualified progression aur actual paid outcomes ko separately compare karein. Sirf lead volume par ad budget na badhayein.', 'normal', '/internal/leads'));
   }
+  marketingFindings.push(makeFinding('marketing', 'roas-not-measurable', 'Campaign ROAS abhi reliably measure nahi ho sakta', 'Ad spend data aur verified payment-provider callback dono is portal ke agent analytics mein integrated nahi hain.', 'Google/Meta spend import, campaign lineage on a payment-verified booking, aur payment webhook ko connect karne ke baad hi ROAS calculate karein. Abhi lead volume ko revenue na samjhein.', 'high', '/internal/leads'));
   if (marketingFindings.length === 0) {
     marketingFindings.push(makeFinding('marketing', 'marketing-baseline', 'Marketing baseline collect karein', 'Abhi campaign attribution ya source data se channel performance conclude karne ke liye enough signals nahi hain.', 'Live campaigns ke UTM parameters aur conversion event test karein; spend, qualified leads aur WON records ko alag track karein.', 'normal', '/internal/leads'));
   }
@@ -158,6 +185,9 @@ function buildFindings(metrics: AgentMetrics): AgentOutput[] {
   }
   if (activeRates === 0 && suppliers.activeSuppliers > 0) {
     operationFindings.push(makeFinding('operations', 'no-active-rates', 'Active suppliers ke rates capture karein', `${suppliers.activeSuppliers} active suppliers hain, lekin quote-able active rates zero hain.`, 'Hotel/transport suppliers ke validated rates, validity dates aur service areas update karein.', 'high', '/internal/supplier-management'));
+  }
+  if (metrics.bookingFunnel.requestsTotal > 0) {
+    operationFindings.push(makeFinding('operations', 'booking-requests-not-payment', 'Booking requests ko payment se alag track karein', `${metrics.bookingFunnel.requestsTotal} booking requests recorded hain; inhe paid bookings nahi maana ja sakta.`, 'Har request ke liye supplier availability, customer payment proof aur final fulfilment confirmation ko separate verify karein. BookingRequest ka confirmed status payment ka proof nahi hai.', 'high', '/internal/quotations'));
   }
   if (operationFindings.length === 0) operationFindings.push(makeFinding('operations', 'ops-review', 'Supplier readiness weekly review karein', `${suppliers.activeSuppliers} active suppliers aur ${activeRates} active rates recorded hain.`, 'Supplier availability aur rate validity ko upcoming journeys se pehle verify karte rahein.', 'normal', '/internal/supplier-management'));
 
@@ -178,6 +208,7 @@ function buildFindings(metrics: AgentMetrics): AgentOutput[] {
   }
 
   const engineeringFindings: AgentFinding[] = [];
+  engineeringFindings.push(makeFinding('developer_qa', 'qa-payment-integration-blocker', 'Payment verification workflow abhi implement nahi hai', 'Booking creation feature gate se disabled hai; payment order creation/webhook se CAPTURED status update ka application flow available nahi hai.', 'Engineering scope: provider selection, webhook signature verification, idempotent payment events, captured amount ledger, refund reconciliation and booking-to-lead attribution. Owner decision required before implementation: payment provider and FULL vs ADVANCE policy.', 'high'));
   if (quality.submittedEnquiries > 0 && quality.withoutCampaignAttribution > 0) {
     engineeringFindings.push(makeFinding('developer_qa', 'qa-attribution-test', 'Attribution regression test add karein', `${quality.withoutCampaignAttribution} form enquiries lack a campaign tag.`, 'Engineering task: test landing-page UTM persistence through website form, Meta webhook mapping and CRM display before changing ad budget.', 'high'));
   }
@@ -190,6 +221,9 @@ function buildFindings(metrics: AgentMetrics): AgentOutput[] {
   if (engineeringFindings.length === 0) engineeringFindings.push(makeFinding('developer_qa', 'qa-regression', 'Core journey regression suite maintain karein', 'Current business snapshot has no engineering-specific threshold alert.', 'QA task: keep mobile enquiry, CRM capture, quotation review and supplier-rate validation covered by automated tests.', 'normal'));
 
   const managerFindings: AgentFinding[] = [];
+  if (!metrics.bookingFunnel.paymentVerificationIntegrated) {
+    managerFindings.push(makeFinding('manager', 'manager-payment-gate', 'Paid-booking measurement ko unlock karna P0 hai', 'Enquiry, quotation aur booking-request counts available hain; payment-provider verification is not integrated.', 'Payment policy/provider decision ke bina payment collection ya ROAS claim launch na karein. Tab tak sales follow-up aur quotation conversion improve karein.', 'urgent'));
+  }
   if (leads.overdue > 0) managerFindings.push(makeFinding('manager', 'manager-followup-priority', 'Priority 1: protect existing enquiries', `${leads.overdue} overdue follow-ups and ${leads.unassigned} unassigned active leads.`, 'Sales owner ko overdue queue clear karne aur every active lead assign karne ko priority dein.', 'urgent', '/internal/leads'));
   if (quality.submittedEnquiries > 0 && tracked === 0) managerFindings.push(makeFinding('manager', 'manager-tracking-priority', 'Priority 2: marketing measurement verify karein', 'Form enquiries have no recorded UTM campaign value in the current snapshot.', 'Attribution fix hone tak channel-wise ROI ya budget reallocation claim na karein.', 'high', '/internal/leads'));
   if (expiredRates > 0 || activeRates === 0) managerFindings.push(makeFinding('manager', 'manager-supplier-priority', 'Priority 3: quotation readiness protect karein', `${expiredRates} expired active rates; ${activeRates} active rates total.`, 'Upcoming trips ke liye supplier rates aur availability verify karein before sending quotations.', 'high', '/internal/supplier-management'));
@@ -197,10 +231,10 @@ function buildFindings(metrics: AgentMetrics): AgentOutput[] {
 
   return [
     { id: 'manager', name: 'Agent Manager', role: 'Priority setting & team coordination', operatingMode: 'rules-based' as const, summary: 'Specialist findings ko business priority ke hisaab se rank karta hai.', findings: managerFindings },
-    { id: 'business_analyst', name: 'Business Analyst', role: 'Business metrics & funnel diagnosis', operatingMode: 'rules-based' as const, summary: `${leads.total} CRM leads · ${leads.won} WON-stage records · ${quoteReady} active/review quotations.`, findings: businessFindings },
-    { id: 'sales', name: 'Sales & Lead Agent', role: 'Lead triage & follow-up prioritisation', operatingMode: 'existing-lead-agent' as const, summary: `${hot} HOT · ${warm} WARM · ${leads.overdue} overdue · ${leads.unassigned} unassigned.`, findings: salesFindings },
+    { id: 'business_analyst', name: 'Business Analyst', role: 'Business metrics & funnel diagnosis', operatingMode: 'rules-based' as const, summary: `${leads.total} CRM leads · ${metrics.quotationFunnel.total} quotations · ${metrics.bookingFunnel.requestsTotal} booking requests · ${capturedStatusRecords} records marked CAPTURED.`, findings: businessFindings },
+    { id: 'sales', name: 'Sales & Lead Agent', role: 'Lead triage & follow-up prioritisation', operatingMode: 'existing-lead-agent' as const, summary: `${hot} HOT · ${warm} WARM · ${leads.overdue} overdue · ${leads.unassigned} unassigned · ${leads.activeWithoutFollowUp} without follow-up.`, findings: salesFindings },
     { id: 'marketing', name: 'Growth & Marketing Analyst', role: 'Lead sources & campaign measurement', operatingMode: 'rules-based' as const, summary: `${sourceCount} lead-source records counted; volume is not ROI.`, findings: marketingFindings },
-    { id: 'operations', name: 'Travel Operations Agent', role: 'Supplier, rate & availability readiness', operatingMode: 'rules-based' as const, summary: `${suppliers.activeSuppliers} active suppliers · ${activeRates} active rates · ${expiredRates} expired rates.`, findings: operationFindings },
+    { id: 'operations', name: 'Travel Operations Agent', role: 'Supplier, rate & availability readiness', operatingMode: 'rules-based' as const, summary: `${suppliers.activeSuppliers} active suppliers · ${activeRates} active rates · ${expiredRates} expired rates · ${metrics.bookingFunnel.requestsTotal} booking requests.`, findings: operationFindings },
     { id: 'product_ux', name: 'Product & UX Analyst', role: 'Enquiry-form quality & customer journey', operatingMode: 'rules-based' as const, summary: `${totalSubmissions} website/Meta form submissions reviewed for field completeness.`, findings: uxFindings },
     { id: 'developer_qa', name: 'Developer & QA Planner', role: 'Engineering backlog & regression proposals', operatingMode: 'approval-gated' as const, summary: 'Measured issues ko technical tasks aur test proposals mein convert karta hai; code/deployment automatically change nahi karta.', findings: engineeringFindings }
   ];
@@ -214,6 +248,6 @@ export function buildAgentTeamReport(metrics: AgentMetrics, generatedAt = new Da
     .slice(0, 12);
   const overdue = metrics.leadSummary.overdue;
   const unassigned = metrics.leadSummary.unassigned;
-  const summary = `${metrics.leadSummary.total} CRM leads reviewed · ${overdue} overdue follow-ups · ${unassigned} unassigned active leads · ${metrics.suppliers.activeSuppliers} active suppliers. Findings are advisory; no business records were changed.`;
+  const summary = `${metrics.leadSummary.total} CRM leads reviewed · ${overdue} overdue follow-ups · ${unassigned} unassigned active leads · ${metrics.bookingFunnel.requestsTotal} booking requests · payment verification not integrated · ${metrics.suppliers.activeSuppliers} active suppliers. Findings are advisory; no business records were changed.`;
   return { version: 1, generatedAt: generatedAt.toISOString(), summary, metrics, agents, priorityTasks };
 }
