@@ -6,8 +6,8 @@ vi.mock('@/services/agents/agentTeam.service', () => ({ runAgentTeam: runAgentTe
 const { GET } = await import('./route');
 
 function request(secret?: string, query = '') {
-  return new Request(\`http://localhost/api/cron/agent-team\${query}\`, {
-    headers: secret !== undefined ? { authorization: \`Bearer \${secret}\` } : {}
+  return new Request(`http://localhost/api/cron/agent-team${query}`, {
+    headers: secret !== undefined ? { authorization: `Bearer ${secret}` } : {}
   });
 }
 
