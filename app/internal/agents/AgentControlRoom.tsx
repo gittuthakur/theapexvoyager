@@ -40,7 +40,9 @@ function AgentCard({ agent }: { agent: AgentOutput }) {
             <p className="text-xs text-slate-500">{agent.role}</p>
           </div>
         </div>
-        <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Enabled</span>
+        <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-700">
+          {agent.operatingMode === 'approval-gated' ? 'Planner' : agent.operatingMode === 'existing-lead-agent' ? 'Lead worker' : 'Rules role'}
+        </span>
       </div>
       <p className="mt-3 text-sm leading-6 text-slate-700">{agent.summary}</p>
       <p className="mt-3 text-[11px] font-medium uppercase tracking-wide text-slate-400">
@@ -70,24 +72,37 @@ function PriorityTask({ task }: { task: AgentFinding }) {
 
 function ReportView({ report }: { report: AgentTeamReport }) {
   const { leadSummary, leadQuality } = report.metrics;
-  const activeRates = Object.values(report.metrics.suppliers.activeRates).reduce((sum, row) => sum + row.total, 0);
-  const expiredRates = Object.values(report.metrics.suppliers.activeRates).reduce((sum, row) => sum + row.expired, 0);
+  const activeRates = Object.values(report.metrics.suppliers.activeRates ?? {}).reduce((sum, row) => sum + row.total, 0);
+  const expiredRates = Object.values(report.metrics.suppliers.activeRates ?? {}).reduce((sum, row) => sum + row.expired, 0);
+  const bookingFunnel = report.metrics.bookingFunnel ?? {
+    requestsTotal: 0, requestsByStatus: {}, requestsByType: {}, financialRecords: 0,
+    paymentStatusCounts: {}, fulfilmentStatusCounts: {}, paymentVerificationIntegrated: false as const
+  };
+  const quotationFunnel = report.metrics.quotationFunnel ?? { total: 0, linkedLeadsWithQuotes: 0, staleOpenQuotes: 0 };
+  const capturedStatusRecords = bookingFunnel.paymentStatusCounts.CAPTURED ?? 0;
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-apex-200 bg-apex-50 p-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-apex-800"><CheckCircle2 size={17} /> Team run completed</div>
         <p className="mt-2 text-sm leading-6 text-slate-700">{report.summary}</p>
-        <p className="mt-2 text-xs text-slate-500">Generated {new Date(report.generatedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} · Seven role-based agents · Aggregate data only</p>
+        <p className="mt-2 text-xs text-slate-500">Generated {new Date(report.generatedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} · Report schema v2 · Aggregate data only</p>
       </section>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
         {[
           ['CRM leads', leadSummary.total],
           ['Overdue follow-ups', leadSummary.overdue],
           ['Unassigned active', leadSummary.unassigned],
-          ['WON stage', leadSummary.won],
+          ['New without first contact', leadSummary.newWithoutFirstContact ?? 0],
+          ['Active without follow-up', leadSummary.activeWithoutFollowUp ?? 0],
+          ['WON CRM stage', leadSummary.won],
           ['Form submissions', leadQuality.submittedEnquiries],
           ['Missing trip dates', leadQuality.missingTravelDates],
+          ['Linked leads with quotes', quotationFunnel.linkedLeadsWithQuotes],
+          ['Open quotes idle 3+ days', quotationFunnel.staleOpenQuotes],
+          ['Booking requests', bookingFunnel.requestsTotal],
+          ['Booking model records', bookingFunnel.financialRecords],
+          ['Records marked CAPTURED', capturedStatusRecords],
           ['Active suppliers', report.metrics.suppliers.activeSuppliers],
           ['Active / expired rates', `${activeRates} / ${expiredRates}`]
         ].map(([label, value]) => (
@@ -96,6 +111,11 @@ function ReportView({ report }: { report: AgentTeamReport }) {
             <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{value}</p>
           </div>
         ))}
+      </section>
+
+      <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <p className="font-semibold">Payment and marketing measurement boundary</p>
+        <p className="mt-1 leading-6">Payment verification is not integrated in this portal yet. A booking request, quotation converted to a request, CRM WON stage, or a stored CAPTURED label is not independently verified revenue. Google/Meta ad spend is also not connected here, so ROAS is unavailable. Do not use these counts as evidence to increase ad spend or confirm customer payments.</p>
       </section>
 
       <section className="space-y-3">
@@ -158,7 +178,7 @@ export default function AgentControlRoom({ adminEmail }: { adminEmail: string })
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-apex-500">The Apex Voyager India · Internal AI workspace</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">AI Agent Control Room</h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-600">Business analysis, sales prioritisation, marketing measurement, supplier readiness aur product/engineering improvement ek jagah.</p>
+          <p className="mt-2 max-w-2xl text-sm text-slate-600">Business analysis, sales follow-up prioritisation, campaign measurement, supplier readiness aur product/engineering backlog ek jagah.</p>
           <p className="mt-1 break-all text-xs text-slate-500">Owner: {adminEmail}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -170,8 +190,8 @@ export default function AgentControlRoom({ adminEmail }: { adminEmail: string })
 
       <section className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Users size={17} /> 7 specialist roles</div><p className="mt-2 text-xs text-slate-500">One coordinated team, not seven separate background servers.</p></div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Activity size={17} /> Read-only business analysis</div><p className="mt-2 text-xs text-slate-500">Agent runs read aggregate CRM, quotation and supplier data.</p></div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Clock3 size={17} /> Owner-triggered runs</div><p className="mt-2 text-xs text-slate-500">No extra cron or paid model usage in this first release.</p></div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Activity size={17} /> Aggregate-only analytics</div><p className="mt-2 text-xs text-slate-500">CRM, quotation, booking-request, stored payment-state and supplier counts; no customer PII.</p></div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Clock3 size={17} /> Daily scheduled + Owner-triggered</div><p className="mt-2 text-xs text-slate-500">After production release: one daily aggregate report. On the current Hobby plan, the 05:00 UTC cron may run within roughly 10:30–11:30 AM IST · no paid model usage.</p></div>
       </section>
 
       {error ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><AlertTriangle className="mr-2 inline" size={16} />{error}</div> : null}
@@ -188,7 +208,7 @@ export default function AgentControlRoom({ adminEmail }: { adminEmail: string })
 
       <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         <p className="font-semibold">Safety and capability boundary</p>
-        <p className="mt-1 leading-6">These agents generate recommendations from aggregate records. They do not send WhatsApp/email, change lead stages, edit quotations, confirm supplier availability, move money, or deploy code. Developer & QA Planner prepares engineering tasks; code changes still go through review, tests and Owner-approved release. "WON" is a CRM stage, not proof of payment.</p>
+        <p className="mt-1 leading-6">These are seven coordinated specialist roles, not seven independent LLM processes. Most analysis is local rules-based and runs on demand plus a daily schedule; the existing Lead Agent remains the separate lead-analysis worker. The Developer & QA role prepares engineering tasks, while actual code changes are made in a reviewed branch/PR. No WhatsApp/email is sent, lead or quotation is changed, supplier availability is confirmed, payment is collected/refunded, or ad spend altered automatically. "WON" is a CRM stage, not proof of payment.</p>
       </section>
     </main>
   );

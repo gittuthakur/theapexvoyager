@@ -2,6 +2,8 @@ import { connectDB } from '@/lib/mongodb';
 import { TERMINAL_STATUSES } from '@/lib/leads';
 import { Lead } from '@/models/Lead';
 import { Quotation } from '@/models/Quotation';
+import { Booking } from '@/models/Booking';
+import { BookingRequest } from '@/models/BookingRequest';
 import { AgentRun } from '@/models/AgentRun';
 import { supplierOverview } from '@/services/supplier/supplier.service';
 import { buildAgentTeamReport, type AgentMetrics, type AgentTeamReport } from '@/lib/agents/team';
@@ -19,7 +21,7 @@ export async function collectAgentMetrics(now = new Date()): Promise<AgentMetric
   const today = new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
   const { start, end } = istDayBounds(today);
   const active = { status: { $nin: [...TERMINAL_STATUSES] } };
-  const [statusRows, sourceRows, qualificationRows, dueToday, overdue, unassigned, qualityRows, quotationRows, suppliers] = await Promise.all([
+  const [statusRows, sourceRows, qualificationRows, dueToday, overdue, unassigned, newWithoutFirstContact, activeWithoutFollowUp, qualityRows, quotationRows, linkedQuoteLeadIds, staleOpenQuotes, bookingRequestStatusRows, bookingRequestTypeRows, paymentStatusRows, fulfilmentStatusRows, suppliers] = await Promise.all([
     Lead.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     Lead.aggregate([{ $group: { _id: '$source', count: { $sum: 1 } } }]),
     Lead.aggregate([
@@ -29,6 +31,8 @@ export async function collectAgentMetrics(now = new Date()): Promise<AgentMetric
     Lead.countDocuments({ ...active, nextFollowUpAt: { $gte: start, $lt: end } }),
     Lead.countDocuments({ ...active, nextFollowUpAt: { $lt: start } }),
     Lead.countDocuments({ ...active, $or: [{ assignedTo: { $exists: false } }, { assignedTo: null }, { assignedTo: '' }] }),
+    Lead.countDocuments({ status: 'NEW', $or: [{ lastContactedAt: { $exists: false } }, { lastContactedAt: null }] }),
+    Lead.countDocuments({ ...active, $or: [{ nextFollowUpAt: { $exists: false } }, { nextFollowUpAt: null }] }),
     Lead.aggregate([
       { $match: { captureKind: { $in: [...FORM_CAPTURE_KINDS] }, status: { $ne: 'SPAM' } } },
       { $group: {
@@ -44,6 +48,12 @@ export async function collectAgentMetrics(now = new Date()): Promise<AgentMetric
       } }
     ]),
     Quotation.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    Quotation.distinct('leadId', { leadId: { $exists: true, $ne: null } }),
+    Quotation.countDocuments({ status: { $in: ['ready_for_review', 'shared', 'viewed'] }, updatedAt: { $lt: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000) } }),
+    BookingRequest.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    BookingRequest.aggregate([{ $group: { _id: '$type', count: { $sum: 1 } } }]),
+    Booking.aggregate([{ $group: { _id: '$paymentStatus', count: { $sum: 1 } } }]),
+    Booking.aggregate([{ $group: { _id: '$fulfilmentStatus', count: { $sum: 1 } } }]),
     supplierOverview()
   ]);
 
@@ -54,6 +64,24 @@ export async function collectAgentMetrics(now = new Date()): Promise<AgentMetric
     if (typeof row._id === 'string' && row._id in aiQualification) aiQualification[row._id] = row.count;
   }
   const quotationCounts = Object.fromEntries((quotationRows as Array<{ _id: string; count: number }>).map(row => [row._id ?? 'unknown', row.count]));
+  const bookingRequestStatusCounts = Object.fromEntries((bookingRequestStatusRows as Array<{ _id: string; count: number }>).map(row => [row._id ?? 'unknown', row.count]));
+  const bookingRequestTypeCounts = Object.fromEntries((bookingRequestTypeRows as Array<{ _id: string; count: number }>).map(row => [row._id ?? 'unknown', row.count]));
+  const paymentStatusCounts = Object.fromEntries((paymentStatusRows as Array<{ _id: string; count: number }>).map(row => [row._id ?? 'unknown', row.count]));
+  const fulfilmentStatusCounts = Object.fromEntries((fulfilmentStatusRows as Array<{ _id: string; count: number }>).map(row => [row._id ?? 'unknown', row.count]));
+  const quotationFunnel = {
+    total: Object.values(quotationCounts).reduce((sum, value) => sum + value, 0),
+    linkedLeadsWithQuotes: (linkedQuoteLeadIds as unknown[]).length,
+    staleOpenQuotes
+  };
+  const bookingFunnel = {
+    requestsTotal: Object.values(bookingRequestStatusCounts).reduce((sum, value) => sum + value, 0),
+    requestsByStatus: bookingRequestStatusCounts,
+    requestsByType: bookingRequestTypeCounts,
+    financialRecords: Object.values(paymentStatusCounts).reduce((sum, value) => sum + value, 0),
+    paymentStatusCounts,
+    fulfilmentStatusCounts,
+    paymentVerificationIntegrated: false as const
+  };
   const quality = (qualityRows as Array<Record<string, number>>)[0] ?? {};
   const leadSummary = {
     total: Object.values(status).reduce((sum, count) => sum + (count as number), 0),
@@ -61,6 +89,8 @@ export async function collectAgentMetrics(now = new Date()): Promise<AgentMetric
     dueToday,
     overdue,
     unassigned,
+    newWithoutFirstContact,
+    activeWithoutFollowUp,
     qualified: status.QUALIFIED ?? 0,
     quoteSent: status.QUOTE_SENT ?? 0,
     won: status.WON ?? 0,
@@ -78,7 +108,7 @@ export async function collectAgentMetrics(now = new Date()): Promise<AgentMetric
     withoutCampaignAttribution: quality.withoutCampaignAttribution ?? 0,
     withoutFollowUp: quality.withoutFollowUp ?? 0
   };
-  return { leadSummary, leadQuality, quotations: quotationCounts, suppliers };
+  return { leadSummary, leadQuality, quotations: quotationCounts, quotationFunnel, bookingFunnel, suppliers };
 }
 
 export async function runAgentTeam(actor: string, now = new Date()): Promise<AgentTeamReport> {
