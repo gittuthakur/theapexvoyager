@@ -186,7 +186,7 @@ export async function createCashfreeSandboxOrder(bookingReferenceRaw: unknown): 
     const returnedOrderId = typeof created.order_id === 'string' ? created.order_id : '';
     const paymentSessionId = typeof created.payment_session_id === 'string' ? created.payment_session_id : '';
     const returnedAmount = toMinorUnits(created.order_amount);
-    if (returnedOrderId !== orderId || !paymentSessionId || returnedAmount !== amountMinorUnits || created.order_currency !== 'INR') {
+    if (returnedOrderId !== orderId || !paymentSessionId || returnedAmount !== amountMinorUnits || created.order_currency !== 'INR' || created.order_status !== 'ACTIVE') {
       await PaymentAttempt.updateOne({ _id: attempt._id }, { $set: { status: 'RECONCILIATION_REQUIRED' } });
       return fail('Cashfree returned an order that did not match the local test amount. Manual review is required.', 503);
     }
