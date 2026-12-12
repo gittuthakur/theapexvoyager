@@ -57,7 +57,7 @@ function PriorityTask({ task }: { task: AgentFinding }) {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${priorityStyle[task.priority]}`}>{task.priority}</span>
-          <span className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{task.agentId.replaceAll('_', ' ')}</span>
+          <span className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{task.agentId.replace(/_/g, ' ')}</span>
         </div>
         <h3 className="mt-2 font-semibold text-slate-900">{task.title}</h3>
         <p className="mt-1 text-sm text-slate-600">{task.evidence}</p>
