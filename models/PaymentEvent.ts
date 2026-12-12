@@ -5,7 +5,7 @@ const { model, models } = mongoose;
 export interface PaymentEventDocument extends Document {
   paymentAttemptId: Types.ObjectId;
   provider: 'cashfree';
-  environment: 'sandbox' | 'production';
+  environment: 'sandbox';
   orderId: string;
   paymentId: string;
   eventFingerprint: string;
@@ -23,7 +23,7 @@ export interface PaymentEventDocument extends Document {
 const PaymentEventSchema = new Schema<PaymentEventDocument>({
   paymentAttemptId: { type: Schema.Types.ObjectId, required: true, index: true },
   provider: { type: String, enum: ['cashfree'], required: true },
-  environment: { type: String, enum: ['sandbox', 'production'], required: true },
+  environment: { type: String, enum: ['sandbox'], required: true },
   orderId: { type: String, required: true, maxlength: 45 },
   paymentId: { type: String, required: true, maxlength: 80 },
   eventFingerprint: { type: String, required: true, unique: true, maxlength: 64 },
@@ -32,7 +32,7 @@ const PaymentEventSchema = new Schema<PaymentEventDocument>({
   orderAmountMinorUnits: { type: Number, required: true, min: 0, validate: Number.isInteger },
   paymentAmountMinorUnits: { type: Number, required: true, min: 0, validate: Number.isInteger },
   currency: { type: String, enum: ['INR'], required: true },
-  verified: { type: Boolean, required: true, enum: [true] },
+  verified: { type: Boolean, required: true, validate: { validator: (value: boolean) => value === true, message: 'Only provider-verified payment events may be stored' } },
   source: { type: String, enum: ['WEBHOOK', 'OWNER_MANUAL'], required: true },
   providerEventAt: { type: Date },
   receivedAt: { type: Date, required: true, default: Date.now }
