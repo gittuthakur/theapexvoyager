@@ -74,7 +74,7 @@ export interface AgentMetrics {
 }
 
 export interface AgentTeamReport {
-  version: 1;
+  version: 2;
   generatedAt: string;
   summary: string;
   metrics: AgentMetrics;
@@ -115,7 +115,6 @@ function buildFindings(metrics: AgentMetrics): AgentOutput[] {
   const activeRates = sumRateCounts(suppliers.activeRates);
   const expiredRates = sumExpiredRates(suppliers.activeRates);
   const draftQuotes = quotations.draft ?? 0;
-  const quoteReady = (quotations.ready_for_review ?? 0) + (quotations.shared ?? 0) + (quotations.viewed ?? 0);
   const capturedStatusRecords = metrics.bookingFunnel.paymentStatusCounts.CAPTURED ?? 0;
 
   const businessFindings: AgentFinding[] = [];
@@ -249,5 +248,5 @@ export function buildAgentTeamReport(metrics: AgentMetrics, generatedAt = new Da
   const overdue = metrics.leadSummary.overdue;
   const unassigned = metrics.leadSummary.unassigned;
   const summary = `${metrics.leadSummary.total} CRM leads reviewed · ${overdue} overdue follow-ups · ${unassigned} unassigned active leads · ${metrics.bookingFunnel.requestsTotal} booking requests · payment verification not integrated · ${metrics.suppliers.activeSuppliers} active suppliers. Findings are advisory; no business records were changed.`;
-  return { version: 1, generatedAt: generatedAt.toISOString(), summary, metrics, agents, priorityTasks };
+  return { version: 2, generatedAt: generatedAt.toISOString(), summary, metrics, agents, priorityTasks };
 }
