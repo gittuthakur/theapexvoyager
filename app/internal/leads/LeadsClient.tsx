@@ -155,6 +155,6 @@ export default function LeadsClient({ adminEmail }: { adminEmail: string }) {
         {pagination ? <LeadPagination pagination={{ ...pagination, hasNext: pagination.hasNext || page < visitedPages }} loading={loading} onNavigate={navigate} /> : null}
       </>}
     </section>
-    <LeadDetailDrawer open={selectedId !== null} lead={selected} loading={detailLoading} error={detailError} busy={busy} onClose={closeDetail} onRetry={() => { setDetailLoading(true); setDetailError(''); setDetailRefresh(v => v + 1); }} onAction={act} />
+    <LeadDetailDrawer open={selectedId !== null} lead={selected} loading={detailLoading} error={detailError} busy={busy} onClose={closeDetail} onRetry={() => { setDetailLoading(true); setDetailError(''); setDetailRefresh(v => v + 1); }} onAction={act} onOpenRelated={openDetail} />
   </main>;
 }

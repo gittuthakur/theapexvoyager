@@ -33,4 +33,13 @@ describe('booking reference in lead details and the lead forms', () => {
     expect(drawer).toContain('<BookingReference reference={lead.bookingReference}');
     expect(drawer).toContain("action: 'set_booking_reference'");
   });
+  it('duplicate lead details warn staff and let them open the original record without changing either lead', () => {
+    const drawer = readFileSync('app/internal/leads/LeadDetailDrawer.tsx', 'utf8');
+    const client = readFileSync('app/internal/leads/LeadsClient.tsx', 'utf8');
+    expect(drawer).toContain('Repeat enquiry linked to an earlier record');
+    expect(drawer).toContain('Both records are preserved; this one has not been merged.');
+    expect(drawer).toContain('Open original enquiry');
+    expect(drawer).toContain('onOpenRelated(lead.duplicateOf!)');
+    expect(client).toContain('onOpenRelated={openDetail}');
+  });
 });
