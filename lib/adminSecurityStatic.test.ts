@@ -96,8 +96,8 @@ describe('server component guard', () => {
   it('lists the inventory used by this suite (documentation of what is enabled)', () => {
     const enabled = [...walk('app/internal'), ...walk('app/api/internal')].filter(f => /(page|route)\.tsx?$/.test(f)).map(f => relative('app', f).replace(/\\/g, '/'));
     expect(enabled.filter(f => /adminGuard/.test(read(`app/${f}`)) || /getAdminFromCookies/.test(read(`app/${f}`))).sort()).toEqual([
-      'api/internal/agents/route.ts',
       'api/internal/agents/readiness/route.ts',
+      'api/internal/agents/route.ts',
       'api/internal/leads/[id]/route.ts',
       'api/internal/leads/ai-backfill/route.ts',
       'api/internal/leads/route.ts',
