@@ -3,7 +3,7 @@ import { buildAgentTeamReport, type AgentMetrics } from './team';
 
 const metrics: AgentMetrics = {
   leadSummary: {
-    total: 20, newLeads: 8, dueToday: 2, overdue: 4, unassigned: 5, qualified: 3, quoteSent: 2, won: 0, lost: 1,
+    total: 20, newLeads: 8, dueToday: 2, overdue: 4, unassigned: 5, newWithoutFirstContact: 3, activeWithoutFollowUp: 7, qualified: 3, quoteSent: 2, won: 0, lost: 1,
     bySource: { meta: 12, website: 8 }, aiQualification: { HOT: 2, WARM: 4, COLD: 1, NEEDS_INFO: 5 }
   },
   leadQuality: {
