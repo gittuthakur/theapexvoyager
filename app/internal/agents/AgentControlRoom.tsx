@@ -56,7 +56,7 @@ function PriorityTask({ task }: { task: AgentFinding }) {
     <article className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={\`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase \${priorityStyle[task.priority]}\`}>{task.priority}</span>
+          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${priorityStyle[task.priority]}`}>{task.priority}</span>
           <span className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{task.agentId.replaceAll('_', ' ')}</span>
         </div>
         <h3 className="mt-2 font-semibold text-slate-900">{task.title}</h3>
@@ -89,7 +89,7 @@ function ReportView({ report }: { report: AgentTeamReport }) {
           ['Form submissions', leadQuality.submittedEnquiries],
           ['Missing trip dates', leadQuality.missingTravelDates],
           ['Active suppliers', report.metrics.suppliers.activeSuppliers],
-          ['Active / expired rates', \`\${activeRates} / \${expiredRates}\`]
+          ['Active / expired rates', `${activeRates} / ${expiredRates}`]
         ].map(([label, value]) => (
           <div key={label} className="rounded-xl border border-slate-200 bg-white p-3">
             <p className="text-xs text-slate-500">{label}</p>
