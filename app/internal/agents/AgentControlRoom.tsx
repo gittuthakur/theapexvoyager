@@ -133,6 +133,71 @@ function ReportView({ report }: { report: AgentTeamReport }) {
   );
 }
 
+
+interface IntegrationReadiness {
+  id: string;
+  name: string;
+  state: 'configured' | 'needs_configuration' | 'blocked' | 'not_implemented' | 'manual_only';
+  summary: string;
+  missing: string[];
+  nextStep: string;
+}
+
+function IntegrationReadinessPanel() {
+  const [items, setItems] = useState<IntegrationReadiness[] | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void request<{ integrations: IntegrationReadiness[] }>('/api/internal/agents/readiness')
+      .then(data => { if (active) setItems(data.integrations); })
+      .catch(e => { if (active) setError(e instanceof Error ? e.message : 'Unable to load integration status'); });
+    return () => { active = false; };
+  }, []);
+
+  const stateLabel: Record<IntegrationReadiness['state'], string> = {
+    configured: 'Configured',
+    manual_only: 'Manual / approval gated',
+    needs_configuration: 'Needs configuration',
+    blocked: 'Blocked',
+    not_implemented: 'Not implemented'
+  };
+  const stateTone: Record<IntegrationReadiness['state'], string> = {
+    configured: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    manual_only: 'border-amber-200 bg-amber-50 text-amber-800',
+    needs_configuration: 'border-rose-200 bg-rose-50 text-rose-800',
+    blocked: 'border-rose-200 bg-rose-50 text-rose-800',
+    not_implemented: 'border-slate-200 bg-slate-50 text-slate-700'
+  };
+
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className="text-lg font-bold text-slate-900">Automation readiness</h2>
+        <p className="mt-1 text-xs text-slate-500">Owner-only configuration check. It displays missing setting names only; secret values are never returned. Configured credentials do not automatically authorise sends or collections.</p>
+      </div>
+      {error ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p> : null}
+      {!items && !error ? <p role="status" className="text-sm text-slate-500">Checking configured integrations…</p> : null}
+      {items ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {items.map(item => (
+          <article key={item.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <h3 className="font-semibold text-slate-900">{item.name}</h3>
+              <span className={\`rounded-full border px-2 py-1 text-[10px] font-semibold \${stateTone[item.state]}\`}>{stateLabel[item.state]}</span>
+            </div>
+            <p className="mt-2 text-sm leading-6 text-slate-600">{item.summary}</p>
+            {item.missing.length > 0 ? <div className="mt-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Missing settings</p>
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-600">{item.missing.map(key => <li key={key} className="break-all font-mono">{key}</li>)}</ul>
+            </div> : null}
+            <p className="mt-3 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-700"><span className="font-semibold">Next step:</span> {item.nextStep}</p>
+          </article>
+        ))}
+      </div> : null}
+    </section>
+  );
+}
+
 export default function AgentControlRoom({ adminEmail }: { adminEmail: string }) {
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [report, setReport] = useState<AgentTeamReport | null>(null);
@@ -193,6 +258,8 @@ export default function AgentControlRoom({ adminEmail }: { adminEmail: string })
         <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Activity size={17} /> Aggregate-only analytics</div><p className="mt-2 text-xs text-slate-500">CRM, quotation, booking-request, stored payment-state and supplier counts; no customer PII.</p></div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Clock3 size={17} /> Daily scheduled + Owner-triggered</div><p className="mt-2 text-xs text-slate-500">After production release: one daily aggregate report. On the current Hobby plan, the 05:00 UTC cron may run within roughly 10:30–11:30 AM IST · no paid model usage.</p></div>
       </section>
+
+      <IntegrationReadinessPanel />
 
       {error ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><AlertTriangle className="mr-2 inline" size={16} />{error}</div> : null}
       {loading ? <p role="status" className="py-8 text-center text-sm text-slate-500">Loading agent workspace…</p> : report ? <ReportView report={report} /> : (
