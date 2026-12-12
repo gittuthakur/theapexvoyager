@@ -1,5 +1,4 @@
 import { connectDB } from '@/lib/mongodb';
-import { todayISOInIST } from '@/lib/dateValidation';
 import { TERMINAL_STATUSES } from '@/lib/leads';
 import { Lead } from '@/models/Lead';
 import { Quotation } from '@/models/Quotation';
@@ -17,7 +16,7 @@ function istDayBounds(today: string) {
 /** Reads aggregate counts only. No customer names, phone numbers, messages, supplier costs or quote payloads are returned. */
 export async function collectAgentMetrics(now = new Date()): Promise<AgentMetrics> {
   await connectDB();
-  const today = todayISOInIST();
+  const today = new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
   const { start, end } = istDayBounds(today);
   const active = { status: { $nin: [...TERMINAL_STATUSES] } };
   const [statusRows, sourceRows, qualificationRows, dueToday, overdue, unassigned, qualityRows, quotationRows, suppliers] = await Promise.all([
