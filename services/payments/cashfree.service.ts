@@ -34,12 +34,8 @@ function deterministicUuid(input: string): string {
 }
 
 function appBaseUrl(): string {
-  // A Preview deployment must send Cashfree return/notify callbacks back to Preview,
-  // never to the canonical Production site by accident.
-  const vercelUrl = process.env.VERCEL_URL?.trim();
-  if (process.env.VERCEL_ENV === 'preview' && vercelUrl && !vercelUrl.includes('/')) {
-    return 'https://' + vercelUrl;
-  }
+  // APP_BASE_URL is branch-scoped in Preview so Cashfree can use the stable branch
+  // alias instead of a deployment-specific hostname.
   const configured = process.env.APP_BASE_URL?.trim();
   if (configured) {
     try {
@@ -48,6 +44,12 @@ function appBaseUrl(): string {
     } catch {
       // Fall through to the platform URL or configured canonical site.
     }
+  }
+  // Without an explicit branch origin, a Preview deployment must never fall back to
+  // the canonical Production site.
+  const vercelUrl = process.env.VERCEL_URL?.trim();
+  if (process.env.VERCEL_ENV === 'preview' && vercelUrl && !vercelUrl.includes('/')) {
+    return 'https://' + vercelUrl;
   }
   if (vercelUrl && !vercelUrl.includes('/')) return 'https://' + vercelUrl;
   return siteConfig.url;
