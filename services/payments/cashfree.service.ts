@@ -34,6 +34,12 @@ function deterministicUuid(input: string): string {
 }
 
 function appBaseUrl(): string {
+  // A Preview deployment must send Cashfree return/notify callbacks back to Preview,
+  // never to the canonical Production site by accident.
+  const vercelUrl = process.env.VERCEL_URL?.trim();
+  if (process.env.VERCEL_ENV === 'preview' && vercelUrl && !vercelUrl.includes('/')) {
+    return 'https://' + vercelUrl;
+  }
   const configured = process.env.APP_BASE_URL?.trim();
   if (configured) {
     try {
@@ -43,7 +49,6 @@ function appBaseUrl(): string {
       // Fall through to the platform URL or configured canonical site.
     }
   }
-  const vercelUrl = process.env.VERCEL_URL?.trim();
   if (vercelUrl && !vercelUrl.includes('/')) return 'https://' + vercelUrl;
   return siteConfig.url;
 }
