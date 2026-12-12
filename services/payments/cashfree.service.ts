@@ -118,8 +118,10 @@ export async function createCashfreeSandboxOrder(bookingReferenceRaw: unknown): 
   if (booking.money.currency !== 'INR' || !Number.isInteger(booking.money.payableNowMinorUnits) || booking.money.payableNowMinorUnits < 100) {
     return fail('The booking amount must be at least INR 1.00', 422);
   }
-  if (!/^\+?[0-9]{10,15}$/.test(booking.customer.phone.replace(/[\s()-]/g, ''))) {
-    return fail('The booking must have a valid customer phone number for Cashfree sandbox checkout', 422);
+  const phoneDigits = booking.customer.phone.replace(/\D/g, '');
+  const customerPhone = phoneDigits.length === 12 && phoneDigits.startsWith('91') ? phoneDigits.slice(2) : phoneDigits;
+  if (!/^\d{10}$/.test(customerPhone)) {
+    return fail('The booking must have a valid 10-digit customer phone number for Cashfree sandbox checkout', 422);
   }
 
   const orderId = cashfreeOrderId(bookingReference);
@@ -172,7 +174,7 @@ export async function createCashfreeSandboxOrder(bookingReferenceRaw: unknown): 
       customerName: booking.customer.name,
       customerEmail: booking.customer.email,
       customerPhone: booking.customer.phone.replace(/[\s()-]/g, ''),
-      returnUrl: baseUrl + '/internal/payments/cashfree?order_id={order_id}',
+      returnUrl: baseUrl + '/internal/payments/cashfree?order_id={order_id}&booking=' + encodeURIComponent(bookingReference),
       notifyUrl: baseUrl + '/api/webhooks/cashfree'
     });
 
@@ -325,7 +327,7 @@ async function reconcileAttempt(
       );
     } else if (paymentStatus === 'SUCCESS' && amountMatches) {
       await PaymentAttempt.updateOne(
-        { _id: attempt._id, status: { $ne: 'RECONCILIATION_REQUIRED' } },
+        { _id: attempt._id, status: { $ne: 'PAID' } },
         {
           $set: {
             status: 'PAID',
