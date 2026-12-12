@@ -256,7 +256,7 @@ export default function AgentControlRoom({ adminEmail }: { adminEmail: string })
       <section className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Users size={17} /> 7 specialist roles</div><p className="mt-2 text-xs text-slate-500">One coordinated team, not seven separate background servers.</p></div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Activity size={17} /> Aggregate-only analytics</div><p className="mt-2 text-xs text-slate-500">CRM, quotation, booking-request, stored payment-state and supplier counts; no customer PII.</p></div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Clock3 size={17} /> Daily scheduled + Owner-triggered</div><p className="mt-2 text-xs text-slate-500">After production release: one daily aggregate report. On the current Hobby plan, the 05:00 UTC cron may run within roughly 10:30–11:30 AM IST · no paid model usage.</p></div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Clock3 size={17} /> Daily scheduled + Owner-triggered</div><p className="mt-2 text-xs text-slate-500">Production daily aggregate report schedule is configured. On the current Hobby plan, the 05:00 UTC cron may run within roughly 10:30–11:30 AM IST · no paid model usage.</p></div>
       </section>
 
       <IntegrationReadinessPanel />
@@ -275,7 +275,7 @@ export default function AgentControlRoom({ adminEmail }: { adminEmail: string })
 
       <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         <p className="font-semibold">Safety and capability boundary</p>
-        <p className="mt-1 leading-6">These are seven coordinated specialist roles, not seven independent LLM processes. Most analysis is local rules-based and runs on demand plus a daily schedule; the existing Lead Agent remains the separate lead-analysis worker. The Developer & QA role prepares engineering tasks, while actual code changes are made in a reviewed branch/PR. No WhatsApp/email is sent, lead or quotation is changed, supplier availability is confirmed, payment is collected/refunded, or ad spend altered automatically. "WON" is a CRM stage, not proof of payment.</p>
+        <p className="mt-1 leading-6">These are seven coordinated specialist roles, not seven independent LLM processes. Most analysis is local rules-based and runs on demand plus a daily schedule; the existing Lead Agent remains the separate lead-analysis worker. The Developer & QA role prepares engineering tasks, while actual code changes are made in a reviewed branch/PR. No message is automatically sent; quotation email/WhatsApp actions remain owner-triggered. No lead or quotation is silently changed, supplier availability is confirmed, payment is collected/refunded, or ad spend altered automatically. "WON" is a CRM stage, not proof of payment.</p>
       </section>
     </main>
   );
