@@ -85,7 +85,7 @@ function ReportView({ report }: { report: AgentTeamReport }) {
       <section className="rounded-2xl border border-apex-200 bg-apex-50 p-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-apex-800"><CheckCircle2 size={17} /> Team run completed</div>
         <p className="mt-2 text-sm leading-6 text-slate-700">{report.summary}</p>
-        <p className="mt-2 text-xs text-slate-500">Generated {new Date(report.generatedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} · Seven role-based agents · Aggregate data only</p>
+        <p className="mt-2 text-xs text-slate-500">Generated {new Date(report.generatedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} · Report schema v2 · Aggregate data only</p>
       </section>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
