@@ -183,7 +183,7 @@ function IntegrationReadinessPanel() {
           <article key={item.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <h3 className="font-semibold text-slate-900">{item.name}</h3>
-              <span className={\`rounded-full border px-2 py-1 text-[10px] font-semibold \${stateTone[item.state]}\`}>{stateLabel[item.state]}</span>
+              <span className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${stateTone[item.state]}`}>{stateLabel[item.state]}</span>
             </div>
             <p className="mt-2 text-sm leading-6 text-slate-600">{item.summary}</p>
             {item.missing.length > 0 ? <div className="mt-3">
