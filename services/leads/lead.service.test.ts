@@ -333,6 +333,7 @@ describe('live keyset CRM pagination with frozen visited-page membership', () =>
     expect(ids(second)).toEqual(Array.from({ length: 10 }, (_, i) => id(207 - i * 3)));
     expect(first.pagination.total).toBe(79);
     expect(await svc.listLeadPage({ source: 'website' }, first.pagination.nextCursor, 'synthetic-owner')).toMatchObject({ ok: false, status: 400 });
+    expect(await svc.listLeadPage({ assignment: 'unassigned' }, first.pagination.nextCursor, 'synthetic-owner')).toMatchObject({ ok: false, status: 400 });
     expect(await svc.listLeadPage(filters, first.pagination.nextCursor, 'another-owner')).toMatchObject({ ok: false, status: 400 });
     const oldest = await page(undefined, { q: 'Synthetic 1$' });
     expect(ids(oldest)).toEqual([]); // Search metacharacters are literal.
