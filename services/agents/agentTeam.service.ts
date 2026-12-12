@@ -10,14 +10,14 @@ import { buildAgentTeamReport, type AgentMetrics, type AgentTeamReport } from '@
 const FORM_CAPTURE_KINDS = ['FORM_SUBMITTED', 'META_LEAD_AD'] as const;
 
 function istDayBounds(today: string) {
-  const start = new Date(\`\${today}T00:00:00+05:30\`);
+  const start = new Date(`${today}T00:00:00+05:30`);
   return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
 }
 
 /** Reads aggregate counts only. No customer names, phone numbers, messages, supplier costs or quote payloads are returned. */
 export async function collectAgentMetrics(now = new Date()): Promise<AgentMetrics> {
   await connectDB();
-  const today = todayISOInIST(now);
+  const today = todayISOInIST();
   const { start, end } = istDayBounds(today);
   const active = { status: { $nin: [...TERMINAL_STATUSES] } };
   const [statusRows, sourceRows, qualificationRows, dueToday, overdue, unassigned, qualityRows, quotationRows, suppliers] = await Promise.all([
