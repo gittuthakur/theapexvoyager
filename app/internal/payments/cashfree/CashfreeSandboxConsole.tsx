@@ -2,7 +2,6 @@
 
 import Script from 'next/script';
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
 
 interface SandboxOrder {
   bookingReference: string;
@@ -50,8 +49,7 @@ async function postJson<T>(url: string, payload: Record<string, unknown>): Promi
   return body as T;
 }
 
-export default function CashfreeSandboxConsole() {
-  const params = useSearchParams();
+export default function CashfreeSandboxConsole({ initialBookingReference, returnedOrderId }: { initialBookingReference: string; returnedOrderId: string }) {
   const [bookingReference, setBookingReference] = useState('');
   const [order, setOrder] = useState<SandboxOrder | null>(null);
   const [reconciliation, setReconciliation] = useState<Reconciliation | null>(null);
@@ -59,17 +57,14 @@ export default function CashfreeSandboxConsole() {
   const [error, setError] = useState('');
   const [sdkReady, setSdkReady] = useState(false);
 
-  const bookingFromReturn = params.get('booking');
-  const orderFromReturn = params.get('order_id');
-
   useEffect(() => {
-    if (bookingFromReturn) setBookingReference(bookingFromReturn);
-    if (bookingFromReturn && orderFromReturn) {
-      void postJson<{ reconciliation: Reconciliation }>('/api/internal/payments/cashfree/reconcile', { bookingReference: bookingFromReturn })
+    if (initialBookingReference) setBookingReference(initialBookingReference);
+    if (initialBookingReference && returnedOrderId) {
+      void postJson<{ reconciliation: Reconciliation }>('/api/internal/payments/cashfree/reconcile', { bookingReference: initialBookingReference })
         .then(data => setReconciliation(data.reconciliation))
         .catch(err => setError(err instanceof Error ? err.message : 'Unable to reconcile payment return'));
     }
-  }, [bookingFromReturn, orderFromReturn]);
+  }, [initialBookingReference, returnedOrderId]);
 
   async function createOrder() {
     if (busy) return;
