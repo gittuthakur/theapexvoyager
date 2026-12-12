@@ -29,7 +29,7 @@ describe('buildAgentTeamReport', () => {
     ]);
     expect(report.priorityTasks[0].priority).toBe('urgent');
     expect(report.priorityTasks.some(task => task.id === 'overdue-followups')).toBe(true);
-    expect(report.priorityTasks.some(task => task.id === 'expired-rates')).toBe(true);
+    expect(report.agents.find(agent => agent.id === 'operations')?.findings.some(task => task.id === 'expired-rates')).toBe(true);
   });
 
   it('never describes lead volume or WON stage as paid revenue', () => {
