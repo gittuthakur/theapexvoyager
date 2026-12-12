@@ -183,6 +183,7 @@ export default function AgentControlRoom({ adminEmail }: { adminEmail: string })
         </div>
         <div className="flex flex-wrap gap-2">
           <ButtonLink href="/internal/leads" variant="secondary" size="sm">Open CRM</ButtonLink>
+          <ButtonLink href="/internal/payments/cashfree" variant="secondary" size="sm">Cashfree sandbox</ButtonLink>
           <Button variant="secondary" size="sm" disabled={loading || running} onClick={() => void load()}><RefreshCw size={15} />Refresh</Button>
           <Button size="sm" disabled={running || loading} onClick={() => void runTeam()}><Sparkles size={15} />{running ? 'Running agent team…' : 'Run all agents'}</Button>
         </div>
