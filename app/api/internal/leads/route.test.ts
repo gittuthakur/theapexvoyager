@@ -158,10 +158,10 @@ describe('explicit cursor pagination and legacy compatibility', () => {
     const pagination = { page: 2, pageSize: 10, total: 12, shown: 2, hasPrevious: true, hasNext: false, cursor: 'opaque-self' };
     svc.listLeadPage.mockResolvedValue({ ok: true, value: { leads: [{ id: ID }], pagination } });
     svc.getLeadSummary.mockResolvedValue({ total: 116 });
-    const params = new URLSearchParams({ pagination: 'cursor', cursor: 'opaque-next', source: 'meta', status: 'NEW', destination: 'Mock', q: '9876', priority: 'HIGH', leadType: 'JOURNEY', followUp: 'none', from: '2026-10-01', to: '2026-10-10' });
+    const params = new URLSearchParams({ pagination: 'cursor', cursor: 'opaque-next', source: 'meta', status: 'NEW', destination: 'Mock', q: '9876', priority: 'HIGH', leadType: 'JOURNEY', followUp: 'none', assignment: 'unassigned', from: '2026-10-01', to: '2026-10-10' });
     const response = await list.GET(req('GET', undefined, undefined, url + '?' + params));
     expect(await response.json()).toEqual({ leads: [{ id: ID }], pagination, summary: { total: 116 } });
-    expect(svc.listLeadPage).toHaveBeenCalledWith({ source: 'meta', status: 'NEW', destination: 'Mock', q: '9876', priority: 'HIGH', leadType: 'JOURNEY', followUp: 'none', from: '2026-10-01', to: '2026-10-10' }, 'opaque-next', 'u1');
+    expect(svc.listLeadPage).toHaveBeenCalledWith({ source: 'meta', status: 'NEW', destination: 'Mock', q: '9876', priority: 'HIGH', leadType: 'JOURNEY', followUp: 'none', assignment: 'unassigned', from: '2026-10-01', to: '2026-10-10' }, 'opaque-next', 'u1');
     expect(svc.listLeads).not.toHaveBeenCalled();
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
