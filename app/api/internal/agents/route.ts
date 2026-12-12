@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   const auth = await requireAdmin(request);
   if ('response' in auth) return auth.response;
   try {
-    return internalJson({ runs: await getAgentRunHistory(10) }, 200, { 'Cache-Control': 'private, no-store' });
+    return internalJson({ runs: await getAgentRunHistory(10) });
   } catch {
     return internalJson({ error: 'Unable to load agent reports' }, 503);
   }
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   if ('response' in auth) return auth.response;
   try {
     const report = await runAgentTeam(auth.identity.email);
-    return internalJson({ report }, 201, { 'Cache-Control': 'private, no-store' });
+    return internalJson({ report }, 201);
   } catch {
     return internalJson({ error: 'Unable to run the agent team. Please retry after checking the database connection.' }, 503);
   }
