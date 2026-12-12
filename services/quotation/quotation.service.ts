@@ -144,6 +144,36 @@ export async function createQuotation(input: { data: unknown; leadId?: string; i
   }
 }
 
+
+function travellerLabel(value: number | undefined, singular: string, plural = `${singular}s`): string | undefined {
+  if (value === undefined) return undefined;
+  return `${value} ${value === 1 ? singular : plural}`;
+}
+
+/** Refuse customer-facing quotation progression when explicit linked-enquiry group counts disagree. */
+async function linkedLeadTravellerProblems(current: QuotationRecord): Promise<string[]> {
+  if (!current.leadId) return [];
+  const lead = await Lead.findById(current.leadId).lean() as Record<string, unknown> | null;
+  if (!lead) return [];
+
+  const parsed = parseTravellerCounts(lead.message);
+  const expected = {
+    adults: typeof lead.adults === 'number' && lead.adults > 0 ? lead.adults : parsed.adults,
+    children: typeof lead.children === 'number' ? lead.children : parsed.children,
+    rooms: typeof lead.rooms === 'number' && lead.rooms > 0 ? lead.rooms : parsed.rooms
+  };
+  const actual = current.data.trip;
+  const problems: string[] = [];
+  for (const key of ['adults', 'children', 'rooms'] as const) {
+    const enquiryCount = expected[key];
+    if (enquiryCount !== undefined && actual[key] !== enquiryCount) {
+      const [singular, plural] = key === 'adults' ? ['adult', 'adults'] : key === 'children' ? ['child', 'children'] : ['room', 'rooms'];
+      problems.push(`Traveller mismatch with linked enquiry: enquiry ${travellerLabel(enquiryCount, singular, plural)}, quotation ${travellerLabel(actual[key], singular, plural)}. Correct the quotation before marking it ready or sharing it.`);
+    }
+  }
+  return problems;
+}
+
 const toRecord = (doc: unknown): QuotationRecord => ((doc as { toObject?: () => unknown }).toObject?.() ?? doc) as QuotationRecord;
 
 export async function getQuotation(id: string): Promise<QResult<InternalQuotation>> {
@@ -195,7 +225,11 @@ export async function transitionStatus(id: string, to: unknown, actor: string, n
   if (eff === 'expired' && target !== 'expired') return fail('This quotation has expired. Create a revision with a new validity date.', 409);
   if (!STATUS_TRANSITIONS[current.status].includes(target)) return fail(`Cannot change status from ${current.status} to ${target}`, 409);
   if (target === 'ready_for_review' || target === 'shared') {
-    const problems = [...readinessErrors(current.data, current.pricing, todayISOInIST()), ...(await supplierLinkReadiness(current.data))];
+    const problems = [
+      ...readinessErrors(current.data, current.pricing, todayISOInIST()),
+      ...(await supplierLinkReadiness(current.data)),
+      ...(await linkedLeadTravellerProblems(current))
+    ];
     if (problems.length) return fail('Quotation is not ready', 422, problems);
   }
   const cleanNote = typeof note === 'string' ? note.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 500) : undefined;

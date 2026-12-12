@@ -176,6 +176,41 @@ describe('status workflow', () => {
     const r = await svc.transitionStatus(c.value.quotation.id, 'ready_for_review', 'o');
     expect(!r.ok && r.status).toBe(422);
   });
+  it('blocks release when explicit linked-enquiry traveller counts disagree with the quotation', async () => {
+    store.leads[0].adults = undefined;
+    store.leads[0].children = undefined;
+    store.leads[0].rooms = undefined;
+    store.leads[0].message = 'Re: Smart Choice — Himachal Pradesh, Manali Travellers: 2 Adults · 1 Child · 1 Room';
+
+    const data = raw();
+    data.trip.adults = 1;
+    data.trip.children = 0;
+    data.trip.rooms = 1;
+    const created = await svc.createQuotation({ data, leadId: LEAD_ID, idempotencyKey: KEY(21), actor: 'o' });
+    if (!created.ok) throw new Error(created.error);
+
+    const moved = await svc.transitionStatus(created.value.quotation.id, 'ready_for_review', 'o');
+    expect(!moved.ok && moved.status).toBe(422);
+    expect(!moved.ok && moved.details?.join(' ')).toContain('enquiry 2 adults, quotation 1 adult');
+    expect(!moved.ok && moved.details?.join(' ')).toContain('enquiry 1 child, quotation 0 children');
+    expect(store.quotations[0].status).toBe('draft');
+  });
+  it('allows release when the quotation agrees with the explicit linked-enquiry traveller counts', async () => {
+    store.leads[0].adults = undefined;
+    store.leads[0].children = undefined;
+    store.leads[0].rooms = undefined;
+    store.leads[0].message = 'Re: Smart Choice — Himachal Pradesh, Manali Travellers: 2 Adults · 1 Child · 1 Room';
+
+    const data = raw();
+    data.trip.adults = 2;
+    data.trip.children = 1;
+    data.trip.rooms = 1;
+    const created = await svc.createQuotation({ data, leadId: LEAD_ID, idempotencyKey: KEY(22), actor: 'o' });
+    if (!created.ok) throw new Error(created.error);
+
+    const moved = await svc.transitionStatus(created.value.quotation.id, 'ready_for_review', 'o');
+    expect(moved.ok && moved.value.status).toBe('ready_for_review');
+  });
   it('derives expiry from the validity date and refuses to accept an expired quotation', async () => {
     const id = await ready(); await svc.transitionStatus(id, 'shared', 'o');
     store.quotations[0].data.customerContent.validUntil = '2020-01-01';
@@ -257,7 +292,9 @@ describe('sharing', () => {
 describe('conversion to booking', () => {
   async function accepted() { const id = await ready(); await svc.transitionStatus(id, 'shared', 'o'); await svc.transitionStatus(id, 'accepted', 'o'); return id; }
   it('creates exactly one booking with lead attribution and preserves the booking reference', async () => {
-    const created = await svc.createQuotation({ data: raw(), leadId: LEAD_ID, idempotencyKey: KEY(1), actor: 'o' }); if (!created.ok) throw new Error();
+    const data = raw();
+    data.trip.adults = 3; data.trip.children = 1; data.trip.rooms = 2; // match the linked lead's recorded group
+    const created = await svc.createQuotation({ data, leadId: LEAD_ID, idempotencyKey: KEY(1), actor: 'o' }); if (!created.ok) throw new Error();
     const id = created.value.quotation.id;
     for (const s of ['ready_for_review', 'shared', 'accepted']) { const t = await svc.transitionStatus(id, s, 'o'); if (!t.ok) throw new Error(t.error + (t.details ?? []).join()); }
     const [a, b] = await Promise.all([svc.convertToBooking(id, 'o'), svc.convertToBooking(id, 'o')]);
