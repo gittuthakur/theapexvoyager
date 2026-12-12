@@ -32,7 +32,11 @@ async function readRawBody(request: Request): Promise<string | null> {
     combined.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder('utf-8', { fatal: true }).decode(combined);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(combined);
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(request: Request) {
