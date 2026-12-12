@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const processWebhookMock = vi.fn();
+const processWebhookMock = vi.hoisted(() => vi.fn());
 vi.mock('@/services/payments/cashfree.service', () => ({
   processCashfreeSandboxWebhook: processWebhookMock
 }));
