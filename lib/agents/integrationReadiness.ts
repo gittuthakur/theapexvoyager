@@ -92,7 +92,7 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
     {
       id: 'payments',
       name: 'Payment verification and paid-booking revenue',
-      state: paymentReady ? 'configured' : 'blocked',
+      state: paymentReady ? 'manual_only' : 'blocked',
       summary: paymentReady
         ? 'Provider credentials and payment policy appear configured. Payment order, webhook signature verification and reconciliation still need a tested provider implementation before enabling collection.'
         : 'No verified payment flow is active. Booking creation is feature-gated; do not treat CRM WON or stored CAPTURED labels as paid revenue.',
