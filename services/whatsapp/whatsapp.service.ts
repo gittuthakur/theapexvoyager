@@ -19,6 +19,15 @@ const CLAIM_MS = 2 * 60 * 1000;
 const FOLLOWUP_CLAIM_MS = 5 * 60 * 1000;
 const MAX_FOLLOWUPS_PER_RUN = 30;
 const MESSAGE_HISTORY_LIMIT = 40;
+
+let indexesReady: Promise<void> | undefined;
+async function ensureWhatsAppIndexes(): Promise<void> {
+  indexesReady ??= Promise.all([WhatsAppConversation.init(), WhatsAppMessage.init()]).then(() => undefined).catch((error) => {
+    indexesReady = undefined;
+    throw error;
+  });
+  await indexesReady;
+}
 const FOLLOWUP_PERMISSION_PROMPT =
   "May we send up to two follow-up reminders about this travel enquiry? Reply YES to consent or NO to decline. Reply STOP at any time to opt out.";
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://www.theapexvoyager.in").replace(/\/$/, "");
@@ -337,6 +346,7 @@ export async function processWhatsAppInbound(message: WhatsAppInboundMessage): P
   const normalized = normalizePhone(message.from);
   if (!normalized) return "ignored";
   await connectDB();
+  await ensureWhatsAppIndexes();
   const leadId = await ensureLead(message.from, message.profileName);
   const conversation = await getOrCreateConversation({
     phoneNumberId: message.phoneNumberId,
@@ -380,6 +390,7 @@ export async function processWhatsAppInbound(message: WhatsAppInboundMessage): P
 
 export async function processWhatsAppBusinessAppEcho(echo: WhatsAppAppEcho): Promise<void> {
   await connectDB();
+  await ensureWhatsAppIndexes();
   const normalized = normalizePhone(echo.to);
   const lead = normalized ? await Lead.findOne({ phoneNormalized: normalized }).sort({ createdAt: -1 }).select({ _id: 1 }) : null;
   const conversation = await getOrCreateConversation({
