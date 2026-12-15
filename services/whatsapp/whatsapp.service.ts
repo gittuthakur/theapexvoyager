@@ -366,6 +366,7 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
 
   let outgoing: string;
   let shouldHandoff = false;
+  let recommendedPackagesForReply: WhatsAppRecommendedPackage[] = [];
   if (!parsed.ok) {
     outgoing = "Thanks for your message. Please send a shorter note (up to 500 characters) with your destination, travel dates and number of travellers. A travel expert can also help—reply HUMAN.";
   } else {
@@ -378,6 +379,10 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
     });
     if (turn.status === 200) {
       outgoing = composeReply(turn.body);
+      recommendedPackagesForReply = turn.body.cards.slice(0, 3).map((card) => ({
+        slug: card.slug, name: card.name, destination: card.destination, duration: card.duration,
+        ...(card.inclusions?.length ? { inclusions: card.inclusions.slice(0, 4) } : {})
+      }));
     } else {
       outgoing = "Thank you for contacting The Apex Voyager India. Our AI assistant is temporarily unavailable, so I have paused automated replies and passed your enquiry to our travel team.";
       shouldHandoff = true;
@@ -399,12 +404,9 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
         lastOutboundAt: now,
         lastAiActivityAt: now,
         ...(consentPromptDue ? { followUpConsent: "PENDING", consentPromptSentAt: now } : {}),
-        ...(turn.status === 200 && turn.body.cards.length > 0 ? {
+        ...(recommendedPackagesForReply.length > 0 ? {
           salesStage: "PACKAGES_RECOMMENDED",
-          recommendedPackages: turn.body.cards.slice(0, 3).map((card) => ({
-            slug: card.slug, name: card.name, destination: card.destination, duration: card.duration,
-            ...(card.inclusions?.length ? { inclusions: card.inclusions.slice(0, 4) } : {})
-          }))
+          recommendedPackages: recommendedPackagesForReply
         } : {}),
         ...(shouldHandoff ? { state: "HUMAN", lastHumanActivityAt: now } : {})
       },
