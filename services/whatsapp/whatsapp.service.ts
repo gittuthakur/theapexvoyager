@@ -70,13 +70,13 @@ async function ensureLead(conversation: WhatsAppConversationDocument, waId: stri
   return conversation.leadId;
 }
 
-async function syncLead(leadId: string, patch: Record<string, unknown>, eventText: string): Promise<void> {
-  const safePatch = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined && value !== null));
-  if (!Object.keys(safePatch).length) return;
+async function syncLead(leadId: string, patch: Record<string, unknown>, eventText: string, actor = 'whatsapp-ai', type: 'WHATSAPP_ASSISTANT' | 'WHATSAPP_MESSAGE' = 'WHATSAPP_ASSISTANT'): Promise<void> {
+  const allowed = new Set(['destination', 'journeySlug', 'leadType', 'status', 'adults', 'budget', 'duration']);
+  const safePatch = Object.fromEntries(Object.entries(patch).filter(([key, value]) => allowed.has(key) && value !== undefined && value !== null));
   await connectDB();
   await Lead.updateOne(
     { _id: leadId },
-    { $set: safePatch, $push: { events: { $each: [{ at: new Date(), type: 'WHATSAPP_ASSISTANT', actor: 'whatsapp-ai', text: eventText }], $slice: -300 } } }
+    { ...(Object.keys(safePatch).length ? { $set: safePatch } : {}), $push: { events: { $each: [{ at: new Date(), type, actor, text: eventText.slice(0, 500) }], $slice: -300 } } }
   );
 }
 
@@ -187,6 +187,9 @@ async function deliver(conversation: WhatsAppConversationDocument, to: string, t
   const config = readWhatsAppCloudConfig();
   if (!isWhatsAppSendingReady(config)) throw new Error('WHATSAPP_NOT_READY');
   await sendWhatsAppText(config, to, text);
+  if (conversation.leadId) {
+    await syncLead(conversation.leadId, {}, 'AI reply sent: ' + text, 'whatsapp-ai', 'WHATSAPP_ASSISTANT').catch(() => {});
+  }
   addHistory(conversation, 'assistant', text);
   conversation.lastOutboundAt = new Date();
   await conversation.save();
@@ -261,6 +264,9 @@ export async function processWhatsAppInbound(input: {
 
     const leadId = await ensureLead(conversation, input.from, text);
     await conversation.save();
+    if (isNewInbound) {
+      await syncLead(leadId, {}, 'Customer message: ' + text, 'whatsapp-customer', 'WHATSAPP_MESSAGE');
+    }
     const selected = conversation.stage === 'OPTIONS_SENT' ? selectionFrom(text, conversation.offeredPackages) : undefined;
     if (selected) {
       conversation.stage = 'HANDOFF';
