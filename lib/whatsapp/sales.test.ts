@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   composeWhatsAppPackageReply,
   resolveWhatsAppPackageSelection,
+  isWhatsAppPricingQuestion,
   type WhatsAppRecommendedPackage
 } from "@/lib/whatsapp/sales";
 
@@ -52,6 +53,15 @@ describe("WhatsApp package selection", () => {
   it("does not mistake a request for details or alternatives for selection", () => {
     expect(resolveWhatsAppPackageSelection("show me more options", [one])).toEqual({ needsClarification: false });
     expect(resolveWhatsAppPackageSelection("send itinerary", [one])).toEqual({ needsClarification: false });
+  });
+});
+
+describe("WhatsApp price boundary", () => {
+  it("recognizes price and quotation questions before package selection", () => {
+    expect(isWhatsAppPricingQuestion("I want the Kinnaur–Spiti Expedition price")).toBe(true);
+    expect(isWhatsAppPricingQuestion("What is the cost of Spiti?")).toBe(true);
+    expect(isWhatsAppPricingQuestion("इसकी कीमत कितनी है?")).toBe(true);
+    expect(isWhatsAppPricingQuestion("Show me the itinerary")).toBe(false);
   });
 });
 
