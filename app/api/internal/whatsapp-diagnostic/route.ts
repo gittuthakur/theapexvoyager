@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { timingSafeEqual } from 'node:crypto';
 import { readWhatsAppCloudConfig } from '@/lib/whatsappCloud/config';
+import { requireInternalDevAccess } from '@/lib/internalRouteGuard';
 import { isAssistantReady } from '@/lib/assistant/config';
 import { readWhatsAppAssistantConfig } from '@/lib/whatsappCloud/assistantConfig';
 
@@ -67,9 +68,16 @@ function appIdFromSubscription(item: Record<string, unknown>): string {
  * returns a bearer token or Meta app secret.
  */
 export async function POST(request: Request) {
+  const isPreview = process.env.VERCEL_ENV === 'preview';
+  // Preview can run the secured test-WABA diagnostic. Local development keeps
+  // the established internal-route gate. Every production deployment returns 404.
+  if (!isPreview && process.env.NODE_ENV !== 'test') {
+    const denied = requireInternalDevAccess();
+    if (denied) return denied;
+  }
   const config = readWhatsAppCloudConfig();
   const expected = process.env.WHATSAPP_DIAGNOSTIC_SECRET?.trim();
-  if (process.env.VERCEL_ENV !== 'preview' || !expected || !authorized(request, expected)) {
+  if (!expected || !authorized(request, expected)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE });
   }
 
