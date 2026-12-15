@@ -14,13 +14,16 @@
 
 Set these as server-side variables on the Vercel project. Start with Preview variables scoped to `feat/whatsapp-ai-assistant`; use a test phone number and a temporary token there. Do not add the real business number or enable Production until Preview passes:
 
-- \`META_APP_SECRET\`: Meta App Secret used to validate the webhook signature. The same value may also be used by the existing Meta Lead Ads webhook.
+- \`WHATSAPP_META_APP_SECRET\`: WhatsApp Meta App Secret used to validate the webhook signature. If both integrations use the same Meta App, the existing \`META_APP_SECRET\` can be reused as a fallback.
 - \`WHATSAPP_CLOUD_API_TOKEN\`: permanent system-user access token with WhatsApp messaging permission.
 - \`WHATSAPP_PHONE_NUMBER_ID\`: Phone Number ID shown in WhatsApp API setup (not the public display phone number).
+- \`WHATSAPP_BUSINESS_ACCOUNT_ID\`: WABA ID that owns the configured Phone Number ID.
+- \`WHATSAPP_META_APP_ID\`: Meta App ID whose subscription is required on that WABA.
+- \`WHATSAPP_DIAGNOSTIC_SECRET\`: temporary Sensitive bearer secret for the Preview-only WABA diagnostic endpoint; remove after delivery is verified.
 - \`WHATSAPP_WEBHOOK_VERIFY_TOKEN\`: a long random value you create and also enter in the Meta webhook configuration.
 - \`WHATSAPP_AUTOREPLY_ENABLED=false\` until end-to-end verification is complete; then set to exact string \`true\`.
 - \`WHATSAPP_GRAPH_API_VERSION=v27.0\`, unless Meta's app setup requires another currently supported version.
-- Existing \`CRON_SECRET\`, \`MONGODB_URI\`, \`AI_ASSISTANT_MODE=on\`, \`OPENAI_API_KEY\`, and \`AI_ASSISTANT_DAILY_REQUEST_LIMIT\`. The OpenAI assistant cap is shared with the website assistant; this avoids an unbounded new AI bill.
+- Existing \`CRON_SECRET\`, \`MONGODB_URI\`, \`OPENAI_API_KEY\`, and \`AI_ASSISTANT_DAILY_REQUEST_LIMIT\`. WhatsApp uses \`WHATSAPP_AI_MODE=on\` to enable only the WhatsApp assistant; the MongoDB daily request counter is shared if the website assistant is also enabled.
 
 Do not paste tokens, app secrets, webhook verify tokens or customer phone numbers into GitHub, chat, or browser code.
 
