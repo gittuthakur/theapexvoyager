@@ -55,6 +55,19 @@ describe('createLead / duplicate + idempotency strategy', () => {
     expect(m.findOne).not.toHaveBeenCalled();
     expect(m.create).toHaveBeenCalledWith(expect.objectContaining({ source: 'manual', captureKind: 'MANUAL' }));
   });
+  it('stores WhatsApp chat captures under the WhatsApp source without requiring a profile name', async () => {
+    const result = await svc.captureLead({
+      phone: '+919876543210', whatsappNumber: '+919876543210',
+      leadType: 'GENERAL', captureKind: 'WHATSAPP_CHAT',
+      message: 'Need a Spiti trip',
+      attribution: { source: 'whatsapp', sourceDetail: 'whatsapp-cloud-api' }
+    }, 'whatsapp-cloud');
+    expect(result.ok).toBe(true);
+    expect(m.create).toHaveBeenCalledWith(expect.objectContaining({
+      captureKind: 'WHATSAPP_CHAT', source: 'whatsapp', sourceDetail: 'whatsapp-cloud-api',
+      phoneNormalized: '9876543210', whatsappNumber: '9876543210', status: 'NEW'
+    }));
+  });
   it('preserves UTM attribution and derives source from it', async () => {
     await svc.captureLead({ ...valid, attribution: { utmSource: 'instagram', utmMedium: 'social', utmCampaign: 'c', landingPage: '/a' } });
     expect(m.create).toHaveBeenCalledWith(expect.objectContaining({ source: 'instagram', utmSource: 'instagram', utmMedium: 'social', utmCampaign: 'c', landingPage: '/a' }));
