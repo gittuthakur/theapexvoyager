@@ -27,6 +27,16 @@ const WhatsAppConversationSchema = new Schema({
       name: { type: String, required: true, maxlength: 200 },
       destination: { type: String, required: true, maxlength: 200 },
       duration: { type: String, required: true, maxlength: 80 },
+      shortDescription: { type: String, maxlength: 260 },
+      highlights: [{ type: String, maxlength: 120 }],
+      itinerary: {
+        type: [new Schema({
+          day: { type: Number, required: true, min: 1, max: 60 },
+          title: { type: String, required: true, maxlength: 100 },
+          description: { type: String, maxlength: 180 }
+        }, { _id: false })],
+        default: []
+      },
       inclusions: [{ type: String, maxlength: 140 }]
     }, { _id: false })],
     default: []
