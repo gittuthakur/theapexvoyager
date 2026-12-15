@@ -18,6 +18,7 @@ const WhatsAppConversationSchema = new Schema({
   lastOutboundAt: { type: Date },
   serviceWindowExpiresAt: { type: Date },
   nextFollowUpAt: { type: Date },
+  followUpLockedUntil: { type: Date },
   followUpStep: { type: Number, min: 0, max: 2, default: 0, required: true },
   lastHumanActivityAt: { type: Date },
   lastAiActivityAt: { type: Date },
