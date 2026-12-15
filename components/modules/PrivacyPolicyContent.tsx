@@ -140,7 +140,7 @@ const SECTIONS: Section[] = [
         needed to arrange a requested service may be shared with the relevant accommodation or transport provider.
         Google and Meta receive information through the advertising technologies described above and process it
         under their own privacy policies. When the WhatsApp AI assistant is enabled, WhatsApp message content needed
-        to answer your enquiry may be processed by our AI model provider. We do not send your entire WhatsApp account
+        to answer your enquiry may be processed by OpenAI, our AI model service provider. We do not send your entire WhatsApp account
         history to that provider. Opening WhatsApp takes you to a separate service governed by its own terms.
       </p>
     )
@@ -172,8 +172,9 @@ const SECTIONS: Section[] = [
           <li>resolving disputes</li>
         </ul>
         <p>
-          When the WhatsApp AI assistant is enabled, WhatsApp message text retained in our private CRM is automatically
-          deleted after up to 90 days. Related lead and conversation metadata may be kept for as long as reasonably
+          When the WhatsApp AI assistant is enabled, WhatsApp message text retained in our private CRM has a 90-day retention period and is scheduled for automatic
+          deletion after that period. The database expiry process may take additional time to remove expired records.
+          Related lead and conversation metadata may be kept for as long as reasonably
           necessary to manage the enquiry, any requested travel service, customer support and applicable record-keeping.
         </p>
         <p>
