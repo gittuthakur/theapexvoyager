@@ -32,9 +32,10 @@ Do not paste tokens, app secrets, webhook verify tokens or customer phone number
 1. In the Meta developer app, add/configure WhatsApp and select the correct WhatsApp Business Account and phone number.
 2. Set Callback URL to \`https://www.theapexvoyager.in/api/webhooks/whatsapp\`.
 3. Set Verify Token to the exact value of \`WHATSAPP_WEBHOOK_VERIFY_TOKEN\`.
-4. Subscribe the WhatsApp Business Account to the \`messages\` webhook field.
-5. Send a test message from a personal WhatsApp account and confirm the webhook is received and one WhatsApp-sourced lead is visible in the CRM.
-6. Only after test reply, package-selection handoff, STOP and reminder checks pass, set \`WHATSAPP_AUTOREPLY_ENABLED=true\` for Production.
+4. Subscribe the WhatsApp Business Account to the \`messages\` webhook field in the Meta App dashboard.
+5. Separately subscribe the exact Meta App to the WABA using \`POST https://graph.facebook.com/{version}/{WABA-ID}/subscribed_apps\` with a system-user token that has \`whatsapp_business_management\`. Confirm the CRM App ID appears in \`GET /{WABA-ID}/subscribed_apps\`; another app on that list does not count.
+6. Send a test message from a personal WhatsApp account and confirm the webhook is received, one WhatsApp-sourced lead is visible in the CRM, and the bot replies once.
+7. Only after test reply, package-selection handoff, STOP and reminder checks pass, set \`WHATSAPP_AUTOREPLY_ENABLED=true\` for Production.
 
 ## Message and follow-up boundaries
 
