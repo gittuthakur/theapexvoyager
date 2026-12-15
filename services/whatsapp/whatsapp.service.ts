@@ -286,10 +286,13 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
   const stored = await WhatsAppMessage.find({ conversationId: conversation._id, text: { $type: "string" } })
     .sort({ createdAt: -1 }).limit(MESSAGE_HISTORY_LIMIT).lean();
   const chronological = stored.reverse();
-  const mapped: { index: number; message: ChatMessage }[] = chronological.flatMap((item, index) => {
-    if (item.direction === "INBOUND" && typeof item.text === "string") return [{ index, message: { role: "user" as const, content: item.text } }];
-    if (item.direction === "OUTBOUND" && item.source !== "AI_TEMPLATE" && typeof item.text === "string") return [{ index, message: { role: "assistant" as const, content: item.text } }];
-    return [];
+  const mapped: { index: number; message: ChatMessage }[] = [];
+  chronological.forEach((item, index) => {
+    if (item.direction === "INBOUND" && typeof item.text === "string") {
+      mapped.push({ index, message: { role: "user", content: item.text } });
+    } else if (item.direction === "OUTBOUND" && item.source !== "AI_TEMPLATE" && typeof item.text === "string") {
+      mapped.push({ index, message: { role: "assistant", content: item.text } });
+    }
   });
   const userEntries = mapped.filter(entry => entry.message.role === "user");
   const firstIndex = userEntries.slice(-6)[0]?.index ?? mapped[0]?.index ?? 0;
