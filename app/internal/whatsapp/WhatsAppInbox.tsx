@@ -19,6 +19,8 @@ interface Conversation {
   leadId?: string;
   state: "AI_ACTIVE" | "HUMAN" | "CLOSED" | string;
   followUpConsent: string;
+  salesStage?: string;
+  selectedPackageName?: string;
   lastInboundAt?: string;
   lastOutboundAt?: string;
   serviceWindowExpiresAt?: string;
@@ -51,6 +53,12 @@ function sourceLabel(source: string): string {
   if (source === "AI_TEMPLATE") return "Approved follow-up template";
   if (source === "BUSINESS_APP") return "Business App";
   return "Customer";
+}
+
+function salesStageLabel(stage?: string): string {
+  if (stage === "OWNER_PRICING_PENDING") return "Owner pricing pending";
+  if (stage === "PACKAGES_RECOMMENDED") return "Packages recommended";
+  return "Collecting requirements";
 }
 
 export default function WhatsAppInbox({ adminEmail }: { adminEmail: string }) {
@@ -141,6 +149,8 @@ export default function WhatsAppInbox({ adminEmail }: { adminEmail: string }) {
                     </span>
                     <span className="mt-1 block truncate text-xs text-slate-500">{row.waId}</span>
                     <span className="mt-2 block text-xs text-slate-500">{dateTime(row.lastInboundAt || row.lastOutboundAt)}</span>
+                    <span className="mt-1 block text-[11px] text-slate-500">{salesStageLabel(row.salesStage)}</span>
+                    {row.selectedPackageName ? <span className="mt-1 block truncate text-[11px] font-medium text-slate-700">{row.selectedPackageName}</span> : null}
                     <span className="mt-1 block text-[11px] text-slate-500">Follow-up: {row.followUpConsent}</span>
                   </button>
                 </li>
@@ -155,7 +165,8 @@ export default function WhatsAppInbox({ adminEmail }: { adminEmail: string }) {
               <div className="min-w-0">
                 <h2 className="break-words text-lg font-semibold">{selected.profileName || selected.waId}</h2>
                 <p className="text-sm text-slate-500">{selected.waId}{selected.leadId ? <span> · Lead {selected.leadId}</span> : null}</p>
-                <p className="mt-1 text-xs text-slate-500">State: {stateLabel(selected.state)} · Consent: {selected.followUpConsent}</p>
+                <p className="mt-1 text-xs text-slate-500">State: {stateLabel(selected.state)} · Sales: {salesStageLabel(selected.salesStage)} · Consent: {selected.followUpConsent}</p>
+              {selected.selectedPackageName ? <p className="mt-1 text-sm font-semibold text-apex-700">Selected package: {selected.selectedPackageName} · Final pricing pending from Owner</p> : null}
               </div>
               <div className="flex flex-wrap gap-2">
                 {selected.state !== "CLOSED" && selected.state !== "AI_ACTIVE" ? <Button size="sm" disabled={busy} onClick={() => void act("resume_ai")}><Bot size={14} />Resume AI</Button> : null}
