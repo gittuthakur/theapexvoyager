@@ -17,7 +17,7 @@ import type { WhatsAppAppEcho, WhatsAppInboundMessage } from "@/lib/whatsapp/web
 
 const CLAIM_MS = 2 * 60 * 1000;
 const FOLLOWUP_CLAIM_MS = 5 * 60 * 1000;
-const MAX_FOLLOWUPS_PER_RUN = 30;
+const MAX_FOLLOWUPS_PER_RUN = 3;
 const MESSAGE_HISTORY_LIMIT = 40;
 
 let indexesReady: Promise<void> | undefined;
@@ -234,7 +234,7 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
     return;
   }
 
-  if (commandIs(command, "STOP", "UNSUBSCRIBE", "BAND", "OPT OUT", "DO NOT MESSAGE ME", "DONT MESSAGE ME", "NO MORE MESSAGES", "BAND KARO")) {
+  if (commandIs(command, "STOP", "UNSUBSCRIBE", "BAND", "OPT OUT", "DO NOT MESSAGE ME", "DONT MESSAGE ME", "NO MORE MESSAGES", "BAND KARO", "बंद", "बंद करो", "मैसेज बंद", "रोकें", "अब मैसेज मत भेजो")) {
     await WhatsAppConversation.updateOne({ _id: conversation._id }, {
       $set: { followUpConsent: "OPTED_OUT", consentRecordedAt: new Date() },
       $unset: { nextFollowUpAt: 1, followUpLockedUntil: 1 }
@@ -243,7 +243,7 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
     return;
   }
 
-  if (conversation.followUpConsent === "PENDING" && commandIs(command, "NO", "NAHI")) {
+  if (conversation.followUpConsent === "PENDING" && commandIs(command, "NO", "NAHI", "N", "नहीं", "नही", "ना")) {
     await WhatsAppConversation.updateOne({ _id: conversation._id }, {
       $set: { followUpConsent: "OPTED_OUT", consentRecordedAt: new Date() },
       $unset: { nextFollowUpAt: 1, followUpLockedUntil: 1 }
@@ -252,7 +252,7 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
     return;
   }
 
-  if (conversation.followUpConsent === "PENDING" && commandIs(command, "YES", "HAAN", "HA")) {
+  if (conversation.followUpConsent === "PENDING" && commandIs(command, "YES", "Y", "HAAN", "HA", "हाँ", "हां", "जी हाँ")) {
     const now = new Date();
     await WhatsAppConversation.updateOne({ _id: conversation._id }, {
       $set: { followUpConsent: "OPTED_IN", consentRecordedAt: now, followUpStep: 0, nextFollowUpAt: new Date(now.getTime() + 24 * 60 * 60 * 1000) }
@@ -360,10 +360,19 @@ export async function processWhatsAppInbound(message: WhatsAppInboundMessage): P
     at: message.timestamp
   });
 
+  const latestInboundAt = conversation.lastInboundAt && conversation.lastInboundAt.getTime() > message.timestamp.getTime()
+    ? conversation.lastInboundAt
+    : message.timestamp;
+  const shouldRescheduleFollowUp = conversation.followUpConsent === "OPTED_IN";
+  const followUpDelayMs = conversation.followUpStep === 0 ? 24 * 60 * 60 * 1000 : 48 * 60 * 60 * 1000;
   await WhatsAppConversation.updateOne(
     { _id: conversation._id },
     {
-      $set: { leadId, ...(message.profileName ? { profileName: message.profileName } : {}) },
+      $set: {
+        leadId,
+        ...(message.profileName ? { profileName: message.profileName } : {}),
+        ...(shouldRescheduleFollowUp ? { nextFollowUpAt: new Date(latestInboundAt.getTime() + followUpDelayMs) } : {})
+      },
       $max: {
         lastInboundAt: message.timestamp,
         serviceWindowExpiresAt: serviceWindowExpiry(message.timestamp)
