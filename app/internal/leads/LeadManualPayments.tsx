@@ -56,12 +56,13 @@ async function request<T>(url: string, init?: RequestInit): Promise<{ ok: boolea
   }
 }
 
-export function LeadManualPayments({ leadId, finalAmount }: { leadId: string; finalAmount?: number }) {
+export function LeadManualPayments({ leadId, finalAmount, onSetFinalAmount }: { leadId: string; finalAmount?: number; onSetFinalAmount: (amount: number) => Promise<boolean> }) {
   const [payments, setPayments] = useState<PaymentRow[] | null>(null);
   const [summary, setSummary] = useState<PaymentSummary | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [amount, setAmount] = useState('');
+  const [finalAmountDraft, setFinalAmountDraft] = useState(finalAmount && finalAmount > 0 ? String(finalAmount) : '');
   const [method, setMethod] = useState<PaymentMethod>('UPI');
   const [paymentDate, setPaymentDate] = useState(dateValue);
   const [reference, setReference] = useState('');
@@ -80,7 +81,17 @@ export function LeadManualPayments({ leadId, finalAmount }: { leadId: string; fi
     setError('');
   }, [endpoint]);
 
-  useEffect(() => { let live = true; void request<{ payments?: PaymentRow[]; summary?: PaymentSummary }>(endpoint).then(result => { if (!live) return; if (!result.ok || !result.data.payments || !result.data.summary) { setError(result.data.error || 'Unable to load payment records.'); return; } setPayments(result.data.payments); setSummary(result.data.summary); }); return () => { live = false; }; }, [endpoint]);
+  useEffect(() => { let live = true; setFinalAmountDraft(finalAmount && finalAmount > 0 ? String(finalAmount) : ''); void request<{ payments?: PaymentRow[]; summary?: PaymentSummary }>(endpoint).then(result => { if (!live) return; if (!result.ok || !result.data.payments || !result.data.summary) { setError(result.data.error || 'Unable to load payment records.'); return; } setPayments(result.data.payments); setSummary(result.data.summary); }); return () => { live = false; }; }, [endpoint, finalAmount]);
+
+  async function saveFinalAmount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = finalAmountDraft.trim();
+    if (!/^(0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$/.test(value) || Number(value) <= 0 || Number(value) > 1000000000) { setError('Enter a valid agreed final amount in rupees.'); return; }
+    setBusy(true); setError('');
+    const saved = await onSetFinalAmount(Number(value));
+    if (!saved) setError('Unable to save the agreed final amount.');
+    setBusy(false);
+  }
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -124,7 +135,7 @@ export function LeadManualPayments({ leadId, finalAmount }: { leadId: string; fi
       <div className="rounded-lg border border-slate-200 p-3"><p className="text-xs text-slate-600">Balance due</p><p className="mt-1 font-semibold tabular-nums">{money(totals.balanceMinorUnits)}</p></div>
     </div>
     {totals.overpaidMinorUnits > 0 ? <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Verified payments exceed the agreed total by {money(totals.overpaidMinorUnits)}. Review the booking before collecting more.</p> : null}
-    {!totals.agreedTotalMinorUnits ? <p className="text-xs text-slate-600">Save the agreed final amount on this lead to calculate the remaining balance. Pending and rejected entries are not counted as received.</p> : null}
+    {!totals.agreedTotalMinorUnits ? <form onSubmit={saveFinalAmount} className="space-y-2 rounded-lg border border-slate-200 p-3"><Input id="payment-final-total" label="Agreed final package amount (₹)" type="number" min="0.01" max="1000000000" step="0.01" required value={finalAmountDraft} disabled={busy} onChange={e => setFinalAmountDraft(e.target.value)} /><p className="text-xs text-slate-600">Enter the amount agreed with the customer. This is used only to calculate the outstanding balance.</p><Button size="sm" type="submit" disabled={busy || !finalAmountDraft.trim()}>Save agreed total</Button></form> : <p className="text-xs text-slate-600">Agreed package total: {money(totals.agreedTotalMinorUnits)}. Only verified receipts reduce the balance.</p>}
     {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
     <form onSubmit={create} className="space-y-3 rounded-xl border border-slate-200 p-3">
       <p className="text-sm font-semibold">Record a customer payment</p>
