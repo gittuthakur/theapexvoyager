@@ -147,7 +147,6 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     handoff,
     leadPatch: {
       destination: result.body.prefill.destination,
-      adults: result.body.prefill.travellers,
       budget: result.body.prefill.budget,
       duration: result.body.prefill.nights
     }
