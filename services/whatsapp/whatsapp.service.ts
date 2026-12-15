@@ -96,7 +96,7 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
       leadPatch: {}
     };
   }
-  const rawMessages: ChatMessage[] = history.slice(-HISTORY_LIMIT).map((item) => ({ role: item.role, content: item.content }));
+  const rawMessages: ChatMessage[] = history.slice(-HISTORY_LIMIT).map((item) => ({ role: item.role, content: item.role === 'user' ? item.content.slice(0, 500) : item.content }));
   const parsed = parseChatRequest(rawMessages);
   if (!parsed.ok) {
     return {
@@ -128,17 +128,19 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     duration: card.duration,
     url: APP_URL + card.url
   }));
+  const handoff = result.body.showEnquiry && offered.length === 0;
   const lines = [offered.length
     ? 'Aapki travel requirement ke hisaab se kuch published journeys mil rahi hain:'
-    : result.body.reply];
+    : handoff
+      ? 'Main aapki requirement hamari travel team ko de raha hoon. Team custom plan ya agla step check karke aapse baat karegi.'
+      : result.body.reply];
   if (offered.length) {
     offered.forEach((item, i) => {
       lines.push('', (i + 1) + '. ' + item.name, item.destination + ' · ' + item.duration, 'Details: ' + item.url);
     });
     lines.push('', 'Aage badhne ke liye option number ya package ka exact naam reply karein. Pricing hamari team manually share karegi.');
   }
-  const handoff = result.body.showEnquiry && offered.length === 0;
-  if (handoff) lines.push('', 'Main aapki enquiry hamari team ko de raha hoon. Team availability check karke aapse baat karegi; abhi koi booking ya payment nahi hua hai.');
+  if (handoff) lines.push('', 'Abhi koi booking ya payment confirm nahi hua hai. Pricing aur availability hamari team manually confirm karegi.');
   return {
     text: lines.join('\n').slice(0, 4000),
     packages: offered,
