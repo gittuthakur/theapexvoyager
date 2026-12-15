@@ -31,16 +31,19 @@ export function resolveWhatsAppPackageSelection(
   if (/\\b(?:not this|not interested|do not want|don t want|don't want|no thanks|instead|another|different|more options|show options|nahi chahiye|nahin chahiye|नहीं चाहिए|दूसरा|दूसरी)\\b/.test(normalized)) {
     return { needsClarification: false };
   }
+  const selectionVerb = /\b(?:choose|select|book|take|prefer|want|go with|finalize|interested in|le lo|chahiye|pasand|final kar|चुनना|चुनता|चुनती|लेना|चाहिए)\b/.test(normalized);
   const named = recommended.find((pkg) => {
     const name = normalizeText(pkg.name);
     const slug = normalizeText(pkg.slug.replace(/-/g, " "));
-    return (name.length >= 5 && normalized.includes(name)) || (slug.length >= 5 && normalized.includes(slug));
+    const isExactName = normalized === name || normalized === slug;
+    const namesPackageWithIntent = selectionVerb && ((name.length >= 5 && normalized.includes(name)) || (slug.length >= 5 && normalized.includes(slug)));
+    return isExactName || namesPackageWithIntent;
   });
   if (named) return { selected: named, needsClarification: false };
 
-  const numberMatch = normalized.match(/\b(?:option|package|choice|विकल्प|पैकेज)\s*(1|2|3)\b/);
+  const optionMatch = normalized.match(/^(?:please )?(?:option|package|choice|विकल्प|पैकेज)\s*(1|2|3)(?: please)?$/);
   const bareNumber = normalized.match(/^(1|2|3)$/);
-  const option = Number(numberMatch?.[1] ?? bareNumber?.[1]);
+  const option = Number(optionMatch?.[1] ?? bareNumber?.[1]);
   if (option >= 1 && option <= recommended.length) {
     return { selected: recommended[option - 1], needsClarification: false };
   }
@@ -50,7 +53,7 @@ export function resolveWhatsAppPackageSelection(
     return { needsClarification: false };
   }
 
-  const affirmative = /^(?:(?:yes|yeah|yep|ok|okay|sure|haan|han|ha|ji)\\s+)?(?:interested|this one|that one|i want this|i choose this|choose this|select this|book this|go with this|i will take it|we will take it|finalize this|haan|han|ha|ji haan|theek hai|thik hai|ye wala|yeh wala|yahi|yahi wala|isi ko|pasand hai|final kar do|ले लेंगे|यही|हाँ|हां|जी हाँ|ठीक है|यही वाला|इसी को)$/.test(normalized);
+  const affirmative = /^(?:(?:yes|yeah|yep|ok|okay|sure|haan|han|ha|ji)\\s+)?(?:interested|this one|that one|i want this|i choose this|choose this|select this|book this|go with this|i will take it|we will take it|finalize this|haan|han|ha|ji haan|theek hai|thik hai|ye wala|yeh wala|yahi|yahi wala|isi ko|pasand hai|final kar do|mujhe ye package chahiye|mujhe yahi chahiye|ye package chahiye|le lenge|yeh lena hai|ले लेंगे|यही|हाँ|हां|जी हाँ|ठीक है|यही वाला|इसी को)$/.test(normalized);
   if (!affirmative) return { needsClarification: false };
   return recommended.length === 1
     ? { selected: recommended[0], needsClarification: false }
