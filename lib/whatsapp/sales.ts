@@ -36,7 +36,7 @@ export function resolveWhatsAppPackageSelection(
   if (/\b(?:not this|not interested|do not want|don t want|don't want|no thanks|instead|another|different|more options|show options|nahi chahiye|nahin chahiye|नहीं चाहिए|दूसरा|दूसरी)\b/.test(normalized)) {
     return { needsClarification: false };
   }
-  const selectionVerb = /\b(?:choose|select|book|take|prefer|want|go with|finalize|interested in|le lo|chahiye|pasand|final kar|चुनना|चुनता|चुनती|लेना|चाहिए)\b/.test(normalized);
+  const selectionVerb = /\b(?:choose|select|book this|take this|go with|finalize|i will take|we will take|le lo|pasand hai|final kar|चुनना|चुनता|चुनती|ले लेंगे|इसी को)\b/.test(normalized);
   const named = recommended.find((pkg) => {
     const name = normalizeText(pkg.name);
     const slug = normalizeText(pkg.slug.replace(/-/g, " "));
