@@ -32,7 +32,7 @@ const FOLLOWUP_PERMISSION_PROMPT =
   "May we send up to two follow-up reminders about this travel enquiry? Reply YES to consent or NO to decline. Reply STOP at any time to opt out.";
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://www.theapexvoyager.in").replace(/\/$/, "");
 
-type InboundResult = "processed" | "duplicate" | "ignored";
+type InboundResult = "processed" | "duplicate" | "busy" | "ignored";
 type MessageSource = "AI" | "AI_TEMPLATE" | "BUSINESS_APP";
 
 function isObjectId(value: string): boolean {
@@ -162,7 +162,8 @@ function composeReply(body: {
     parts.push(lines.join("\n"));
   }
   if (body.priceDisclaimer) parts.push(body.priceDisclaimer);
-  if (body.showEnquiry) parts.push("For exact dates, hotel availability and a final quotation, our travel expert must confirm the details.");
+  if (body.showEnquiry && body.cards.length === 0) parts.push("For a custom travel suggestion, please reply here with your destination, travel dates, number of travellers and approximate budget. Reply HUMAN to speak with our team.");
+  else if (body.showEnquiry) parts.push("For exact dates, hotel availability and a final quotation, our travel expert must confirm the details.");
   return parts.join("\n\n").slice(0, 3500);
 }
 
@@ -233,7 +234,7 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
     return;
   }
 
-  if (commandIs(command, "STOP", "UNSUBSCRIBE", "BAND")) {
+  if (commandIs(command, "STOP", "UNSUBSCRIBE", "BAND", "OPT OUT", "DO NOT MESSAGE ME", "DONT MESSAGE ME", "NO MORE MESSAGES", "BAND KARO")) {
     await WhatsAppConversation.updateOne({ _id: conversation._id }, {
       $set: { followUpConsent: "OPTED_OUT", consentRecordedAt: new Date() },
       $unset: { nextFollowUpAt: 1, followUpLockedUntil: 1 }
@@ -368,7 +369,11 @@ export async function processWhatsAppInbound(message: WhatsAppInboundMessage): P
   );
 
   const claimed = await claimInbound(message, conversation._id);
-  if (!claimed) return "duplicate";
+  if (!claimed) {
+    const existing = await WhatsAppMessage.findOne({ providerMessageId: message.id }).select({ processingState: 1, lockedUntil: 1 }).lean();
+    if (existing?.processingState === "PROCESSED") return "duplicate";
+    return "busy";
+  }
   try {
     const latest = await WhatsAppConversation.findById(conversation._id).lean();
     if (latest) {
