@@ -45,5 +45,11 @@ describe("WhatsApp config", () => {
       WHATSAPP_FOLLOWUP_TEMPLATE_2: "apex_travel_followup_2",
       WHATSAPP_FOLLOWUP_TEMPLATE_LANGUAGE: "en_US"
     }))).toBe(true);
+    expect(isWhatsAppFollowUpReady(readWhatsAppConfig({
+      ...base,
+      WHATSAPP_FOLLOWUP_TEMPLATE_1: "apex_travel_followup_1",
+      WHATSAPP_FOLLOWUP_TEMPLATE_2: "apex_travel_followup_2",
+      WHATSAPP_FOLLOWUP_TEMPLATE_LANGUAGE: "hi"
+    }))).toBe(true);
   });
 });
