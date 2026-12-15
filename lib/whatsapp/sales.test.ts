@@ -23,6 +23,7 @@ const two: WhatsAppRecommendedPackage = {
 describe("WhatsApp package selection", () => {
   it("selects a single offered package on a clear affirmative", () => {
     expect(resolveWhatsAppPackageSelection("Haan, yahi wala", [one]).selected?.slug).toBe(one.slug);
+    expect(resolveWhatsAppPackageSelection("YES", [one]).selected?.slug).toBe(one.slug);
   });
 
   it("selects by exact package name regardless of case", () => {
