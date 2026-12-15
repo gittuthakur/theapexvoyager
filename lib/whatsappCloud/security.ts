@@ -2,6 +2,37 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export const MAX_WHATSAPP_WEBHOOK_BYTES = 256_000;
 
+export async function readBoundedRawBody(request: Request, maxBytes = MAX_WHATSAPP_WEBHOOK_BYTES): Promise<string | null> {
+  const declared = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) return null;
+  const reader = request.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    if (reader) {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+  } catch {
+    return null;
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 export function verifyWhatsAppSignature(rawBody: string, signature: string | null, appSecret: string): boolean {
   if (!signature || !/^sha256=[a-f0-9]{64}$/i.test(signature)) return false;
   const expected = 'sha256=' + createHmac('sha256', appSecret).update(rawBody, 'utf8').digest('hex');
@@ -68,8 +99,6 @@ export function extractWhatsAppMessages(payload: unknown): WhatsAppInboundMessag
           const button = interactive.button_reply && typeof interactive.button_reply === 'object' ? interactive.button_reply as Record<string, unknown> : {};
           const list = interactive.list_reply && typeof interactive.list_reply === 'object' ? interactive.list_reply as Record<string, unknown> : {};
           text = safeText(button.title ?? button.id ?? list.title ?? list.id) ?? '';
-        } else {
-          text = '';
         }
         messages.push({
           id,
