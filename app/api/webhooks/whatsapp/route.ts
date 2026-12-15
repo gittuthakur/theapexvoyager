@@ -76,6 +76,7 @@ export async function POST(request: Request) {
       const result = await processWhatsAppInbound(message);
       if (result === "processed") processed += 1;
       else if (result === "duplicate") duplicates += 1;
+      else if (result === "busy") throw new Error("WhatsApp webhook message is still processing");
     }
     for (const echo of parsed.echoes) {
       await processWhatsAppBusinessAppEcho(echo);
