@@ -27,7 +27,8 @@ const SECTIONS: Section[] = [
             'Enquiries submitted on our website',
             'Facebook Lead Ads and Instant Forms',
             'Instagram Lead Ads and Instant Forms',
-            'Our private internal CRM, where those enquiries are stored'
+            'WhatsApp messages sent directly to our business number',
+            'Our private internal CRM, where those enquiries and conversations are stored'
           ].map((item) => (
             <li key={item} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700">
               {item}
@@ -83,7 +84,8 @@ const SECTIONS: Section[] = [
       <p className={body}>
         Once a request is verified, we will delete or anonymise the personal information we hold about you in our
         enquiry records and our private internal CRM, including details received through a Facebook or Instagram lead
-        form.
+        form and WhatsApp messages sent directly to our business number. WhatsApp message text retained in our CRM is
+        automatically removed after up to 90 days; you can still request earlier deletion of identifiable records.
       </p>
     )
   },
@@ -126,14 +128,14 @@ export default function DataDeletionContent() {
             </span>
           </h1>
           <p className="mx-auto max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-            How to ask The Apex Voyager India to delete personal information you shared through our website or through
+            How to ask The Apex Voyager India to delete personal information you shared through our website, WhatsApp or
             Facebook and Instagram lead forms. See also our{' '}
             <Link href="/privacy" className={link}>
               Privacy Policy
             </Link>
             .
           </p>
-          <p className="text-xs text-slate-400">Last updated: 5 October 2026</p>
+          <p className="text-xs text-slate-400">Last updated: 15 December 2026</p>
         </section>
 
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
