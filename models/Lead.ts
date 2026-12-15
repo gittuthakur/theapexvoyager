@@ -110,7 +110,7 @@ const AiAnalysisSchema = new Schema({
 const LeadSchema = new Schema<LeadDocument>(
   {
     firstPartyAttribution: { type: FirstPartySchema, default: undefined },
-    // Optional only for a WHATSAPP_CLICK: nothing about the visitor is known at click time.
+    // Optional for WHATSAPP_CLICK and WHATSAPP_CHAT: a profile name is not guaranteed.
     name: { type: String, maxlength: 200, required: function (this: { captureKind?: string }) { return this.captureKind !== 'WHATSAPP_CLICK' && this.captureKind !== 'WHATSAPP_CHAT'; } },
     phone: { type: String, maxlength: 30 },
     phoneNormalized: { type: String, maxlength: 20 },
