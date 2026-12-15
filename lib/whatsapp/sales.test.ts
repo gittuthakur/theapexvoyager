@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import {
+  composeWhatsAppPackageReply,
+  resolveWhatsAppPackageSelection,
+  type WhatsAppRecommendedPackage
+} from "@/lib/whatsapp/sales";
+
+const one: WhatsAppRecommendedPackage = {
+  slug: "kinnaur-spiti-expedition",
+  name: "Kinnaur–Spiti Expedition",
+  destination: "Kinnaur and Spiti",
+  duration: "7 nights / 8 days",
+  inclusions: ["Accommodation", "Local transport"]
+};
+const two: WhatsAppRecommendedPackage = {
+  slug: "shimla-manali-family",
+  name: "Shimla Manali Family Holiday",
+  destination: "Shimla and Manali",
+  duration: "5 nights / 6 days"
+};
+
+describe("WhatsApp package selection", () => {
+  it("selects a single offered package on a clear affirmative", () => {
+    expect(resolveWhatsAppPackageSelection("Haan, yahi wala", [one]).selected?.slug).toBe(one.slug);
+  });
+
+  it("selects by exact package name regardless of case", () => {
+    expect(resolveWhatsAppPackageSelection("I choose Kinnaur–Spiti Expedition", [one, two]).selected?.slug).toBe(one.slug);
+  });
+
+  it("supports an explicit option number", () => {
+    expect(resolveWhatsAppPackageSelection("option 2 please", [one, two]).selected?.slug).toBe(two.slug);
+  });
+
+  it("asks which package when an affirmative is ambiguous across options", () => {
+    expect(resolveWhatsAppPackageSelection("yes", [one, two])).toEqual({ needsClarification: true });
+  });
+
+  it("does not mistake a request for details or alternatives for selection", () => {
+    expect(resolveWhatsAppPackageSelection("show me more options", [one])).toEqual({ needsClarification: false });
+    expect(resolveWhatsAppPackageSelection("send itinerary", [one])).toEqual({ needsClarification: false });
+  });
+});
+
+describe("WhatsApp package reply", () => {
+  it("shows package facts but never any price", () => {
+    const reply = composeWhatsAppPackageReply([one], "https://www.theapexvoyager.in/");
+    expect(reply).toContain(one.name);
+    expect(reply).toContain("Accommodation");
+    expect(reply).toContain("/journeys/kinnaur-spiti-expedition");
+    expect(reply).toContain("final quotation");
+    expect(reply).not.toMatch(/₹|\bINR\b|\bRs\.?\s*\d|\d+\s*\/-/i);
+  });
+});
