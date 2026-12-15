@@ -115,8 +115,9 @@ describe('Preview WhatsApp WABA diagnostic', () => {
     expect(badAuth.status).toBe(401);
 
     vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('NODE_ENV', 'production');
     const production = await POST(request());
-    expect(production.status).toBe(401);
+    expect(production.status).toBe(404);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
