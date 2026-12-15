@@ -1,0 +1,57 @@
+import { NextResponse } from 'next/server';
+import { readWhatsAppCloudConfig, isWhatsAppWebhookConfigured, isWhatsAppSendingReady } from '@/lib/whatsappCloud/config';
+import { extractWhatsAppMessages, MAX_WHATSAPP_WEBHOOK_BYTES, verifyWhatsAppSignature } from '@/lib/whatsappCloud/security';
+import { processWhatsAppInbound } from '@/services/whatsapp/whatsapp.service';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+const NO_STORE = { 'Cache-Control': 'no-store' };
+
+export async function GET(request: Request) {
+  const config = readWhatsAppCloudConfig();
+  if (!isWhatsAppWebhookConfigured(config)) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
+  const url = new URL(request.url);
+  const mode = url.searchParams.get('hub.mode');
+  const token = url.searchParams.get('hub.verify_token');
+  const challenge = url.searchParams.get('hub.challenge');
+  if (mode !== 'subscribe' || token !== config.webhookVerifyToken || !challenge) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE });
+  }
+  return new Response(challenge, { status: 200, headers: { ...NO_STORE, 'Content-Type': 'text/plain; charset=utf-8' } });
+}
+
+export async function POST(request: Request) {
+  const config = readWhatsAppCloudConfig();
+  if (!isWhatsAppWebhookConfigured(config)) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
+  const raw = await request.text();
+  if (Buffer.byteLength(raw, 'utf8') > MAX_WHATSAPP_WEBHOOK_BYTES) {
+    return NextResponse.json({ error: 'Payload too large' }, { status: 413, headers: NO_STORE });
+  }
+  if (!verifyWhatsAppSignature(raw, request.headers.get('x-hub-signature-256'), config.appSecret!)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE });
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ error: 'Invalid payload' }, { status: 400, headers: NO_STORE });
+  }
+  const messages = extractWhatsAppMessages(payload);
+  if (!isWhatsAppSendingReady(config)) {
+    return NextResponse.json({ received: true, processed: 0, disabled: true }, { headers: NO_STORE });
+  }
+  let processed = 0;
+  let duplicates = 0;
+  try {
+    for (const message of messages) {
+      if (message.phoneNumberId !== config.phoneNumberId) continue;
+      const outcome = await processWhatsAppInbound(message);
+      if (outcome === 'processed') processed += 1;
+      if (outcome === 'duplicate') duplicates += 1;
+    }
+  } catch {
+    return NextResponse.json({ received: false, retry: true }, { status: 503, headers: NO_STORE });
+  }
+  return NextResponse.json({ received: true, processed, duplicates }, { headers: NO_STORE });
+}
