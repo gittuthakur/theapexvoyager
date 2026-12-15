@@ -46,7 +46,7 @@ The parser records customer text messages and Business App message echoes. Statu
 
 - Customer inbound messages open the 24-hour customer-service window. Free-form AI messages are sent only while that window is open.
 - Outside that window, automated reminders use only the exact Meta-approved templates configured above. A missing template or language setting disables reminder sends.
-- The first response asks permission for up to two enquiry follow-ups. Only an explicit `YES` opts the customer in; `NO`, `STOP`, `UNSUBSCRIBE`, `BAND` or `NAHI` opts out. STOP is always honoured.
+- The first response asks permission for up to two enquiry follow-ups using distinct commands: `FOLLOWUP YES` opts the customer in and `FOLLOWUP NO` declines. This keeps a plain `YES` available for confirming a single recommended package. `STOP`, `UNSUBSCRIBE`, `BAND` and supported Hindi opt-out phrases always cancel reminders.
 - The first reminder is scheduled 24 hours after the customer's latest message; the second is scheduled 48 hours after the latest message once the first reminder has been sent. Every new customer message resets the waiting period. The daily scheduled run caps processing at 3 due conversations to stay within a short server execution budget. No consent means no proactive message.
 - `HUMAN` switches a conversation to human takeover. A message sent from the Business App also pauses AI. The internal owner action can later resume or close the conversation.
 - The WhatsApp assistant recommends only published journeys and displays verified package names, destinations, durations, inclusions and journey links. WhatsApp replies intentionally omit all prices; the Owner shares final pricing after the customer selects a package.
