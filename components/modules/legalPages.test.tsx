@@ -40,7 +40,8 @@ describe('Privacy Policy (/privacy) - Meta Lead Ads update', () => {
     const retention = text(privacy).split('8. Data Retention')[1].split('9. Your Rights')[0];
     for (const purpose of ['handling your enquiry', 'arranging the travel services', 'booking administration', 'accounting and legal obligations', 'resolving disputes']) expect(retention).toContain(purpose);
     expect(retention).toContain('securely deleted or anonymised');
-    expect(retention).toContain("WhatsApp message text retained in our private CRM is automatically deleted after up to 90 days");
+    expect(retention).toContain("WhatsApp message text retained in our private CRM has a 90-day retention period");
+    expect(retention).toContain("database expiry process may take additional time");
     expect(retention).not.toMatch(/all (?:personal )?(?:information|data) (?:is|are) retained for \d+/i);
   });
   it('keeps its canonical URL and is not noindex', () => {
