@@ -117,22 +117,6 @@ async function recordOutbound(
   }
 }
 
-async function sendWithinWindow(
-  conversation: { _id: unknown; waId: string; serviceWindowExpiresAt?: Date | null; state?: string },
-  body: string,
-  source: MessageSource = "AI"
-): Promise<boolean> {
-  const config = readWhatsAppConfig();
-  if (!isWhatsAppSendReady(config)) return false;
-  const current = await WhatsAppConversation.findById(conversation._id);
-  if (!current || current.state !== "AI_ACTIVE" || !isInsideWhatsAppServiceWindow(current.serviceWindowExpiresAt)) return false;
-  const result = await sendWhatsAppText(config, current.waId, body.slice(0, 4096));
-  await recordOutbound(current._id, result.messageId, source, body);
-  await WhatsAppConversation.updateOne({ _id: current._id }, {
-    $set: { lastOutboundAt: new Date(), lastAiActivityAt: new Date() }
-  });
-  return true;
-}
 
 async function setConversationState(
   conversationId: unknown,
@@ -283,7 +267,11 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
   }
 
   const assistantConfig = readAssistantConfig();
-  if (!isAssistantReady(assistantConfig)) return;
+  if (!isAssistantReady(assistantConfig)) {
+    await setConversationState(conversation._id, "HUMAN", "system", "AI assistant is not configured", true);
+    await sendCommandAck("Thank you for contacting The Apex Voyager India. Our AI assistant is not available yet, so our travel team will take over this conversation and reply here.");
+    return;
+  }
 
   const stored = await WhatsAppMessage.find({ conversationId: conversation._id, text: { $type: "string" } })
     .sort({ createdAt: -1 }).limit(MESSAGE_HISTORY_LIMIT).lean();
@@ -397,6 +385,7 @@ export async function processWhatsAppBusinessAppEcho(echo: WhatsAppAppEcho): Pro
   const conversation = await getOrCreateConversation({
     phoneNumberId: echo.phoneNumberId, waId: echo.to, leadId: lead ? String(lead._id) : undefined, at: echo.timestamp
   });
+  if (lead && !conversation.leadId) await WhatsAppConversation.updateOne({ _id: conversation._id }, { $set: { leadId: lead._id } });
   try {
     await WhatsAppMessage.create({
       conversationId: conversation._id,
