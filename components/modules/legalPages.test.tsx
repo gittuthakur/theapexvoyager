@@ -34,13 +34,14 @@ describe('Privacy Policy (/privacy) - Meta Lead Ads update', () => {
     expect(headings[3]).toBe('4. Meta Lead Ads and Instant Forms');
     expect(headings[9]).toBe('10. Contact');
     expect(privacy).toContain('mailto:theapexvoyagertravels@gmail.com');
-    expect(privacy).toContain('Last updated: 5 October 2026');
+    expect(privacy).toContain('Last updated: 15 December 2026');
   });
   it('uses purpose-based retention language with no invented universal retention period', () => {
     const retention = text(privacy).split('8. Data Retention')[1].split('9. Your Rights')[0];
     for (const purpose of ['handling your enquiry', 'arranging the travel services', 'booking administration', 'accounting and legal obligations', 'resolving disputes']) expect(retention).toContain(purpose);
     expect(retention).toContain('securely deleted or anonymised');
-    expect(retention).not.toMatch(/\b\d+\s*(days?|weeks?|months?|years?)\b/i);
+    expect(retention).toContain("WhatsApp message text retained in our private CRM is automatically deleted after up to 90 days");
+    expect(retention).not.toMatch(/all (?:personal )?(?:information|data) (?:is|are) retained for \d+/i);
   });
   it('keeps its canonical URL and is not noindex', () => {
     expect(privacyMetadata.alternates?.canonical).toBe('/privacy');
