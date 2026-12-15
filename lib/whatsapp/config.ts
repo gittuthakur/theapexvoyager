@@ -19,7 +19,7 @@ export interface WhatsAppConfig {
 
 const TOKEN = /^[\x21-\x7E]+$/;
 const TEMPLATE = /^[a-z0-9_]{1,128}$/;
-const LANGUAGE = /^[a-z]{2}_[A-Z]{2}$/;
+const LANGUAGE = /^[a-z]{2}(?:_[A-Z]{2})?$/;
 const GRAPH_VERSION = /^v\d{1,2}\.\d$/;
 
 export function readWhatsAppConfig(env: Readonly<Record<string, string | undefined>> = process.env): WhatsAppConfig {
