@@ -84,7 +84,7 @@ export async function POST(request: Request) {
   const wabaId = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim();
   const appId = process.env.WHATSAPP_META_APP_ID?.trim();
   if (!config.accessToken || !config.phoneNumberId || !wabaId || !/^\d{5,30}$/.test(wabaId) ||
-      !appId || !/^\\d{5,30}$/.test(appId)) {
+      !appId || !/^\d{5,30}$/.test(appId)) {
     return NextResponse.json({
       error: 'Missing WhatsApp Cloud configuration',
       hasAccessToken: Boolean(config.accessToken),
