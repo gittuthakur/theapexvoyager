@@ -29,8 +29,15 @@ function addHistory(conversation: WhatsAppConversationDocument, role: 'user' | '
 function selectionFrom(text: string, packages: WhatsAppOfferedPackage[]): WhatsAppOfferedPackage | undefined {
   const value = text.trim().toLowerCase();
   if (!value) return undefined;
-  const index = /^(?:option|package|journey)?\s*#?\s*([1-3])\.?$/i.exec(value);
+  const index = /^(?:(?:option|package|journey|number)\s*)?#?\s*([1-3])(?:st|nd|rd)?\.?$/.exec(value);
   if (index) return packages[Number(index[1]) - 1];
+  const wordIndex: Record<string, number> = {
+    first: 1, 'first one': 1, 'first option': 1, pehla: 1, pehli: 1, 'पहला': 1, 'पहली': 1,
+    second: 2, 'second one': 2, 'second option': 2, doosra: 2, dusra: 2, doosri: 2, 'दूसरा': 2, 'दूसरी': 2,
+    third: 3, 'third one': 3, 'third option': 3, teesra: 3, teesri: 3, 'तीसरा': 3, 'तीसरी': 3
+  };
+  const ordinal = wordIndex[value];
+  if (ordinal) return packages[ordinal - 1];
   return packages.find((item) => value === item.slug.toLowerCase() || value === item.name.toLowerCase());
 }
 
