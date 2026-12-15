@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { connectDB } from '@/lib/mongodb';
 import { readWhatsAppCloudConfig, isWhatsAppSendingReady } from '@/lib/whatsappCloud/config';
 import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
@@ -36,6 +37,7 @@ function selectionFrom(text: string, packages: WhatsAppOfferedPackage[]): WhatsA
 
 async function ensureConversation(waId: string, phoneNumberId: string, profileName?: string): Promise<WhatsAppConversationDocument> {
   await connectDB();
+  await WhatsAppConversation.init();
   try {
     const result = await WhatsAppConversation.findOneAndUpdate(
       { waId },
@@ -52,7 +54,7 @@ async function ensureConversation(waId: string, phoneNumberId: string, profileNa
   return existing;
 }
 
-async function ensureLead(conversation: WhatsAppConversationDocument, waId: string, phone: string, message: string): Promise<string> {
+async function ensureLead(conversation: WhatsAppConversationDocument, waId: string, message: string): Promise<string> {
   if (conversation.leadId) return conversation.leadId;
   const created = await captureLead({
     name: conversation.profileName,
@@ -69,28 +71,41 @@ async function ensureLead(conversation: WhatsAppConversationDocument, waId: stri
 }
 
 async function syncLead(leadId: string, patch: Record<string, unknown>, eventText: string): Promise<void> {
-  await connectDB();
   const safePatch = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined && value !== null));
   if (!Object.keys(safePatch).length) return;
+  await connectDB();
   await Lead.updateOne(
     { _id: leadId },
     { $set: safePatch, $push: { events: { $each: [{ at: new Date(), type: 'WHATSAPP_ASSISTANT', actor: 'whatsapp-ai', text: eventText }], $slice: -300 } } }
   );
 }
 
-async function askAssistant(history: WhatsAppConversationDocument['history']): Promise<{ text: string; packages: WhatsAppOfferedPackage[]; handoff: boolean }> {
+interface AssistantAnswer {
+  text: string;
+  packages: WhatsAppOfferedPackage[];
+  handoff: boolean;
+  leadPatch: Record<string, unknown>;
+}
+
+async function askAssistant(history: WhatsAppConversationDocument['history']): Promise<AssistantAnswer> {
   const config = readAssistantConfig();
   if (!isAssistantReady(config)) {
     return {
       text: 'Namaste! The Apex Voyager se sampark karne ke liye dhanyavaad. Aap Himachal, Spiti, Kinnaur, Manali, Kashmir ya Uttarakhand mein kahan jana chahte hain? Saath mein travel month aur travellers ki sankhya bata dein.',
       packages: [],
-      handoff: false
+      handoff: false,
+      leadPatch: {}
     };
   }
   const rawMessages: ChatMessage[] = history.slice(-HISTORY_LIMIT).map((item) => ({ role: item.role, content: item.content }));
   const parsed = parseChatRequest(rawMessages);
   if (!parsed.ok) {
-    return { text: 'Kripya apni destination, travel month aur kitne log travel karenge, yeh bata dein. Main uske hisaab se published journeys dikhata hoon.', packages: [], handoff: false };
+    return {
+      text: 'Kripya apni destination, travel month aur kitne log travel karenge, yeh bata dein. Main uske hisaab se published journeys dikhata hoon.',
+      packages: [],
+      handoff: false,
+      leadPatch: {}
+    };
   }
   const result = await runAssistantTurn(parsed.messages, {
     config,
@@ -100,7 +115,12 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     getPackages: () => getAllPackages({ maxTimeMS: 3000 })
   });
   if (result.status !== 200) {
-    return { text: 'Dhanyavaad! Main aapki enquiry save kar raha hoon. Hamari team aapse details confirm karne ke liye baat karegi.', packages: [], handoff: true };
+    return {
+      text: 'Dhanyavaad! Main aapki enquiry save kar raha hoon. Hamari team aapse details confirm karne ke liye baat karegi.',
+      packages: [],
+      handoff: true,
+      leadPatch: {}
+    };
   }
   const offered: WhatsAppOfferedPackage[] = result.body.cards.map((card) => ({
     slug: card.slug,
@@ -109,21 +129,33 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     duration: card.duration,
     url: APP_URL + card.url
   }));
-  const lines = [result.body.reply];
+  const lines = [offered.length
+    ? 'Aapki travel requirement ke hisaab se kuch published journeys mil rahi hain:'
+    : result.body.reply];
   if (offered.length) {
-    lines.push('', 'Aapke liye yeh published journeys relevant lag rahi hain:');
     offered.forEach((item, i) => {
       lines.push('', (i + 1) + '. ' + item.name, item.destination + ' · ' + item.duration, 'Details: ' + item.url);
     });
-    lines.push('', 'Aage badhne ke liye option number ya package ka exact naam reply karein.');
+    lines.push('', 'Aage badhne ke liye option number ya package ka exact naam reply karein. Pricing hamari team manually share karegi.');
   }
   const handoff = result.body.showEnquiry && offered.length === 0;
   if (handoff) lines.push('', 'Main aapki enquiry hamari team ko de raha hoon. Team availability check karke aapse baat karegi; abhi koi booking ya payment nahi hua hai.');
-  return { text: lines.join('\n').slice(0, 4000), packages: offered, handoff };
+  return {
+    text: lines.join('\n').slice(0, 4000),
+    packages: offered,
+    handoff,
+    leadPatch: {
+      destination: result.body.prefill.destination,
+      adults: result.body.prefill.travellers,
+      budget: result.body.prefill.budget,
+      duration: result.body.prefill.nights
+    }
+  };
 }
 
 async function claimInbound(messageId: string): Promise<boolean> {
   await connectDB();
+  await WhatsAppInboundEvent.init();
   const now = new Date();
   try {
     await WhatsAppInboundEvent.create({
@@ -171,20 +203,24 @@ export async function processWhatsAppInbound(input: {
   try {
     const text = cleanMessage(input.text);
     const conversation = await ensureConversation(input.from, input.phoneNumberId, input.profileName);
-    const now = new Date();
-    conversation.lastInboundAt = now;
-    conversation.serviceWindowExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-    conversation.followUpStep = 0;
-    conversation.nextFollowUpAt = new Date(now.getTime() + 2 * 60 * 60 * 1000);
-    if (text) addHistory(conversation, 'user', text);
     const command = text.toLowerCase();
+    const isNewInbound = conversation.lastInboundMessageId !== input.id;
+    if (isNewInbound) {
+      const now = new Date();
+      conversation.lastInboundAt = now;
+      conversation.lastInboundMessageId = input.id;
+      conversation.serviceWindowExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      conversation.followUpStep = 0;
+      conversation.nextFollowUpAt = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+      if (text) addHistory(conversation, 'user', text);
+    }
 
     if (STOP_WORDS.has(command)) {
       conversation.optedOut = true;
       conversation.stage = 'STOPPED';
       conversation.nextFollowUpAt = undefined;
       await conversation.save();
-      await deliver(conversation, input.from, 'Aapke request ke mutabik WhatsApp follow-up band kar diya gaya hai. Dobara shuru karne ke liye START bhejein.');
+      if (isNewInbound) await deliver(conversation, input.from, 'Aapke request ke mutabik WhatsApp follow-up band kar diya gaya hai. Dobara shuru karne ke liye START bhejein.');
       await finishInbound(input.id, 'SENT');
       return 'processed';
     }
@@ -192,9 +228,24 @@ export async function processWhatsAppInbound(input: {
     if (START_WORDS.has(command)) {
       conversation.optedOut = false;
       conversation.stage = 'DISCOVERY';
-      conversation.followUpStep = 0;
+      conversation.history = [];
       conversation.offeredPackages = [];
-    } else if (conversation.optedOut || conversation.stage === 'STOPPED') {
+      conversation.followUpStep = 0;
+      conversation.nextFollowUpAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+      await conversation.save();
+      await deliver(conversation, input.from, 'Namaste! The Apex Voyager mein welcome. Aap kahan travel karna chahte hain aur kis month mein? Kitne travellers honge?');
+      await finishInbound(input.id, 'SENT');
+      return 'processed';
+    }
+
+    if (conversation.optedOut || conversation.stage === 'STOPPED') {
+      conversation.nextFollowUpAt = undefined;
+      await conversation.save();
+      await finishInbound(input.id, 'SENT');
+      return 'ignored';
+    }
+
+    if (conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
       conversation.nextFollowUpAt = undefined;
       await conversation.save();
       await finishInbound(input.id, 'SENT');
@@ -208,14 +259,8 @@ export async function processWhatsAppInbound(input: {
       return 'processed';
     }
 
-    if (conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
-      conversation.nextFollowUpAt = undefined;
-      await conversation.save();
-      await finishInbound(input.id, 'SENT');
-      return 'ignored';
-    }
-
-    const leadId = await ensureLead(conversation, input.from, input.from, text);
+    const leadId = await ensureLead(conversation, input.from, text);
+    await conversation.save();
     const selected = conversation.stage === 'OPTIONS_SENT' ? selectionFrom(text, conversation.offeredPackages) : undefined;
     if (selected) {
       conversation.stage = 'HANDOFF';
@@ -238,11 +283,7 @@ export async function processWhatsAppInbound(input: {
     } else {
       conversation.stage = 'DISCOVERY';
     }
-    const configForAssistant = readAssistantConfig();
-    if (isAssistantReady(configForAssistant)) {
-      const latestUser = answer.packages.length ? answer.packages[0].destination : undefined;
-      if (latestUser) await syncLead(leadId, { destination: latestUser }, 'WhatsApp trip preferences updated');
-    }
+    await syncLead(leadId, answer.leadPatch, 'WhatsApp trip preferences updated');
     await conversation.save();
     await deliver(conversation, input.from, answer.text);
     await finishInbound(input.id, 'SENT');
