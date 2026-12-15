@@ -152,7 +152,7 @@ export async function createManualLeadPayment(
   try {
     const doc = await ManualLeadPayment.create({
       leadId: new mongoose.Types.ObjectId(leadId),
-      bookingReference: typeof lead.bookingReference === 'string' ? lead.bookingReference : undefined,
+      bookingReference: typeof lead.bookingReference === 'string' && lead.bookingReference ? lead.bookingReference : lead.legacyRef?.model === 'BookingRequest' ? lead.legacyRef.id : undefined,
       amountMinorUnits,
       currency: 'INR',
       method: raw.method,
