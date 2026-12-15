@@ -36,6 +36,19 @@ describe("WhatsApp package selection", () => {
     expect(resolveWhatsAppPackageSelection("yes", [one, two])).toEqual({ needsClarification: true });
   });
 
+  it("accepts exact package name but not an information question about the name", () => {
+    expect(resolveWhatsAppPackageSelection("Kinnaur–Spiti Expedition", [one]).selected?.slug).toBe(one.slug);
+    expect(resolveWhatsAppPackageSelection("what is included in Kinnaur–Spiti Expedition?", [one])).toEqual({ needsClarification: false });
+  });
+
+  it("does not select a package when the customer rejects it", () => {
+    expect(resolveWhatsAppPackageSelection("not interested in this package", [one])).toEqual({ needsClarification: false });
+  });
+
+  it("does not treat affirmative follow-up consent wording as a package selection with multiple offers", () => {
+    expect(resolveWhatsAppPackageSelection("yes", [one, two])).toEqual({ needsClarification: true });
+  });
+
   it("does not mistake a request for details or alternatives for selection", () => {
     expect(resolveWhatsAppPackageSelection("show me more options", [one])).toEqual({ needsClarification: false });
     expect(resolveWhatsAppPackageSelection("send itinerary", [one])).toEqual({ needsClarification: false });
