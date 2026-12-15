@@ -220,18 +220,23 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
   _id: unknown; waId: string; state: string; followUpConsent: string; serviceWindowExpiresAt?: Date | null;
 }): Promise<void> {
   const config = readWhatsAppConfig();
-  if (!isWhatsAppSendReady(config) || !isInsideWhatsAppServiceWindow(conversation.serviceWindowExpiresAt)) return;
-
+  const canSend = isWhatsAppSendReady(config) && isInsideWhatsAppServiceWindow(conversation.serviceWindowExpiresAt);
   const body = message.text ?? "";
   const command = cleanCommand(body);
+
+  const sendCommandAck = async (text: string) => {
+    if (!canSend) return;
+    const current = await WhatsAppConversation.findById(conversation._id);
+    if (!current || !isInsideWhatsAppServiceWindow(current.serviceWindowExpiresAt)) return;
+    const result = await sendWhatsAppText(config, message.from, text);
+    await recordOutbound(conversation._id, result.messageId, "AI", text);
+    await WhatsAppConversation.updateOne({ _id: conversation._id }, { $set: { lastOutboundAt: new Date() } });
+  };
+
+  // Safety commands always update consent/handoff state, even while a human has paused the AI.
   if (commandIs(command, "HUMAN", "AGENT", "TALK TO HUMAN")) {
     await setConversationState(conversation._id, "HUMAN", "customer", "customer requested a person", true);
-    const current = await WhatsAppConversation.findById(conversation._id);
-    if (current && isInsideWhatsAppServiceWindow(current.serviceWindowExpiresAt)) {
-      const result = await sendWhatsAppText(config, message.from, "Of course. I have paused the AI assistant. A member of The Apex Voyager India team will take over this conversation.");
-      await recordOutbound(conversation._id, result.messageId, "AI", "Of course. I have paused the AI assistant. A member of The Apex Voyager India team will take over this conversation.");
-      await WhatsAppConversation.updateOne({ _id: conversation._id }, { $set: { lastOutboundAt: new Date() } });
-    }
+    await sendCommandAck("Of course. I have paused the AI assistant. A member of The Apex Voyager India team will take over this conversation.");
     return;
   }
 
@@ -240,9 +245,7 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
       $set: { followUpConsent: "OPTED_OUT", consentRecordedAt: new Date() },
       $unset: { nextFollowUpAt: 1, followUpLockedUntil: 1 }
     });
-    const result = await sendWhatsAppText(config, message.from, "Understood. We will not send any follow-up reminders on WhatsApp.");
-    await recordOutbound(conversation._id, result.messageId, "AI", "Understood. We will not send any follow-up reminders on WhatsApp.");
-    await WhatsAppConversation.updateOne({ _id: conversation._id }, { $set: { lastOutboundAt: new Date() } });
+    await sendCommandAck("Understood. We will not send any follow-up reminders on WhatsApp.");
     return;
   }
 
@@ -251,9 +254,7 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
       $set: { followUpConsent: "OPTED_OUT", consentRecordedAt: new Date() },
       $unset: { nextFollowUpAt: 1, followUpLockedUntil: 1 }
     });
-    const result = await sendWhatsAppText(config, message.from, "Thank you. We will not send follow-up reminders. You can still message us whenever you need travel help.");
-    await recordOutbound(conversation._id, result.messageId, "AI", "Thank you. We will not send follow-up reminders. You can still message us whenever you need travel help.");
-    await WhatsAppConversation.updateOne({ _id: conversation._id }, { $set: { lastOutboundAt: new Date() } });
+    await sendCommandAck("Thank you. We will not send follow-up reminders. You can still message us whenever you need travel help.");
     return;
   }
 
@@ -262,27 +263,22 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
     await WhatsAppConversation.updateOne({ _id: conversation._id }, {
       $set: { followUpConsent: "OPTED_IN", consentRecordedAt: now, followUpStep: 0, nextFollowUpAt: new Date(now.getTime() + 24 * 60 * 60 * 1000) }
     });
-    const ack = "Thank you. You have opted in to up to two follow-up reminders about this enquiry. Reply STOP at any time to opt out.";
-    const result = await sendWhatsAppText(config, message.from, ack);
-    await recordOutbound(conversation._id, result.messageId, "AI", ack);
-    await WhatsAppConversation.updateOne({ _id: conversation._id }, { $set: { lastOutboundAt: new Date() } });
+    await sendCommandAck("Thank you. You have opted in to up to two follow-up reminders about this enquiry. Reply STOP at any time to opt out.");
     return;
   }
 
+  // A paused or closed conversation may still send STOP, but never triggers a model call.
+  if (conversation.state !== "AI_ACTIVE" || !canSend) return;
+
   if (!body) {
     const note = "Thanks for contacting The Apex Voyager India. I can currently read text messages only. Please type your destination, travel dates and number of travellers.";
-    const result = await sendWhatsAppText(config, message.from, note);
-    await recordOutbound(conversation._id, result.messageId, "AI", note);
-    await WhatsAppConversation.updateOne({ _id: conversation._id }, { $set: { lastOutboundAt: new Date() } });
+    await sendCommandAck(note);
     return;
   }
 
   if (needsHuman(body)) {
     await setConversationState(conversation._id, "HUMAN", "system", "message requires staff handling", true);
-    const note = "Thanks for explaining. This needs confirmation by our travel team, so I have paused the AI assistant and passed the conversation to a person. They will reply here.";
-    const result = await sendWhatsAppText(config, message.from, note);
-    await recordOutbound(conversation._id, result.messageId, "AI", note);
-    await WhatsAppConversation.updateOne({ _id: conversation._id }, { $set: { lastOutboundAt: new Date() } });
+    await sendCommandAck("Thanks for explaining. This needs confirmation by our travel team, so I have paused the AI assistant and passed the conversation to a person. They will reply here.");
     return;
   }
 
@@ -377,7 +373,7 @@ export async function processWhatsAppInbound(message: WhatsAppInboundMessage): P
   if (!claimed) return "duplicate";
   try {
     const latest = await WhatsAppConversation.findById(conversation._id).lean();
-    if (latest && latest.state === "AI_ACTIVE") {
+    if (latest) {
       await replyToInbound(message, {
         _id: latest._id,
         waId: latest.waId,
