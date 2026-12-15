@@ -51,6 +51,7 @@ beforeEach(() => {
   processMocks.echo.mockReset().mockResolvedValue(undefined);
   vi.stubEnv("WHATSAPP_APP_SECRET", "app-secret");
   vi.stubEnv("WHATSAPP_WEBHOOK_VERIFY_TOKEN", "verify-secret");
+  vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", phoneNumberId);
 });
 afterEach(() => vi.unstubAllEnvs());
 
