@@ -35,7 +35,7 @@ export async function readBoundedRawBody(request: Request, maxBytes = MAX_WHATSA
 
 export function verifyWhatsAppSignature(rawBody: string | Uint8Array, signature: string | null, appSecret: string): boolean {
   if (!signature || !/^sha256=[a-f0-9]{64}$/i.test(signature)) return false;
-  const expected = 'sha256=' + createHmac('sha256', appSecret).update(rawBody, 'utf8').digest('hex');
+  const expected = 'sha256=' + createHmac('sha256', appSecret).update(rawBody).digest('hex');
   const suppliedBytes = Buffer.from(signature.toLowerCase(), 'utf8');
   const expectedBytes = Buffer.from(expected, 'utf8');
   return suppliedBytes.length === expectedBytes.length && timingSafeEqual(suppliedBytes, expectedBytes);
