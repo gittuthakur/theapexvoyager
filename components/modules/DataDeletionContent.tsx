@@ -84,8 +84,8 @@ const SECTIONS: Section[] = [
       <p className={body}>
         Once a request is verified, we will delete or anonymise the personal information we hold about you in our
         enquiry records and our private internal CRM, including details received through a Facebook or Instagram lead
-        form and WhatsApp messages sent directly to our business number. WhatsApp message text retained in our CRM is
-        automatically removed after up to 90 days; you can still request earlier deletion of identifiable records.
+        form and WhatsApp messages sent directly to our business number. WhatsApp message text retained in our CRM is scheduled for automatic deletion after 90 days; the database expiry
+        process may take additional time. You can still request earlier deletion of identifiable records.
       </p>
     )
   },
