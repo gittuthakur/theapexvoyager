@@ -3,7 +3,8 @@ import { Lead } from "@/models/Lead";
 import { WhatsAppConversation } from "@/models/WhatsAppConversation";
 import { WhatsAppMessage } from "@/models/WhatsAppMessage";
 import { normalizePhone } from "@/lib/leads";
-import { captureLead } from "@/services/leads/lead.service";
+import { captureLead, updateLeadStatus } from "@/services/leads/lead.service";
+import { composeWhatsAppPackageReply, resolveWhatsAppPackageSelection, type WhatsAppRecommendedPackage } from "@/lib/whatsapp/sales";
 import { readAssistantConfig, isAssistantReady } from "@/lib/assistant/config";
 import { reserveRequest, recordTokens } from "@/lib/assistant/budget";
 import { callAssistantModel } from "@/lib/assistant/openai";
@@ -86,6 +87,8 @@ async function getOrCreateConversation(input: {
           state: "AI_ACTIVE",
           followUpConsent: "UNKNOWN",
           followUpStep: 0,
+          salesStage: "COLLECTING_REQUIREMENTS",
+          recommendedPackages: [],
           stateHistory: [{ state: "AI_ACTIVE", at: input.at, actor: "system", reason: "first customer message" }]
         },
         ...(input.profileName ? { $set: { profileName: input.profileName } } : {})
@@ -148,24 +151,18 @@ async function setConversationState(
 
 function composeReply(body: {
   reply: string;
-  cards: Array<{ name: string; destination: string; duration: string; priceLabel?: string; url: string }>;
+  cards: Array<{ slug: string; name: string; destination: string; duration: string; inclusions?: string[]; priceLabel?: string; url: string }>;
   priceDisclaimer?: string;
   showEnquiry: boolean;
 }): string {
-  const parts = [body.reply.trim()];
-  for (const card of body.cards.slice(0, 3)) {
-    const lines = [
-      `• *${card.name}* — ${card.destination}`,
-      card.duration,
-      card.priceLabel,
-      `${SITE_URL}${card.url.startsWith("/") ? card.url : `/${card.url}`}`
-    ].filter(Boolean);
-    parts.push(lines.join("\n"));
+  if (body.cards.length > 0) {
+    return composeWhatsAppPackageReply(body.cards, SITE_URL);
   }
-  if (body.priceDisclaimer) parts.push(body.priceDisclaimer);
-  if (body.showEnquiry && body.cards.length === 0) parts.push("For a custom travel suggestion, please reply here with your destination, travel dates, number of travellers and approximate budget. Reply HUMAN to speak with our team.");
-  else if (body.showEnquiry) parts.push("For exact dates, hotel availability and a final quotation, our travel expert must confirm the details.");
-  return parts.join("\n\n").slice(0, 3500);
+  const parts = [body.reply.trim()];
+  if (body.showEnquiry) {
+    parts.push("To help our travel expert suggest the right package, please share your travel dates, number of travellers, preferred trip duration and pickup city. We will share the final quotation after you choose a package.");
+  }
+  return parts.filter(Boolean).join("\n\n").slice(0, 3500);
 }
 
 async function markProcessed(messageId: string): Promise<void> {
@@ -212,7 +209,8 @@ async function claimInbound(message: WhatsAppInboundMessage, conversationId: unk
 }
 
 async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
-  _id: unknown; waId: string; state: string; followUpConsent: string; serviceWindowExpiresAt?: Date | null;
+  _id: unknown; waId: string; leadId?: unknown; state: string; followUpConsent: string;
+  serviceWindowExpiresAt?: Date | null; recommendedPackages?: WhatsAppRecommendedPackage[];
 }): Promise<void> {
   const config = readWhatsAppConfig();
   const canSend = isWhatsAppSendReady(config) && config.phoneNumberId === message.phoneNumberId && isInsideWhatsAppServiceWindow(conversation.serviceWindowExpiresAt);
@@ -260,6 +258,72 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
     });
     await sendCommandAck("Thank you. You have opted in to up to two follow-up reminders about this enquiry. Reply STOP at any time to opt out.");
     return;
+  }
+
+  // Once a customer selects one of the packages we just recommended, hand the lead to the Owner for pricing.
+  if (conversation.state === "AI_ACTIVE" && canSend && conversation.recommendedPackages?.length) {
+    const selection = resolveWhatsAppPackageSelection(body, conversation.recommendedPackages);
+    if (selection.needsClarification) {
+      await sendCommandAck("Great! Which package would you like to choose? Please reply with the package name or its option number. Our travel expert will share the final quotation after your selection.");
+      return;
+    }
+    if (selection.selected) {
+      const publishedPackages = await getAllPackages({ maxTimeMS: 3000 });
+      const selectedPackage = publishedPackages.find((pkg) => pkg.slug === selection.selected!.slug);
+      if (selectedPackage) {
+        const now = new Date();
+        const leadId = conversation.leadId ? String(conversation.leadId) : "";
+        if (isObjectId(leadId)) {
+          const lead = await Lead.findById(leadId).select({ status: 1 });
+          await Lead.updateOne(
+            { _id: leadId },
+            {
+              $set: {
+                leadType: "JOURNEY",
+                journeySlug: selectedPackage.slug,
+                destination: selectedPackage.destination,
+                duration: selectedPackage.duration
+              },
+              $push: {
+                events: {
+                  at: now,
+                  type: "NOTE",
+                  actor: "whatsapp-ai",
+                  text: `Customer selected package: ${selectedPackage.name}. Owner pricing pending.`
+                }
+              }
+            }
+          );
+          if (lead && (lead.status === "NEW" || lead.status === "CONTACTED")) {
+            await updateLeadStatus(leadId, "QUALIFIED", { actor: "whatsapp-ai" });
+          }
+        }
+
+        await setConversationState(conversation._id, "HUMAN", "whatsapp-ai", "customer selected a package; owner pricing pending", true);
+        await WhatsAppConversation.updateOne(
+          { _id: conversation._id },
+          {
+            $set: {
+              salesStage: "OWNER_PRICING_PENDING",
+              selectedPackageSlug: selectedPackage.slug,
+              selectedPackageName: selectedPackage.name,
+              packageSelectedAt: now,
+              followUpConsent: "COMPLETED"
+            },
+            $unset: { nextFollowUpAt: 1, followUpLockedUntil: 1 }
+          }
+        );
+        const acknowledgement = `Thank you! I have noted your selection: ${selectedPackage.name}. Our travel expert will share the final quotation and booking details with you. The team will take over this conversation now.`;
+        try {
+          const sent = await sendWhatsAppText(config, message.from, acknowledgement);
+          await recordOutbound(conversation._id, sent.messageId, "AI", acknowledgement);
+          await WhatsAppConversation.updateOne({ _id: conversation._id }, { $set: { lastOutboundAt: now } });
+        } catch {
+          console.error("[whatsapp] package selection saved; customer acknowledgement could not be sent");
+        }
+        return;
+      }
+    }
   }
 
   // A paused or closed conversation may still send STOP, but never triggers a model call.
@@ -335,6 +399,13 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
         lastOutboundAt: now,
         lastAiActivityAt: now,
         ...(consentPromptDue ? { followUpConsent: "PENDING", consentPromptSentAt: now } : {}),
+        ...(turn.status === 200 && turn.body.cards.length > 0 ? {
+          salesStage: "PACKAGES_RECOMMENDED",
+          recommendedPackages: turn.body.cards.slice(0, 3).map((card) => ({
+            slug: card.slug, name: card.name, destination: card.destination, duration: card.duration,
+            ...(card.inclusions?.length ? { inclusions: card.inclusions.slice(0, 4) } : {})
+          }))
+        } : {}),
         ...(shouldHandoff ? { state: "HUMAN", lastHumanActivityAt: now } : {})
       },
       ...(shouldHandoff ? { $unset: { nextFollowUpAt: 1, followUpLockedUntil: 1 } } : {})
@@ -394,8 +465,10 @@ export async function processWhatsAppInbound(message: WhatsAppInboundMessage): P
         _id: latest._id,
         waId: latest.waId,
         state: latest.state,
+        leadId: latest.leadId,
         followUpConsent: latest.followUpConsent,
-        serviceWindowExpiresAt: latest.serviceWindowExpiresAt
+        serviceWindowExpiresAt: latest.serviceWindowExpiresAt,
+        recommendedPackages: latest.recommendedPackages ?? []
       });
     }
     await markProcessed(message.id);
@@ -444,6 +517,9 @@ export interface WhatsAppConversationSummary {
   leadId?: string;
   state: string;
   followUpConsent: string;
+  salesStage: string;
+  selectedPackageSlug?: string;
+  selectedPackageName?: string;
   lastInboundAt?: string;
   lastOutboundAt?: string;
   serviceWindowExpiresAt?: string;
@@ -482,6 +558,9 @@ export async function listWhatsAppConversations(): Promise<WhatsAppConversationS
     leadId: row.leadId ? String(row.leadId) : undefined,
     state: row.state,
     followUpConsent: row.followUpConsent,
+    salesStage: row.salesStage ?? "COLLECTING_REQUIREMENTS",
+    selectedPackageSlug: row.selectedPackageSlug ?? undefined,
+    selectedPackageName: row.selectedPackageName ?? undefined,
     lastInboundAt: row.lastInboundAt ? new Date(row.lastInboundAt).toISOString() : undefined,
     lastOutboundAt: row.lastOutboundAt ? new Date(row.lastOutboundAt).toISOString() : undefined,
     serviceWindowExpiresAt: row.serviceWindowExpiresAt ? new Date(row.serviceWindowExpiresAt).toISOString() : undefined,
