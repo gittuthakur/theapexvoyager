@@ -82,6 +82,7 @@ async function getOrCreateConversation(input: {
         $setOnInsert: {
           phoneNumberId: input.phoneNumberId,
           waId: input.waId,
+          ...(input.leadId ? { leadId: input.leadId } : {}),
           state: "AI_ACTIVE",
           followUpConsent: "UNKNOWN",
           followUpStep: 0,
@@ -214,7 +215,7 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
   _id: unknown; waId: string; state: string; followUpConsent: string; serviceWindowExpiresAt?: Date | null;
 }): Promise<void> {
   const config = readWhatsAppConfig();
-  const canSend = isWhatsAppSendReady(config) && isInsideWhatsAppServiceWindow(conversation.serviceWindowExpiresAt);
+  const canSend = isWhatsAppSendReady(config) && config.phoneNumberId === message.phoneNumberId && isInsideWhatsAppServiceWindow(conversation.serviceWindowExpiresAt);
   const body = message.text ?? "";
   const command = cleanCommand(body);
 
@@ -521,6 +522,7 @@ export async function sendDueWhatsAppFollowUps(now = new Date()): Promise<{ sent
   if (!isWhatsAppFollowUpReady(config)) return { sent: 0, skipped: 0, failed: 0 };
   await connectDB();
   const due = await WhatsAppConversation.find({
+    phoneNumberId: config.phoneNumberId,
     state: "AI_ACTIVE",
     followUpConsent: "OPTED_IN",
     nextFollowUpAt: { $lte: now },
@@ -533,6 +535,7 @@ export async function sendDueWhatsAppFollowUps(now = new Date()): Promise<{ sent
     const claimed = await WhatsAppConversation.findOneAndUpdate(
       {
         _id: candidate._id,
+        phoneNumberId: config.phoneNumberId,
         state: "AI_ACTIVE",
         followUpConsent: "OPTED_IN",
         nextFollowUpAt: { $lte: now },
