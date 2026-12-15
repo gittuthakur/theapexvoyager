@@ -69,7 +69,7 @@ function appIdFromSubscription(item: Record<string, unknown>): string {
 export async function POST(request: Request) {
   const config = readWhatsAppCloudConfig();
   const expected = process.env.WHATSAPP_DIAGNOSTIC_SECRET?.trim();
-  if (process.env.VERCEL_ENV === 'production' || !expected || !authorized(request, expected)) {
+  if (process.env.VERCEL_ENV !== 'preview' || !expected || !authorized(request, expected)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE });
   }
 
