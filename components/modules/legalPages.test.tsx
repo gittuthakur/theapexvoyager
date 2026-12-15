@@ -59,7 +59,7 @@ describe('User Data Deletion Instructions (/data-deletion)', () => {
   });
   it('covers website enquiries, Facebook/Instagram lead forms and the internal CRM', () => {
     const t = text(deletion);
-    for (const scope of ['Enquiries submitted on our website', 'Facebook Lead Ads and Instant Forms', 'Instagram Lead Ads and Instant Forms', 'private internal CRM']) expect(t).toContain(scope);
+    for (const scope of ['Enquiries submitted on our website', 'Facebook Lead Ads and Instant Forms', 'Instagram Lead Ads and Instant Forms', 'WhatsApp messages sent directly to our business number', 'private internal CRM']) expect(t).toContain(scope);
   });
   it('gives the deletion contact, what to include, and the exact 30-day aim', () => {
     const t = text(deletion);
