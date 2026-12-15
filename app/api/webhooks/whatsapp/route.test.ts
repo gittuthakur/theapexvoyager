@@ -83,7 +83,7 @@ describe("WhatsApp Cloud API webhook route", () => {
   it("rejects oversized bodies before parsing or database work", async () => {
     const large = "x".repeat(64_001);
     const response = await POST(new Request("https://example.test/api/webhooks/whatsapp", {
-      method: "POST", headers: { "Content-Length": String(large.length) }, body: large
+      method: "POST", headers: {}, body: large
     }));
     expect(response.status).toBe(413);
     expect(processMocks.inbound).not.toHaveBeenCalled();
