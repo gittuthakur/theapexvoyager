@@ -251,6 +251,9 @@ export async function processWhatsAppInbound(input: {
 
     if (conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
       conversation.nextFollowUpAt = undefined;
+      if (isNewInbound && conversation.leadId && text) {
+        await syncLead(conversation.leadId, {}, 'Customer message after handoff: ' + text, 'whatsapp-customer', 'WHATSAPP_MESSAGE');
+      }
       await conversation.save();
       await finishInbound(input.id, 'SENT');
       return 'ignored';
