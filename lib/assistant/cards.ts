@@ -28,7 +28,7 @@ const MAX_ITINERARY_CHARS = 180;
 
 function cleanText(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
-  const text = value.replace(/[\\u0000-\\u001F\\u007F]/g, " ").replace(/\\s+/g, " ").trim();
+  const text = value.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
   return text ? text.slice(0, max) : undefined;
 }
 
