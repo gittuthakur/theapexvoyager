@@ -16,13 +16,10 @@ export interface WhatsAppConversationDocument extends Document {
   selectedPackageSlug?: string;
   lastInboundAt?: Date;
   lastInboundMessageId?: string;
-  lastInboundMessageId?: string;
   lastOutboundAt?: Date;
   serviceWindowExpiresAt?: Date;
   followUpStep: number;
   nextFollowUpAt?: Date;
-  followUpLockToken?: string;
-  followUpLockedUntil?: Date;
   followUpLockToken?: string;
   followUpLockedUntil?: Date;
   optedOut: boolean;
@@ -55,13 +52,10 @@ const ConversationSchema = new Schema<WhatsAppConversationDocument>({
   selectedPackageSlug: { type: String, maxlength: 200 },
   lastInboundAt: { type: Date },
   lastInboundMessageId: { type: String, maxlength: 200 },
-  lastInboundMessageId: { type: String, maxlength: 200 },
   lastOutboundAt: { type: Date },
   serviceWindowExpiresAt: { type: Date },
   followUpStep: { type: Number, min: 0, max: 2, default: 0 },
   nextFollowUpAt: { type: Date },
-  followUpLockToken: { type: String, maxlength: 64 },
-  followUpLockedUntil: { type: Date },
   followUpLockToken: { type: String, maxlength: 64 },
   followUpLockedUntil: { type: Date },
   optedOut: { type: Boolean, default: false }
