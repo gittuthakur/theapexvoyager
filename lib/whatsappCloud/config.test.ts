@@ -26,6 +26,11 @@ describe('WhatsApp Cloud API configuration', () => {
     expect(isWhatsAppSendingReady(noToken)).toBe(false);
   });
 
+  it('prefers a WhatsApp-specific app secret over the shared Meta Leads secret', () => {
+    const config = readWhatsAppCloudConfig({ ...values, WHATSAPP_META_APP_SECRET: 'whatsapp-specific-app-secret' });
+    expect(config.appSecret).toBe('whatsapp-specific-app-secret');
+  });
+
   it('uses the configured Graph API version only when it matches the version format', () => {
     expect(readWhatsAppCloudConfig(values).graphVersion).toBe('v27.0');
     expect(readWhatsAppCloudConfig({ ...values, WHATSAPP_GRAPH_API_VERSION: 'https://evil.example' }).graphVersion).toBe('v27.0');
