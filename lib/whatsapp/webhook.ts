@@ -35,7 +35,7 @@ const phone = (value: unknown): value is string =>
   typeof value === "string" && /^\d{7,15}$/.test(value);
 
 const messageId = (value: unknown): value is string =>
-  typeof value === "string" && /^wamid\.[A-Za-z0-9_-]{10,220}$/.test(value);
+  typeof value === "string" && /^wamid\.[A-Za-z0-9+\/=_-]{10,240}$/.test(value);
 
 function eventDate(value: unknown): Date | null {
   if (typeof value !== "string" || !/^\d{10,13}$/.test(value)) return null;
