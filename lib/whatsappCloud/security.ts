@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export const MAX_WHATSAPP_WEBHOOK_BYTES = 256_000;
 
-export async function readBoundedRawBody(request: Request, maxBytes = MAX_WHATSAPP_WEBHOOK_BYTES): Promise<string | null> {
+export async function readBoundedRawBody(request: Request, maxBytes = MAX_WHATSAPP_WEBHOOK_BYTES): Promise<Uint8Array | null> {
   const declared = Number(request.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxBytes) return null;
   const reader = request.body?.getReader();
@@ -30,13 +30,13 @@ export async function readBoundedRawBody(request: Request, maxBytes = MAX_WHATSA
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
 
-export function verifyWhatsAppSignature(rawBody: string, signature: string | null, appSecret: string): boolean {
+export function verifyWhatsAppSignature(rawBody: string | Uint8Array, signature: string | null, appSecret: string): boolean {
   if (!signature || !/^sha256=[a-f0-9]{64}$/i.test(signature)) return false;
   const expected = 'sha256=' + createHmac('sha256', appSecret).update(rawBody, 'utf8').digest('hex');
-  const suppliedBytes = Buffer.from(signature, 'utf8');
+  const suppliedBytes = Buffer.from(signature.toLowerCase(), 'utf8');
   const expectedBytes = Buffer.from(expected, 'utf8');
   return suppliedBytes.length === expectedBytes.length && timingSafeEqual(suppliedBytes, expectedBytes);
 }
