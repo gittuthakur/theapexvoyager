@@ -11,6 +11,9 @@ const one: WhatsAppRecommendedPackage = {
   name: "Kinnaur–Spiti Expedition",
   destination: "Kinnaur and Spiti",
   duration: "7 nights / 8 days",
+  shortDescription: "Explore the high-altitude Himalayan valleys.",
+  highlights: ["Keylong", "Kaza", "Tabo"],
+  itinerary: [{ day: 1, title: "Shimla to Kalpa", description: "Drive through the Sutlej valley." }],
   inclusions: ["Accommodation", "Local transport"]
 };
 const two: WhatsAppRecommendedPackage = {
@@ -73,6 +76,9 @@ describe("WhatsApp package reply", () => {
     const reply = composeWhatsAppPackageReply([one], "https://www.theapexvoyager.in/");
     expect(reply).toContain(one.name);
     expect(reply).toContain("Accommodation");
+    expect(reply).toContain("Explore the high-altitude Himalayan valleys");
+    expect(reply).toContain("Highlights: Keylong; Kaza; Tabo");
+    expect(reply).toContain("Day 1: Shimla to Kalpa");
     expect(reply).toContain("/journeys/kinnaur-spiti-expedition");
     expect(reply).toContain("final quotation");
     expect(reply).not.toMatch(/₹|\bINR\b|\bRs\.?\s*\d|\d+\s*\/-/i);
