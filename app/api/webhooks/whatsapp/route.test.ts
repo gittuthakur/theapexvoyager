@@ -91,10 +91,16 @@ describe("WhatsApp Cloud API webhook route", () => {
 
   it("acknowledges already processed duplicate deliveries without sending twice", async () => {
     processMocks.inbound.mockResolvedValueOnce("duplicate");
-    const raw = JSON.stringify({ ...payload, entry: [payload.entry[0]] });
+    const inboundOnly = {
+      object: payload.object,
+      entry: [{ changes: [payload.entry[0].changes[0]] }]
+    };
+    const raw = JSON.stringify(inboundOnly);
     const response = await POST(signedRequest(raw));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ received: true, duplicates: 1, processed: 0 });
+    expect(processMocks.inbound).toHaveBeenCalledTimes(1);
+    expect(processMocks.echo).not.toHaveBeenCalled();
   });
 
   it("rejects oversized bodies before parsing or database work", async () => {
