@@ -4,7 +4,7 @@
 
 - Meta WhatsApp Cloud API webhook at \`/api/webhooks/whatsapp\` with GET verification and HMAC SHA-256 request-signature validation.
 - Incoming customer chats are recorded as \`WHATSAPP_CHAT\` leads in the existing CRM (source \`whatsapp\`); existing leads are not rewritten or merged.
-- The existing AI Travel Assistant and its MongoDB daily usage cap are reused. It asks for destination, month, trip length, travellers and indicative budget, then only lists published Journeys returned from MongoDB.
+- WhatsApp has its own `WHATSAPP_AI_MODE` feature flag, so enabling WhatsApp AI does not switch on the homepage/journey-page AI widget. It reuses the existing OpenAI configuration and MongoDB daily usage counter. It asks for destination, month, trip length, travellers and indicative budget, then only lists published Journeys returned from MongoDB.
 - WhatsApp package messages omit all prices and inclusions. After a customer chooses an offered package, the CRM lead is marked QUALIFIED and the bot hands off for manual availability/quotation.
 - Two text reminders are eligible at about 2 hours and 8 hours after the latest customer message. They are sent only while the 24-hour customer-service window remains open. There is no template-based messaging outside that window.
 - STOP / UNSUBSCRIBE / CANCEL / END / QUIT / PAUSE disables further automated follow-ups for that customer. START / RESUME opts the conversation back in.
@@ -12,7 +12,7 @@
 
 ## Required Vercel environment variables
 
-Set these as server-side Production variables on the Vercel project:
+Set these as server-side variables on the Vercel project. Start with Preview variables scoped to `feat/whatsapp-ai-assistant`; use a test phone number and a temporary token there. Do not add the real business number or enable Production until Preview passes:
 
 - \`META_APP_SECRET\`: Meta App Secret used to validate the webhook signature. The same value may also be used by the existing Meta Lead Ads webhook.
 - \`WHATSAPP_CLOUD_API_TOKEN\`: permanent system-user access token with WhatsApp messaging permission.
