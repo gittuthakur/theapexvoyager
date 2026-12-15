@@ -28,7 +28,7 @@ export function resolveWhatsAppPackageSelection(
   if (!message.trim() || recommended.length === 0) return { needsClarification: false };
 
   const normalized = normalizeText(message);
-  if (/\\b(?:not this|not interested|do not want|don t want|don't want|no thanks|instead|another|different|more options|show options|nahi chahiye|nahin chahiye|नहीं चाहिए|दूसरा|दूसरी)\\b/.test(normalized)) {
+  if (/\b(?:not this|not interested|do not want|don t want|don't want|no thanks|instead|another|different|more options|show options|nahi chahiye|nahin chahiye|नहीं चाहिए|दूसरा|दूसरी)\b/.test(normalized)) {
     return { needsClarification: false };
   }
   const selectionVerb = /\b(?:choose|select|book|take|prefer|want|go with|finalize|interested in|le lo|chahiye|pasand|final kar|चुनना|चुनता|चुनती|लेना|चाहिए)\b/.test(normalized);
@@ -53,7 +53,7 @@ export function resolveWhatsAppPackageSelection(
     return { needsClarification: false };
   }
 
-  const affirmative = /^(?:(?:yes|yeah|yep|ok|okay|sure|haan|han|ha|ji)\\s+)?(?:interested|this one|that one|i want this|i choose this|choose this|select this|book this|go with this|i will take it|we will take it|finalize this|haan|han|ha|ji haan|theek hai|thik hai|ye wala|yeh wala|yahi|yahi wala|isi ko|pasand hai|final kar do|mujhe ye package chahiye|mujhe yahi chahiye|ye package chahiye|le lenge|yeh lena hai|ले लेंगे|यही|हाँ|हां|जी हाँ|ठीक है|यही वाला|इसी को)$/.test(normalized);
+  const affirmative = /^(?:(?:yes|yeah|yep|ok|okay|sure|haan|han|ha|ji)\s+)?(?:interested|this one|that one|i want this|i choose this|choose this|select this|book this|go with this|i will take it|we will take it|finalize this|haan|han|ha|ji haan|theek hai|thik hai|ye wala|yeh wala|yahi|yahi wala|isi ko|pasand hai|final kar do|mujhe ye package chahiye|mujhe yahi chahiye|ye package chahiye|le lenge|yeh lena hai|ले लेंगे|यही|हाँ|हां|जी हाँ|ठीक है|यही वाला|इसी को)$/.test(normalized);
   if (!affirmative) return { needsClarification: false };
   return recommended.length === 1
     ? { selected: recommended[0], needsClarification: false }
