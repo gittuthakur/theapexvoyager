@@ -30,7 +30,7 @@ async function ensureWhatsAppIndexes(): Promise<void> {
   await indexesReady;
 }
 const FOLLOWUP_PERMISSION_PROMPT =
-  "May we send up to two follow-up reminders about this travel enquiry? Reply YES to consent or NO to decline. Reply STOP at any time to opt out.";
+  "Would you like up to two follow-up reminders about this travel enquiry? Reply FOLLOWUP YES to consent or FOLLOWUP NO to decline. Reply STOP at any time to opt out. You can select a package by replying with its name or option number.";
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://www.theapexvoyager.in").replace(/\/$/, "");
 
 type InboundResult = "processed" | "duplicate" | "busy" | "ignored";
@@ -242,7 +242,7 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
     return;
   }
 
-  if (conversation.followUpConsent === "PENDING" && commandIs(command, "NO", "NAHI", "N", "नहीं", "नही", "ना")) {
+  if (conversation.followUpConsent === "PENDING" && (commandIs(command, "FOLLOWUP NO", "NO FOLLOWUP", "REMINDER NO") || (!conversation.recommendedPackages?.length && commandIs(command, "NO", "NAHI", "N", "नहीं", "नही", "ना")))) {
     await WhatsAppConversation.updateOne({ _id: conversation._id }, {
       $set: { followUpConsent: "OPTED_OUT", consentRecordedAt: new Date() },
       $unset: { nextFollowUpAt: 1, followUpLockedUntil: 1 }
@@ -251,7 +251,7 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
     return;
   }
 
-  if (conversation.followUpConsent === "PENDING" && commandIs(command, "YES", "Y", "HAAN", "HA", "हाँ", "हां", "जी हाँ")) {
+  if (conversation.followUpConsent === "PENDING" && (commandIs(command, "FOLLOWUP YES", "YES FOLLOWUP", "REMINDER YES") || (!conversation.recommendedPackages?.length && commandIs(command, "YES", "Y", "HAAN", "HA", "हाँ", "हां", "जी हाँ")))) {
     const now = new Date();
     await WhatsAppConversation.updateOne({ _id: conversation._id }, {
       $set: { followUpConsent: "OPTED_IN", consentRecordedAt: now, followUpStep: 0, nextFollowUpAt: new Date(now.getTime() + 24 * 60 * 60 * 1000) }
@@ -407,7 +407,10 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
         ...(recommendedPackagesForReply.length > 0 ? {
           salesStage: "PACKAGES_RECOMMENDED",
           recommendedPackages: recommendedPackagesForReply
-        } : {}),
+        } : (/(?:more options|another option|different package|show me options|aur options|dusra package|दूसरा पैकेज|और विकल्प)/i.test(body) ? {
+          salesStage: "COLLECTING_REQUIREMENTS",
+          recommendedPackages: []
+        } : {})),
         ...(shouldHandoff ? { state: "HUMAN", lastHumanActivityAt: now } : {})
       },
       ...(shouldHandoff ? { $unset: { nextFollowUpAt: 1, followUpLockedUntil: 1 } } : {})
