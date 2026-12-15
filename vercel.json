@@ -12,5 +12,14 @@
       "path": "/api/cron/agent-team",
       "schedule": "0 5 * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "whatsapp-followup-reminders": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Kolkata",
+      "jitter": 15,
+      "path": "/api/cron/whatsapp-followups",
+      "requestMethod": "POST"
+    }
+  }
 }
