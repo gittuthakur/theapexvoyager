@@ -14,7 +14,7 @@ export function readWhatsAppCloudConfig(env: Readonly<Record<string, string | un
   const accessToken = env.WHATSAPP_CLOUD_API_TOKEN?.trim();
   const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID?.trim();
   const webhookVerifyToken = env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim();
-  const appSecret = env.META_APP_SECRET?.trim();
+  const appSecret = (env.WHATSAPP_META_APP_SECRET ?? env.META_APP_SECRET)?.trim();
   const requestedVersion = env.WHATSAPP_GRAPH_API_VERSION?.trim() ?? '';
   return {
     enabled: env.WHATSAPP_AUTOREPLY_ENABLED?.trim() === 'true',
