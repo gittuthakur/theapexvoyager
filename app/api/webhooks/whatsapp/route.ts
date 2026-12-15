@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { readWhatsAppCloudConfig, isWhatsAppWebhookConfigured, isWhatsAppSendingReady } from '@/lib/whatsappCloud/config';
-import { extractWhatsAppMessages, MAX_WHATSAPP_WEBHOOK_BYTES, verifyWhatsAppSignature } from '@/lib/whatsappCloud/security';
+import { extractWhatsAppMessages, readBoundedRawBody, verifyWhatsAppSignature } from '@/lib/whatsappCloud/security';
 import { processWhatsAppInbound } from '@/services/whatsapp/whatsapp.service';
 
 export const dynamic = 'force-dynamic';
@@ -24,10 +24,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const config = readWhatsAppCloudConfig();
   if (!isWhatsAppWebhookConfigured(config)) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
-  const raw = await request.text();
-  if (Buffer.byteLength(raw, 'utf8') > MAX_WHATSAPP_WEBHOOK_BYTES) {
-    return NextResponse.json({ error: 'Payload too large' }, { status: 413, headers: NO_STORE });
-  }
+  const raw = await readBoundedRawBody(request);
+  if (raw === null) return NextResponse.json({ error: 'Payload too large or unreadable' }, { status: 413, headers: NO_STORE });
   if (!verifyWhatsAppSignature(raw, request.headers.get('x-hub-signature-256'), config.appSecret!)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE });
   }
