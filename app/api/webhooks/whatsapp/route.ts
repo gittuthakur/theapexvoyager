@@ -31,7 +31,8 @@ export async function POST(request: Request) {
   }
   let payload: unknown;
   try {
-    payload = JSON.parse(raw);
+    const rawText = new TextDecoder('utf-8', { fatal: true }).decode(raw);
+    payload = JSON.parse(rawText);
   } catch {
     return NextResponse.json({ error: 'Invalid payload' }, { status: 400, headers: NO_STORE });
   }
