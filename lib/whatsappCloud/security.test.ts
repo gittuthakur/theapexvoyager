@@ -17,7 +17,7 @@ describe('WhatsApp webhook security', () => {
   it('reads a body only while it stays within the byte limit', async () => {
     const ok = await readBoundedRawBody(new Request('https://example.test', { method: 'POST', body: '{"ok":true}' }), 32);
     const tooLarge = await readBoundedRawBody(new Request('https://example.test', { method: 'POST', body: 'x'.repeat(40) }), 32);
-    expect(ok).toBe('{"ok":true}');
+    expect(ok && new TextDecoder().decode(ok)).toBe('{"ok":true}');
     expect(tooLarge).toBeNull();
   });
 
