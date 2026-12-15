@@ -20,6 +20,20 @@ const WhatsAppConversationSchema = new Schema({
   nextFollowUpAt: { type: Date },
   followUpLockedUntil: { type: Date },
   followUpStep: { type: Number, min: 0, max: 2, default: 0, required: true },
+  salesStage: { type: String, enum: ["COLLECTING_REQUIREMENTS", "PACKAGES_RECOMMENDED", "OWNER_PRICING_PENDING"], default: "COLLECTING_REQUIREMENTS", required: true },
+  recommendedPackages: {
+    type: [new Schema({
+      slug: { type: String, required: true, maxlength: 200 },
+      name: { type: String, required: true, maxlength: 200 },
+      destination: { type: String, required: true, maxlength: 200 },
+      duration: { type: String, required: true, maxlength: 80 },
+      inclusions: [{ type: String, maxlength: 140 }]
+    }, { _id: false })],
+    default: []
+  },
+  selectedPackageSlug: { type: String, maxlength: 200 },
+  selectedPackageName: { type: String, maxlength: 200 },
+  packageSelectedAt: { type: Date },
   lastHumanActivityAt: { type: Date },
   lastAiActivityAt: { type: Date },
   closedAt: { type: Date },
