@@ -49,7 +49,8 @@ The parser records customer text messages and Business App message echoes. Statu
 - The first response asks permission for up to two enquiry follow-ups. Only an explicit `YES` opts the customer in; `NO`, `STOP`, `UNSUBSCRIBE`, `BAND` or `NAHI` opts out. STOP is always honoured.
 - The first reminder is scheduled 24 hours after the customer's latest message; the second is scheduled 48 hours after the latest message once the first reminder has been sent. Every new customer message resets the waiting period. The daily scheduled run caps processing at 3 due conversations to stay within a short server execution budget. No consent means no proactive message.
 - `HUMAN` switches a conversation to human takeover. A message sent from the Business App also pauses AI. The internal owner action can later resume or close the conversation.
-- The assistant only uses published journeys and stored indicative starting prices. It never confirms availability, bookings, payment, refunds or supplier rates.
+- The WhatsApp assistant recommends only published journeys and displays verified package names, destinations, durations, inclusions and journey links. WhatsApp replies intentionally omit all prices; the Owner shares final pricing after the customer selects a package.
+- A clear selection of a recommended package is saved to the CRM lead (journey slug, destination and duration), marks the lead QUALIFIED when it is NEW or CONTACTED, sets the conversation to OWNER_PRICING_PENDING, cancels proactive reminders and pauses AI for human takeover. Ambiguous selections ask the customer to choose by package name or option number.
 - Payment, booking confirmation, complaint, refund and cancellation requests require a person.
 - Text-only initial release: no media is downloaded or interpreted. Ask the customer to type the request.
 - Message text is retained for 90 days by the WhatsApp message collection TTL index; the conversation record retains consent and state metadata.
