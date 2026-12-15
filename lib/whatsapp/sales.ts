@@ -11,6 +11,11 @@ export interface WhatsAppPackageSelection {
   needsClarification: boolean;
 }
 
+/** Price and quotation questions must never be mistaken for an affirmative package selection. */
+export function isWhatsAppPricingQuestion(message: string): boolean {
+  return /\\b(?:price|pricing|cost|rate|how much|quotation|quote|kitna|kitne|kitni|daam|dam|kimat)\\b|कीमत|दाम|कितना|कितने|कितनी/i.test(message);
+}
+
 function normalizeText(value: string): string {
   return value
     .toLocaleLowerCase("en-IN")
