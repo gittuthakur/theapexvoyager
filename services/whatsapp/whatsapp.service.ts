@@ -341,6 +341,11 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
     return;
   }
 
+  if (/\b(?:price|pricing|cost|rate|how much|quotation|quote|kitna|kitne|kitni|daam|dam|kimat)\b|कीमत|दाम|कितना|कितने|कितनी/i.test(body)) {
+    await sendCommandAck("I can help you shortlist the right travel package first. Please tell me your preferred destination, travel dates, number of travellers and trip duration. Our travel expert will share the final quotation after you choose a package.");
+    return;
+  }
+
   const assistantConfig = readAssistantConfig();
   if (!isAssistantReady(assistantConfig)) {
     await setConversationState(conversation._id, "HUMAN", "system", "AI assistant is not configured", true);
