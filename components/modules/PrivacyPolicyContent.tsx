@@ -79,7 +79,12 @@ const SECTIONS: Section[] = [
         You may choose to communicate with The Apex Voyager India over WhatsApp using the number listed on our website.
         Information you share with us this way is used only to assist with your enquiry or booking, in the same
         way as information shared by phone or email. We do not access any information from your WhatsApp account
-        beyond what you choose to send us directly.
+        beyond what you choose to send us directly. When our WhatsApp AI assistant is enabled, messages you send
+        to our business number may be processed by an AI service to prepare an automated response using our published
+        travel information and may be stored in our private CRM for authorised team members to review and continue
+        your enquiry. The assistant does not confirm bookings, availability, payments or refunds. You can ask for a
+        person at any time by replying HUMAN. We ask for your separate permission before sending up to two enquiry
+        follow-up reminders; reply STOP at any time to opt out.
       </p>
     )
   },
@@ -134,7 +139,9 @@ const SECTIONS: Section[] = [
         We use hosting, database and email providers to operate the website and handle enquiries. Travel details
         needed to arrange a requested service may be shared with the relevant accommodation or transport provider.
         Google and Meta receive information through the advertising technologies described above and process it
-        under their own privacy policies. Opening WhatsApp takes you to a separate service governed by its own terms.
+        under their own privacy policies. When the WhatsApp AI assistant is enabled, WhatsApp message content needed
+        to answer your enquiry may be processed by our AI model provider. We do not send your entire WhatsApp account
+        history to that provider. Opening WhatsApp takes you to a separate service governed by its own terms.
       </p>
     )
   },
@@ -165,7 +172,12 @@ const SECTIONS: Section[] = [
           <li>resolving disputes</li>
         </ul>
         <p>
-          When information is no longer needed for these purposes, it may be securely deleted or anonymised, subject to
+          When the WhatsApp AI assistant is enabled, WhatsApp message text retained in our private CRM is automatically
+          deleted after up to 90 days. Related lead and conversation metadata may be kept for as long as reasonably
+          necessary to manage the enquiry, any requested travel service, customer support and applicable record-keeping.
+        </p>
+        <p>
+          When other information is no longer needed for these purposes, it may be securely deleted or anonymised, subject to
           any legitimate legal and record-keeping obligations.
         </p>
       </div>
@@ -212,7 +224,7 @@ export default function PrivacyPolicyContent() {
             when you explore our website, enquire about a journey, or communicate with our travel team.
           </p>
           <p className="text-xs text-slate-400">
-            Last updated: 5 October 2026
+            Last updated: 15 December 2026
           </p>
         </section>
 
