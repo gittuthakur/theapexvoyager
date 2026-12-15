@@ -80,6 +80,22 @@ describe("WhatsApp Cloud API webhook route", () => {
     expect(await response.json()).toMatchObject({ received: true, processed: 2, duplicates: 0 });
   });
 
+  it("returns a retryable status when a duplicate delivery is still processing", async () => {
+    processMocks.inbound.mockResolvedValueOnce("busy");
+    const raw = JSON.stringify({ ...payload, entry: [payload.entry[0]] });
+    const response = await POST(signedRequest(raw));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ received: false, retry: true });
+  });
+
+  it("acknowledges already processed duplicate deliveries without sending twice", async () => {
+    processMocks.inbound.mockResolvedValueOnce("duplicate");
+    const raw = JSON.stringify({ ...payload, entry: [payload.entry[0]] });
+    const response = await POST(signedRequest(raw));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ received: true, duplicates: 1, processed: 0 });
+  });
+
   it("rejects oversized bodies before parsing or database work", async () => {
     const large = "x".repeat(64_001);
     const response = await POST(new Request("https://example.test/api/webhooks/whatsapp", {
