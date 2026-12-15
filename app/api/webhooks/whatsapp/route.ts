@@ -68,17 +68,20 @@ export async function POST(request: Request) {
   }
   const parsed = parseWhatsAppWebhook(body);
   if (!parsed.ok) return NextResponse.json({ error: "Invalid payload" }, { status: 400, headers: noStore });
+  if (!config.phoneNumberId) return NextResponse.json({ error: "WhatsApp number not configured" }, { status: 503, headers: noStore });
 
   let processed = 0;
   let duplicates = 0;
   try {
     for (const message of parsed.messages) {
+      if (message.phoneNumberId !== config.phoneNumberId) continue;
       const result = await processWhatsAppInbound(message);
       if (result === "processed") processed += 1;
       else if (result === "duplicate") duplicates += 1;
       else if (result === "busy") throw new Error("WhatsApp webhook message is still processing");
     }
     for (const echo of parsed.echoes) {
+      if (echo.phoneNumberId !== config.phoneNumberId) continue;
       await processWhatsAppBusinessAppEcho(echo);
       processed += 1;
     }
