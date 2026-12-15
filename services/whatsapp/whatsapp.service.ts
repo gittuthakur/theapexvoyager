@@ -4,7 +4,7 @@ import { WhatsAppConversation } from "@/models/WhatsAppConversation";
 import { WhatsAppMessage } from "@/models/WhatsAppMessage";
 import { normalizePhone } from "@/lib/leads";
 import { captureLead, updateLeadStatus } from "@/services/leads/lead.service";
-import { composeWhatsAppPackageReply, resolveWhatsAppPackageSelection, type WhatsAppRecommendedPackage } from "@/lib/whatsapp/sales";
+import { composeWhatsAppPackageReply, isWhatsAppPricingQuestion, resolveWhatsAppPackageSelection, type WhatsAppRecommendedPackage } from "@/lib/whatsapp/sales";
 import { readAssistantConfig, isAssistantReady } from "@/lib/assistant/config";
 import { reserveRequest, recordTokens } from "@/lib/assistant/budget";
 import { callAssistantModel } from "@/lib/assistant/openai";
@@ -260,6 +260,11 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
     return;
   }
 
+  if (isWhatsAppPricingQuestion(body)) {
+    await sendCommandAck("I can help you shortlist the right travel package first. Please tell me your preferred destination, travel dates, number of travellers and trip duration. Our travel expert will share the final quotation after you choose a package.");
+    return;
+  }
+
   // Once a customer selects one of the packages we just recommended, hand the lead to the Owner for pricing.
   if (conversation.state === "AI_ACTIVE" && canSend && conversation.recommendedPackages?.length) {
     const selection = resolveWhatsAppPackageSelection(body, conversation.recommendedPackages);
@@ -338,11 +343,6 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
   if (needsHuman(body)) {
     await setConversationState(conversation._id, "HUMAN", "system", "message requires staff handling", true);
     await sendCommandAck("Thanks for explaining. This needs confirmation by our travel team, so I have paused the AI assistant and passed the conversation to a person. They will reply here.");
-    return;
-  }
-
-  if (/\b(?:price|pricing|cost|rate|how much|quotation|quote|kitna|kitne|kitni|daam|dam|kimat)\b|कीमत|दाम|कितना|कितने|कितनी/i.test(body)) {
-    await sendCommandAck("I can help you shortlist the right travel package first. Please tell me your preferred destination, travel dates, number of travellers and trip duration. Our travel expert will share the final quotation after you choose a package.");
     return;
   }
 
