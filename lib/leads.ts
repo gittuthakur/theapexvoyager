@@ -13,7 +13,7 @@ export const LEAD_STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'QUOTE_SENT', 'FO
 export const LEAD_PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
 /** WHATSAPP_CLICK = a click that opened WhatsApp with no contact details captured;
  *  FORM_SUBMITTED = a real enquiry form; MANUAL = entered by staff. */
-export const CAPTURE_KINDS = ['FORM_SUBMITTED', 'WHATSAPP_CLICK', 'MANUAL', 'META_LEAD_AD'] as const;
+export const CAPTURE_KINDS = ['FORM_SUBMITTED', 'WHATSAPP_CLICK', 'WHATSAPP_CHAT', 'MANUAL', 'META_LEAD_AD'] as const;
 
 export type LeadSource = (typeof LEAD_SOURCES)[number];
 export type LeadType = (typeof LEAD_TYPES)[number];
@@ -175,7 +175,7 @@ export function validateLeadInput(raw: unknown, options: { allowMeta?: boolean; 
   if (priority !== undefined && !LEAD_PRIORITIES.includes(priority)) return { ok: false, error: 'Invalid priority' };
 
   const name = clean(r.name, 200);
-  const nameOptional = captureKind === 'WHATSAPP_CLICK' || captureKind === 'META_LEAD_AD';
+  const nameOptional = captureKind === 'WHATSAPP_CLICK' || captureKind === 'WHATSAPP_CHAT' || captureKind === 'META_LEAD_AD';
   if (!name && !nameOptional) return { ok: false, error: 'Name is required' };
 
   const phone = r.phone === undefined || r.phone === '' ? undefined : normalizePhone(r.phone);
@@ -278,7 +278,7 @@ export function sortLeads<T extends { status: LeadStatus; nextFollowUpAt?: Date 
 
 export interface LeadEvent {
   at: Date;
-  type: 'CREATED' | 'BOOKING_REFERENCE_SET' | 'BOOKING_REFERENCE_CHANGED' | 'STATUS_CHANGE' | 'NOTE' | 'FOLLOW_UP_SET' | 'CONTACTED' | 'PRIORITY_CHANGE' | 'QUOTE_UPDATED' | 'ASSIGNED' | 'REPEAT_ENQUIRY' | 'DUPLICATE_OF' | 'AI_ANALYSIS';
+  type: 'CREATED' | 'BOOKING_REFERENCE_SET' | 'BOOKING_REFERENCE_CHANGED' | 'STATUS_CHANGE' | 'NOTE' | 'FOLLOW_UP_SET' | 'CONTACTED' | 'PRIORITY_CHANGE' | 'QUOTE_UPDATED' | 'ASSIGNED' | 'REPEAT_ENQUIRY' | 'DUPLICATE_OF' | 'AI_ANALYSIS' | 'WHATSAPP_ASSISTANT';
   actor: string;
   text?: string;
   from?: string;
