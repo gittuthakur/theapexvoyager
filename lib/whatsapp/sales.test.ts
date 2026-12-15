@@ -41,6 +41,8 @@ describe("WhatsApp package selection", () => {
   it("accepts exact package name but not an information question about the name", () => {
     expect(resolveWhatsAppPackageSelection("Kinnaur–Spiti Expedition", [one]).selected?.slug).toBe(one.slug);
     expect(resolveWhatsAppPackageSelection("what is included in Kinnaur–Spiti Expedition?", [one])).toEqual({ needsClarification: false });
+    expect(resolveWhatsAppPackageSelection("I want details for Kinnaur–Spiti Expedition", [one])).toEqual({ needsClarification: false });
+    expect(resolveWhatsAppPackageSelection("I choose Kinnaur–Spiti Expedition", [one]).selected?.slug).toBe(one.slug);
   });
 
   it("does not select a package when the customer rejects it", () => {
