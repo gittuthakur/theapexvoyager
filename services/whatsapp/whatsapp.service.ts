@@ -2,7 +2,8 @@ import { connectDB } from '@/lib/mongodb';
 import { readWhatsAppCloudConfig, isWhatsAppSendingReady } from '@/lib/whatsappCloud/config';
 import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
 import { parseChatRequest, type ChatMessage } from '@/lib/assistant/schema';
-import { isAssistantReady, readAssistantConfig } from '@/lib/assistant/config';
+import { isAssistantReady } from '@/lib/assistant/config';
+import { readWhatsAppAssistantConfig } from '@/lib/whatsappCloud/assistantConfig';
 import { reserveRequest, recordTokens } from '@/lib/assistant/budget';
 import { callAssistantModel } from '@/lib/assistant/openai';
 import { runAssistantTurn } from '@/lib/assistant/turn';
@@ -94,7 +95,7 @@ interface AssistantAnswer {
 }
 
 async function askAssistant(history: WhatsAppConversationDocument['history']): Promise<AssistantAnswer> {
-  const config = readAssistantConfig();
+  const config = readWhatsAppAssistantConfig();
   if (!isAssistantReady(config)) {
     return {
       text: 'Namaste! The Apex Voyager se sampark karne ke liye dhanyavaad. Aap Himachal, Spiti, Kinnaur, Manali, Kashmir ya Uttarakhand mein kahan jana chahte hain? Saath mein travel month aur travellers ki sankhya bata dein.',
