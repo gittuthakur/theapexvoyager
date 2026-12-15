@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
 function authorized(request: Request, expected: string): boolean {
-  const supplied = request.headers.get('authorization')?.replace(/^Bearer\\s+/i, '') ?? '';
+  const supplied = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? '';
   if (!supplied || supplied.length !== expected.length) return false;
   return timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
 }
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
 
   const wabaId = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim();
   const appId = process.env.WHATSAPP_META_APP_ID?.trim();
-  if (!config.accessToken || !config.phoneNumberId || !wabaId || !/^\\d{5,30}$/.test(wabaId) ||
+  if (!config.accessToken || !config.phoneNumberId || !wabaId || !/^\d{5,30}$/.test(wabaId) ||
       !appId || !/^\\d{5,30}$/.test(appId)) {
     return NextResponse.json({
       error: 'Missing WhatsApp Cloud configuration',
