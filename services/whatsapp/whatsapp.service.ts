@@ -386,6 +386,9 @@ async function replyToInbound(message: WhatsAppInboundMessage, conversation: {
       outgoing = composeReply(turn.body);
       recommendedPackagesForReply = turn.body.cards.slice(0, 3).map((card) => ({
         slug: card.slug, name: card.name, destination: card.destination, duration: card.duration,
+        ...(card.shortDescription ? { shortDescription: card.shortDescription } : {}),
+        ...(card.highlights?.length ? { highlights: card.highlights.slice(0, 3) } : {}),
+        ...(card.itinerary?.length ? { itinerary: card.itinerary.slice(0, 3) } : {}),
         ...(card.inclusions?.length ? { inclusions: card.inclusions.slice(0, 4) } : {})
       }));
     } else {
