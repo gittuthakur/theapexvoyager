@@ -55,6 +55,7 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
     'GOOGLE_ADS_CUSTOMER_ID'
   ]);
   const adsConfigured = metaAdsMissing.length === 0 || googleAdsMissing.length === 0;
+  const googleLeadWebhookMissing = missing(['GOOGLE_ADS_LEAD_FORM_WEBHOOK_KEY']);
 
   const codeAgentMissing = missing(['CODE_AGENT_MODEL_API_KEY', 'GITHUB_APP_ID', 'GITHUB_APP_PRIVATE_KEY', 'GITHUB_APP_INSTALLATION_ID']);
 
@@ -114,6 +115,16 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
         : 'Meta lead capture credentials are not the same as Meta Marketing API ad-account access. Google Ads spend credentials are also required for cross-channel ROAS.',
       missing: [...(metaAdsMissing.length === 0 ? [] : metaAdsMissing), ...(googleAdsMissing.length === 0 ? [] : googleAdsMissing)],
       nextStep: 'Connect read-only Meta Marketing API and Google Ads reporting credentials; join spend to campaign-attributed, webhook-verified paid bookings.'
+    },
+    {
+      id: 'google-lead-forms',
+      name: 'Google Ads native Lead Form capture',
+      state: googleLeadWebhookMissing.length === 0 ? 'configured' : 'needs_configuration',
+      summary: googleLeadWebhookMissing.length === 0
+        ? 'The server-side webhook key is configured. A successful Google Ads Send test data delivery and CRM record must still be verified before calling the connection live.'
+        : 'The Google Ads Lead Form receiver is implemented, but its server-side webhook key is not configured in this environment.',
+      missing: googleLeadWebhookMissing,
+      nextStep: 'Set GOOGLE_ADS_LEAD_FORM_WEBHOOK_KEY in Vercel and use the same key and /api/webhooks/google-leads URL in each Google Ads Lead Form asset; then send test data and confirm the test lead in CRM.'
     },
     {
       id: 'developer',

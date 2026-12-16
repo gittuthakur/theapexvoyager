@@ -1,6 +1,7 @@
 import mongoose, { Schema, type Document } from 'mongoose';
 import type { FirstPartyAttribution } from '@/lib/attributionEvidence';
 import type { MetaProvenance } from '@/lib/metaProvenance';
+import type { GoogleLeadProvenance } from '@/lib/googleLeads';
 import { ANALYSIS_STATUSES, MISSING_FIELDS, QUALIFICATIONS } from '@/lib/leadAgent/types';
 import { CAPTURE_KINDS, LEAD_PRIORITIES, LEAD_SOURCES, LEAD_STATUSES, LEAD_TYPES, type CaptureKind, type LeadEvent, type LeadPriority, type LeadSource, type LeadStatus, type LeadType } from '@/lib/leads';
 
@@ -57,6 +58,7 @@ export interface LeadDocument extends Document {
   /** Staff-entered booking reference (optional, never generated; changes are audited in events with the previous and new value). */
   bookingReference?: string;
   meta?: MetaProvenance;
+  google?: GoogleLeadProvenance;
   /** Apex AI Lead Agent state + result. Advisory only: nothing in it ever changes status, amounts, booking reference or supplier data. INTERNAL: lock/attempt fields never leave the server. */
   aiAnalysis?: AiAnalysisStored;
   events: LeadEvent[];
@@ -111,7 +113,7 @@ const LeadSchema = new Schema<LeadDocument>(
   {
     firstPartyAttribution: { type: FirstPartySchema, default: undefined },
     // Optional for WHATSAPP_CLICK and WHATSAPP_CHAT: a profile name is not guaranteed.
-    name: { type: String, maxlength: 200, required: function (this: { captureKind?: string }) { return this.captureKind !== 'WHATSAPP_CLICK' && this.captureKind !== 'WHATSAPP_CHAT'; } },
+    name: { type: String, maxlength: 200, required: function (this: { captureKind?: string }) { return this.captureKind !== 'WHATSAPP_CLICK' && this.captureKind !== 'WHATSAPP_CHAT' && this.captureKind !== 'META_LEAD_AD' && this.captureKind !== 'GOOGLE_LEAD_AD'; } },
     phone: { type: String, maxlength: 30 },
     phoneNormalized: { type: String, maxlength: 20 },
     email: { type: String, maxlength: 200 },
@@ -157,6 +159,16 @@ const LeadSchema = new Schema<LeadDocument>(
         leadId: String, pageId: String, formId: String, formName: String, campaignId: String, campaignName: String,
         adSetId: String, adSetName: String, adId: String, adName: String, platform: String, isOrganic: Boolean, createdTime: Date,
         answers: [new Schema({ name: String, values: [String] }, { _id: false })]
+      }, { _id: false })
+    },
+    // Google Ads Lead Form provenance. The provider lead id is hashed for idempotency; gclid is retained for offline conversion matching.
+    google: {
+      type: new Schema({
+        leadIdHash: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
+        formId: String, campaignId: String, adGroupId: String, creativeId: String, assetGroupId: String,
+        gclid: { type: String, maxlength: 256 }, leadStage: { type: String, maxlength: 80 }, submittedAt: Date,
+        leadSource: { type: String, enum: ['LEAD_FORM', 'CONVERSATIONAL_AGENT'] }, isTest: { type: Boolean, default: false },
+        customAnswers: [new Schema({ columnId: { type: String, maxlength: 120 }, columnName: { type: String, maxlength: 120 }, value: { type: String, maxlength: 500 } }, { _id: false })]
       }, { _id: false })
     },
     aiAnalysis: { type: AiAnalysisSchema, default: undefined },

@@ -50,6 +50,15 @@ describe('getIntegrationReadiness', () => {
     expect(configured?.summary).toContain('HTTP 401');
   });
 
+  it('reports Google native Lead Form receiver key separately from Google Ads reporting API access', () => {
+    const missing = getIntegrationReadiness({}).find(item => item.id === 'google-lead-forms');
+    expect(missing?.state).toBe('needs_configuration');
+    expect(missing?.missing).toContain('GOOGLE_ADS_LEAD_FORM_WEBHOOK_KEY');
+    const configured = getIntegrationReadiness({ GOOGLE_ADS_LEAD_FORM_WEBHOOK_KEY: 'synthetic-key' }).find(item => item.id === 'google-lead-forms');
+    expect(configured?.state).toBe('configured');
+    expect(configured?.summary).toContain('Send test data');
+  });
+
   it('does not mistake a Meta Page lead token for Marketing API ad-account access', () => {
     const items = getIntegrationReadiness({ META_PAGE_ACCESS_TOKEN: 'page-token-only' });
     const roas = items.find(item => item.id === 'roas');
