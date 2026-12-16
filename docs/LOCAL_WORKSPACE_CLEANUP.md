@@ -112,3 +112,68 @@ The website snapshot includes three malformed untracked names — `t --porcelain
 
 **No application source from this ZIP has been merged, pushed or deployed.** Only the operational documentation was updated. The next capture must enumerate every registered worktree from `git worktree list --porcelain` for both repository roots and capture committed branch diffs, working-tree diffs and safe untracked files separately.
 
+## 8. Full registered-worktree capture — 17 Dec 2026
+
+The second capture `workspace-all-worktrees-20261217-031420.zip` was received and ZIP integrity checked. Unlike the earlier root-only ZIP, this capture enumerates **all 21 registered Git worktrees** across the two repositories: 19 website worktrees (including the primary website checkout) and 2 private CRM worktrees. No files, branches or worktrees were removed by the capture.
+
+### Capture totals
+
+| Measure | Count | Meaning |
+|---|---:|---|
+| Registered worktrees | 21 | Full Git worktree list from both repositories |
+| Committed changed paths | 191 | Path deltas in local branch commits against the captured `origin/main` merge base |
+| Working-tree changed paths | 126 | Tracked modifications not committed |
+| Changed paths represented | 317 | Committed plus working-tree paths; paths can overlap between worktrees |
+| Safe untracked files copied | 303 | Source/docs/tests/assets copied into the review ZIP |
+| Sensitive/cache paths excluded by name | 9 | Names only; contents were not copied |
+| Ignored local-data markers | 40 | Names only; contents were not copied |
+
+The capture deliberately does not contain private Git bundles, `.env*` files, `.local` database/credentials, Vercel state, node_modules, build caches, uploads or private keys. Keep the private bundles and any local-only databases/credential files in the private workstation backup.
+
+**Capture artifact warning:** the AI-assistant worktree contains two duplicated untracked files whose names are malformed and whose contents are terminal pager help text (15,915 bytes each). They are capture artefacts, not application code. Exclude them from any merge. The website root manifest also lists three excluded path names that look like shell/status output (`t --porcelain`, `tatus`, `tatus --short`); their contents were not copied.
+
+### Consolidation decisions by worktree
+
+| Worktree | Captured state | Decision |
+|---|---|---|
+| Website `theapexvoyager` | 51 tracked changes, 172 untracked files; old local HEAD `7cbb9a2`; ignored local `.env.local` | Preserve as source evidence. Do not push/merge its whole diff or pull/reset over it. Several quotation/supplier files are already identical to current remote main; other local variants are older. |
+| `integration-worktree` | 25 tracked changes, 50 untracked; 76 touched paths | Aggregation/overlap worktree. It overlaps the main website worktree on 60 paths and HBX work on 30 paths. Only 12 paths are unique relative to the other captured worktrees; split those out after file-level comparison. |
+| `wip/hbx` | 33 committed changed paths; no dirty files | Important isolated HBX booking/voucher candidate. Remote branch exists but is 2 commits ahead and 166 behind current main at compare time. Contains 32-file compare diff including Booking Confirmation, persisted booking model, voucher route and certification preview. Keep isolated; rebase/test against current main and supplier certification before merging or enabling real bookings. |
+| `ai-travel-assistant` | 38 committed changed paths, 5 tracked changes, 2 malformed untracked pager-help files | Website chat assistant feature (not WhatsApp Cloud API automation). Branch is local-only after remote cleanup. Keep source patch in private backup; review API cost, consent, data minimisation, rate limits and current provider architecture before restoring. Exclude the two pager-help artefacts. |
+| `homepage-redesign` | 9 tracked changes, 20 untracked files/assets | Distinct redesign candidate. Shares 6 paths with the main website worktree; compare those before adoption. Review image attribution/licensing and mobile breakpoints before a feature PR. |
+| `search-accuracy-p3` | 9 tracked changes, 7 untracked | Distinct expert/transport search candidate (15 touched paths unique across the capture). Preserve; run unit/API tests and compare with current search implementation before a feature PR. |
+| `wip-meta-pixel-capi` | 5 committed changed paths | Meta CAPI candidate is absent from current main at the captured paths. It changes server-side event handling and must undergo token/secret, event deduplication, consent and payload validation before restoration. |
+| `wip-layout-shared` | 6 committed changed paths | Changes Navbar/Footer/PackageCard/BackToTop; five paths overlap the main checkout. Treat as older duplicate styling/SEO work; compare against current main rather than cherry-picking wholesale. |
+| `wip-crm-ui-archive` + `crm-ui-release-17d16b` | 10 committed archive paths plus 1 modified and 7 untracked release paths | Same lead-UI family; the two worktrees overlap on 6 paths. Current main already has a newer lead workspace implementation. Compare feature behavior and tests; do not merge both versions. |
+| Attribution worktrees `attribution-17d17c` and `attribution-build-17d17e` | Two worktrees at the same base commit with overlapping Lead/Attribution files; 6 and 8 tracked changes plus 2 and 4 untracked files | Duplicate workstream. Keep one canonical reviewed variant only; compare the `mongodb.ts` and build-validation changes before choosing. Do not merge both copies. |
+| `places-ui-kit-prototype` | 4 untracked internal preview files; local `.env.local` marker | Internal-only UI prototype, not a production route. Keep only if still needed for review; preserve local config separately. |
+| `compliant-place-photo-display` | 5 untracked pilot screenshots; no tracked changes; commit is already an ancestor of current main | Evidence-only worktree. Archive the five screenshots if needed, then eligible for local worktree removal. |
+| `photo-fallback-stage1` and `opt-photo-payload-400` | 18 and 3 untracked QA artifacts; no meaningful source diff | QA-only evidence. Archive reports/screenshots if needed; regenerate build metadata rather than merging it. |
+| `quote-ref-lint-17d16b` | One modified `lib/useJourneyQuote.ts` file | Compare with current remote main; no broad feature branch to restore. |
+| `search-accuracy-p1` and `search-phase-b-plan` | No tracked or untracked source changes; local `.env.local` markers | No code to merge. Preserve any unique local settings privately, then remove these worktrees if no longer used. |
+| `travel-crm-saas` | 31 committed changed paths against captured CRM origin main plus 9 tracked changes; local `.env.local` and `.local` data excluded | Separate Waypoint CRM repository. Keep isolated. Its README explicitly describes a synthetic local-development proof of concept, not a deployed commercial CRM. Do not merge into website repository. |
+| `crm-unified-lead-foundation` | 68 committed changed paths, 1 tracked change, 9 untracked files | CRM-only integration/lead-foundation candidate. Includes server-to-server lead intake, credential ownership and integration-management modules. Review tenant isolation, HMAC/token handling, replay protection and tests before creating a branch/PR in the CRM repo. Never merge to website repo. |
+
+### Verified duplicate-code findings against current remote Website main
+
+The following files in the captured local root were byte-for-byte identical to current remote main and should not be re-added:
+- `app/api/internal/quotations/route.ts`
+- `lib/quotation/validation.ts`
+- `lib/quotation/quotationPdf.ts`
+- `app/api/internal/supplier-management/route.ts`
+- `services/supplier/supplier.service.ts`
+- `models/Supplier.ts`
+- `models/Quotation.ts`
+
+The local root's `services/quotation/quotation.service.ts` and `app/internal/quotations/QuotationBuilder.tsx` differ from current main and are older local variants; do not overwrite current main with them.
+
+The CRM remote main's `components/LeadsWorkspace.tsx` and `lib/leadsView.ts` already contain lead sorting and pagination helpers. The captured CRM root's corresponding local files differ from current remote versions; preserve and review them, but do not overwrite the newer remote implementation.
+
+### Final classification
+
+- **Keep two repository roots:** Website `theapexvoyager` and separate CRM `travel-crm-saas`.
+- **Keep the remote Website branch set:** `main`, `staging`, `wip/hbx`; no obsolete remote branches have been recreated.
+- **Do not merge from the captured archive wholesale.** It is source evidence for controlled feature reconstruction.
+- **No application source from the full worktree capture has been merged, pushed or deployed.** The only remote updates so far are documentation records. Production remains on a READY deployment from the immediately prior documentation-only commit; the newest `main`/`staging` head is also documentation-only and has a successful GitHub test workflow.
+- **Local consolidation remains incomplete.** Remaining worktree directories and their local data must only be removed after a private backup, source review, and relevant tests. The final two-root structure is a target, not yet an achieved local state.
+
