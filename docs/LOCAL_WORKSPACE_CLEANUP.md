@@ -73,3 +73,42 @@ Inside the website repository, keep only `main`, `staging` and `wip/hbx` as long
 7. Re-run a local repository/worktree inventory and confirm the two repository roots and intended long-lived branches.
 
 **Current decision:** Remote branch cleanup and 48 local worktree removals are complete. Local consolidation to exactly two repository roots is **not yet complete**. No remaining dirty or unmerged worktree should be deleted until the backup and source review are done.
+
+## 7. Source-review ZIP inspection — 17 Dec 2026
+
+The uploaded `workspace-source-review-20261217-025637.zip` passed ZIP integrity verification, but it contains only two repository-root snapshots:
+- website root `theapexvoyager`, local HEAD `7cbb9a2`, 229 status entries (85 tracked changed paths, 175 non-ignored untracked paths, one excluded secret/local path).
+- separate CRM root `travel-crm-saas`, local HEAD `8dfb793`, 9 tracked modified paths and no non-ignored untracked files.
+
+**Capture limitation:** the ZIP does not contain any of the 18 additional website worktrees, nor the separate CRM `crm-unified-lead-foundation` worktree. The prior capture script scanned repository roots only and did not enumerate the registered Git worktrees. Thus this ZIP is a partial source review, not a complete consolidation archive. Do not delete or merge remaining worktrees on the basis of this ZIP.
+
+### Website comparison with current remote main
+
+The captured website root HEAD `7cbb9a2` is an ancestor of current `main`; remote `main` is 158 commits ahead. The 229 local status entries are working-tree changes on an old base, not 229 ready-to-merge commits. A blanket add/commit/push or copy-over would risk reverting current main code.
+
+Exact Git blob matches between the captured local version and current remote `main` were confirmed for:
+- `app/api/internal/quotations/route.ts`
+- `services/supplier/supplier.service.ts`
+- `app/api/internal/supplier-management/route.ts`
+- `app/internal/supplier-management/SupplierDashboard.tsx`
+
+These do not need to be merged again.
+
+Captured local variants differ from current main for `package.json`, `next.config.mjs`, `services/quotation/quotation.service.ts` and `app/internal/quotations/QuotationBuilder.tsx`. In particular, the local package manifest pins older Mongoose/Nodemailer versions than current main. Keep current main's dependency manifest and lockfile; do not copy the old pair over it.
+
+The local homepage snapshot introduces a separate composition (`HomeHero`, `HomeSignatureJourneys`, `HomeReviewsFaq`, slideshow and image overrides) and changes `app/page.tsx`. The current remote main homepage still uses the existing `HeroSection` composition; the new local home components are therefore candidates for a reviewed homepage redesign, not already-merged files. They need current-main rebase, asset/attribution verification, responsive review and build/tests before adoption.
+
+The captured local snapshot also contains HBX booking/voucher source and a gated Meta CAPI endpoint that are not present at the same paths in current main. Treat them as review candidates; do not assume they are Production-ready. HBX must be reconciled with the separately retained `wip/hbx` history. The Meta CAPI file explicitly describes itself as internal-only and inert until its secret/token are configured; it must not be enabled without security and event-validation review.
+
+### CRM comparison
+
+The captured CRM root contains 9 modified tracked files, including `components/Workspace.tsx`, `components/LeadsWorkspace.tsx`, `lib/leadsView.ts`, `lib/repository.ts`, `lib/models.ts`, `lib/validation.ts`, tests and package files. All those files have different blobs from current remote CRM `main`; they are not safe to copy over the newer remote versions. Current remote `LeadsWorkspace` and `leadsView` already contain page-local sorting features (`sortLeads`, sort options/labels and pagination state). The local CRM package is older (Next 16.4.3 and Mongoose 9.9.2 in the captured copy); do not replace the newer remote package/lockfile with it.
+
+The CRM child worktree `crm-unified-lead-foundation` was not captured. It remains a separate CRM-repository worktree and must be reviewed only against that CRM repository, never merged into the website repository.
+
+### Capture artifacts not to merge
+
+The website snapshot includes three malformed untracked names — `t --porcelain`, `tatus`, and `tatus --short` — whose contents are Git worktree/status listing output, not application source. It also includes a small `p.json` fixture and the `hbx-content-preview.ts` diagnostic script. The status-output files must be excluded from any source merge. Keep the diagnostic script only if its capped, secret-safe behaviour is still needed.
+
+**No application source from this ZIP has been merged, pushed or deployed.** Only the operational documentation was updated. The next capture must enumerate every registered worktree from `git worktree list --porcelain` for both repository roots and capture committed branch diffs, working-tree diffs and safe untracked files separately.
+
