@@ -113,7 +113,7 @@ ui-navbar-responsive-fix
 
 Retain for now: main, staging and wip/hbx. All 17 branch-specific Preview environment variables previously tied to feat/whatsapp-ai-assistant, feat/cashfree-sandbox-payment-gateway and feat/compliant-place-photo-display have been retargeted to staging. This includes the isolated WhatsApp test credentials, Cashfree sandbox flags and old feature-branch APP_BASE_URL. WHATSAPP_AI_MODE was set to off on staging. The Production WhatsApp auto-reply gate remains false. The redundant feat/whatsapp-ai-assistant ref is now included in the cleanup list.
 
-**Execution status:** staging has been created. The GitHub connector available for this audit can list/create/update refs but does not expose branch deletion. The 74 candidate refs have NOT been deleted by this audit. Delete them from GitHub's Branches page only after confirming the list and preserving wip/hbx: https://github.com/gittuthakur/theapexvoyager/branches
+**Execution status:** staging has been created and all branch-specific Preview variables have been moved to it. The GitHub connector used for this audit does not expose branch deletion, so the 74 refs have NOT yet been deleted. A guarded cleanup script is committed at scripts/maintenance/cleanup-stale-branches.ps1. From the repository root in PowerShell, first run `pwsh -File .\\scripts\\maintenance\\cleanup-stale-branches.ps1` for a dry run. After reviewing the displayed branches, run `pwsh -File .\\scripts\\maintenance\\cleanup-stale-branches.ps1 -Execute` and type the exact confirmation phrase. The script checks live branch heads against the audited SHAs, skips any branch with an open PR or a changed head, and protects main, staging and wip/hbx. You can also inspect the live list at https://github.com/gittuthakur/theapexvoyager/branches.
 
 ## 2. Architecture map
 
@@ -263,10 +263,11 @@ Do not change a Preview-only test token into a Production token. Add the verifie
 
 1. Finish branch housekeeping: keep main, staging and isolated wip/hbx; delete the 74 stale branch refs listed above in GitHub. Branch-specific Preview credentials have been retargeted to staging. Confirm the staging Preview deployment is Ready before using it for provider tests.
 2. Confirm the stable staging Preview deployment and keep WhatsApp Preview test configuration scoped to staging; update Cashfree sandbox return URL to the staging hostname if sandbox testing is resumed.
-3. Complete WhatsApp Production owner credentials and Meta setup, then test the complete message-to-CRM-to-owner-handoff flow before enabling auto-replies.
-4. Finish Cashfree sandbox validation; keep live payment collection blocked until KYC, business payment policy, reconciliation and a separate production approval are complete.
-5. Validate Google/Meta lead capture and conversion actions; implement spend-to-verified-booking reconciliation before claiming ROAS.
-6. Review wip/hbx separately against current main; never merge its entire stale branch in one step.
+3. Run the guarded branch cleanup script after its dry-run list has been reviewed; this reduces the repository to main, staging and wip/hbx.
+4. Complete WhatsApp Production owner credentials and Meta setup, then test the complete message-to-CRM-to-owner-handoff flow before enabling auto-replies.
+5. Finish Cashfree sandbox validation; keep live payment collection blocked until KYC, business payment policy, reconciliation and a separate production approval are complete.
+6. Validate Google/Meta lead capture and conversion actions; implement spend-to-verified-booking reconciliation before claiming ROAS.
+7. Review wip/hbx separately against current main; never merge its entire stale branch in one step.
 
 ## Related implementation notes
 
