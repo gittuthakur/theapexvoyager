@@ -246,3 +246,21 @@ The uploaded source-review ZIP was partial: it contained only the website root a
 - docs/google-ads-lead-form-webhook.md
 - docs/apex-agent-team-charter.md
 - docs/agent-team-business-intelligence-v2.md
+
+## 5D. Full worktree capture and code review (17 Dec 2026)
+
+The owner uploaded the full registered-worktree capture. It contains 21 registered worktrees across the two repositories (19 Website, 2 CRM), 191 committed path deltas, 126 working-tree path deltas and 303 safe untracked files. No branches, folders or application source were removed by this capture.
+
+The detailed worktree-by-worktree classification, duplicates, protected local-data markers and merge decisions are in [docs/LOCAL_WORKSPACE_CLEANUP.md](LOCAL_WORKSPACE_CLEANUP.md), Section 8.
+
+Key findings:
+- Website main checkout is a stale base with 51 modified tracked paths and 172 untracked files; do not push or merge it wholesale.
+- The integration worktree is largely overlapping: 60 paths overlap the main checkout and 30 overlap the HBX worktree.
+- Homepage redesign (9 modified + 20 untracked), expert/transport search accuracy P3 (9 modified + 7 untracked), AI web assistant (38 committed changes), Meta CAPI (5 committed changes) and HBX booking/voucher (33 committed changes) are separate review candidates, not production-ready changes.
+- Two attribution worktrees share the same base and overlap; CRM UI archive/release also overlap. Choose one reviewed version in each family rather than merging duplicates.
+- The separate CRM root has 31 committed path deltas and 9 working changes; its unified-lead-foundation worktree has 68 committed path deltas plus working/untracked files. They belong only to the CRM repository and have not been pushed to it.
+- Seven quotation/supplier files from the Website snapshot were byte-for-byte identical to current remote main; two other local variants (`services/quotation/quotation.service.ts` and `app/internal/quotations/QuotationBuilder.tsx`) are older than current main and must not overwrite it.
+- No application source from this capture has been merged, pushed or deployed. Only the operational audit documentation has been updated.
+
+**Current code-consolidation state: NOT COMPLETE.** The capture provides source evidence; each candidate still needs rebase/current-source comparison, targeted tests and (where needed) owner approval before a PR. The goal remains two repository roots: Website and the separate CRM SaaS project.
+
