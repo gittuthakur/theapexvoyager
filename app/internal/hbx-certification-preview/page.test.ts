@@ -50,6 +50,15 @@ describe('HbxCertificationPreviewPage — production safety (fail-closed)', () =
     expect(getAvailabilityMock).not.toHaveBeenCalled();
   });
 
+  it('is unavailable in local development when the HBX environment is unknown', async () => {
+    isLocalDevelopmentMock.mockReturnValue(true);
+    getHbxEnvironmentMock.mockReturnValue('unknown');
+    await expect(HbxCertificationPreviewPage()).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(getAvailabilityMock).not.toHaveBeenCalled();
+    expect(retrieveBookingMock).not.toHaveBeenCalled();
+    expect(findOneMock).not.toHaveBeenCalled();
+  });
+
   it('renders in local development against the "test" environment', async () => {
     isLocalDevelopmentMock.mockReturnValue(true);
     getHbxEnvironmentMock.mockReturnValue('test');
