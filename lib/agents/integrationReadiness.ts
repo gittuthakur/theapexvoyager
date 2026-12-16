@@ -21,24 +21,30 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
   const emailKeys = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'];
   const emailMissing = missing(emailKeys);
 
-  const whatsappKeys = ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_BUSINESS_ACCOUNT_ID'];
-  const whatsappMissing = missing(whatsappKeys);
+  // Match the deployed WhatsApp Cloud integration's actual variable names.
+  // A present token is not proof that Meta accepts it; runtime delivery must still be tested.
+  const whatsappKeys = ['WHATSAPP_CLOUD_API_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN'];
+  const whatsappMissing = [
+    ...missing(whatsappKeys),
+    ...(!has('WHATSAPP_META_APP_SECRET') && !has('META_APP_SECRET') ? ['WHATSAPP_META_APP_SECRET (or META_APP_SECRET)'] : []),
+    ...(env.WHATSAPP_AUTOREPLY_ENABLED === 'true' ? [] : ['WHATSAPP_AUTOREPLY_ENABLED=true'])
+  ];
 
-  const provider = env.PAYMENT_PROVIDER?.trim().toLowerCase() ?? '';
-  const providerKeys = provider === 'razorpay'
-    ? ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']
-    : provider === 'cashfree'
-      ? ['CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_WEBHOOK_SECRET']
-      : [];
-  const paymentMissing = providerKeys.length ? missing(providerKeys) : ['PAYMENT_PROVIDER (choose Razorpay or Cashfree)'];
-  const policy = env.PAYMENT_MODE_POLICY?.trim().toUpperCase() ?? '';
-  const policyMissing = policy === 'FULL'
-    ? []
-    : policy === 'DEPOSIT'
-      ? missing(['PAYMENT_DEPOSIT_PERCENT'])
-      : ['PAYMENT_MODE_POLICY (FULL or DEPOSIT)'];
+  // This repository implements Cashfree Sandbox only. Live payment credentials are
+  // intentionally not accepted by that client, and live collection must stay blocked.
+  const cashfreeMissing = missing(['CASHFREE_CLIENT_ID', 'CASHFREE_CLIENT_SECRET']);
+  const sandboxMode = env.CASHFREE_ENVIRONMENT?.trim().toLowerCase() === 'sandbox';
+  const sandboxEnabled = env.CASHFREE_SANDBOX_ENABLED === 'true';
   const bookingEnabled = env.JOURNEY_BOOKING_CREATION_ENABLED === 'true';
-  const paymentReady = providerKeys.length > 0 && paymentMissing.length === 0 && policyMissing.length === 0 && bookingEnabled;
+  const quoteSecretReady = has('BOOKING_QUOTE_SECRET');
+  const paymentMissing = [
+    ...cashfreeMissing,
+    ...(sandboxMode ? [] : ['CASHFREE_ENVIRONMENT=sandbox']),
+    ...(sandboxEnabled ? [] : ['CASHFREE_SANDBOX_ENABLED=true']),
+    ...(quoteSecretReady ? [] : ['BOOKING_QUOTE_SECRET']),
+    ...(bookingEnabled ? [] : ['JOURNEY_BOOKING_CREATION_ENABLED=true (Preview sandbox only)'])
+  ];
+  const paymentReady = paymentMissing.length === 0;
 
   const metaAdsMissing = missing(['META_ADS_ACCESS_TOKEN', 'META_AD_ACCOUNT_ID']);
   const googleAdsMissing = missing([
@@ -68,10 +74,10 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
       name: 'WhatsApp Business messaging',
       state: whatsappMissing.length === 0 ? 'manual_only' : 'needs_configuration',
       summary: whatsappMissing.length === 0
-        ? 'WhatsApp Cloud API credentials are present, but outbound website automation and approved templates still require implementation and owner review.'
-        : 'The website currently prepares click-to-chat links; it does not send WhatsApp messages through the Business API.',
+        ? 'Cloud API settings are present. This does not prove Meta accepts the access token: the last Preview delivery test returned HTTP 401. Do not treat messaging as active until a fresh outbound test succeeds.'
+        : 'WhatsApp Cloud API settings are incomplete in this deployment. Meta Lead Ads Page tokens are not interchangeable with WhatsApp Cloud API tokens.',
       missing: whatsappMissing,
-      nextStep: 'Connect a verified WhatsApp Business Platform phone number, add Cloud API credentials and get business-initiated templates approved by Meta.'
+      nextStep: 'Use the correct WhatsApp Cloud API permanent token, phone-number ID, webhook verify token and Meta App Secret; then verify a real outbound test before enabling customer automation.'
     },
     {
       id: 'quotations',
@@ -94,10 +100,10 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
       name: 'Payment verification and paid-booking revenue',
       state: paymentReady ? 'manual_only' : 'blocked',
       summary: paymentReady
-        ? 'Provider credentials and payment policy appear configured. Payment order, webhook signature verification and reconciliation still need a tested provider implementation before enabling collection.'
-        : 'No verified payment flow is active. Booking creation is feature-gated; do not treat CRM WON or stored CAPTURED labels as paid revenue.',
-      missing: [...paymentMissing, ...policyMissing, ...(!bookingEnabled ? ['JOURNEY_BOOKING_CREATION_ENABLED (owner-approved feature gate)'] : [])],
-      nextStep: 'Choose the provider and FULL/DEPOSIT rule, implement signed idempotent webhooks and refunds, then run sandbox reconciliation before production activation.'
+        ? 'Cashfree sandbox settings and booking-creation prerequisites are present. This is still a test flow only; no live payment collection or verified paid-booking revenue is enabled.'
+        : 'Cashfree sandbox code is implemented, but the required sandbox credentials and/or Preview booking prerequisites are missing. Live payment collection remains disabled.',
+      missing: paymentMissing,
+      nextStep: 'Complete the missing Preview-only Cashfree sandbox settings, create a test pending-payment booking, and verify order, webhook signature, idempotency and reconciliation. Do not enable these sandbox gates in Production.'
     },
     {
       id: 'roas',
