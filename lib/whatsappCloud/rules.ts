@@ -117,7 +117,8 @@ export function buildWhatsAppRuleAnswer(
   publishedPackages: readonly TravelPackage[]
 ): WhatsAppRuleAnswer {
   const text = joinUserHistory(history);
-  const destination = findDestination(text, publishedPackages);
+  const eligiblePackages = publishedPackages.filter(pkg => pkg.status !== 'draft');
+  const destination = findDestination(text, eligiblePackages);
   const date = findMonth(text);
   const traveller = findTravellers(text);
   const preferences: WhatsAppRulePreferences = {
@@ -141,7 +142,7 @@ export function buildWhatsAppRuleAnswer(
   }
 
   const criteria: SearchCriteria = { destination, travellers: traveller.travellers, month: date.monthYear };
-  const matches = searchJourneys(publishedPackages, criteria, 3);
+  const matches = searchJourneys(eligiblePackages, criteria, 3);
   if (!matches.length) {
     return {
       text: destination + ' ke liye abhi hamare published packages mein exact matching journey nahi mili. Main aapki custom-trip enquiry owner ko bhej raha hoon. Team itinerary, availability aur final price manually confirm karegi. Abhi koi booking ya payment confirm nahi hua hai.',
