@@ -1,7 +1,9 @@
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { FirstPartyAttribution } from '@/lib/attributionEvidence';
 import type { GoogleLeadProvenance } from '@/lib/googleLeads';
+import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { connectDB } from '@/lib/mongodb';
+import { sanitizeStoredWhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { Lead, type LeadDocument } from '@/models/Lead';
 import { escapeRegExp } from '@/lib/regex';
 import { toAiAnalysisView, type AiAnalysisView } from '@/lib/leadAgent/view';
@@ -34,7 +36,7 @@ export interface InternalLead {
   source: LeadSource; sourceDetail?: string; landingPage?: string; referrer?: string;
   utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;
   nextFollowUpAt?: string; lastContactedAt?: string; quotedAmount?: number; finalAmount?: number;
-  assignedTo?: string; duplicateOf?: string; followUp: FollowUpBucket; meta?: MetaProvenanceView;
+  assignedTo?: string; duplicateOf?: string; followUp: FollowUpBucket; meta?: MetaProvenanceView; whatsappReferral?: WhatsAppReferral;
   /** Booking reference: the staff-entered value if recorded, otherwise (e.g. TAP-73325) derived from legacyRef for BookingRequest-mirrored leads only. */
   bookingReference?: string;
   events: { at: string; type: string; actor: string; text?: string; from?: string; to?: string }[];
@@ -73,6 +75,7 @@ export function serializeLead(doc: LeadDocument, now = new Date()): InternalLead
     duplicateOf: doc.duplicateOf ? String(doc.duplicateOf) : undefined,
     meta: doc.meta ? toMetaView(doc.meta) : undefined,
     google: doc.google ? { ...doc.google, submittedAt: doc.google.submittedAt ? new Date(doc.google.submittedAt).toISOString() : undefined, customAnswers: (doc.google.customAnswers ?? []).map(a => ({ ...a })) } : undefined,
+    whatsappReferral: sanitizeStoredWhatsAppReferral(doc.whatsappReferral),
     bookingReference: bookingReferenceOf(doc),
     firstPartyAttribution: doc.firstPartyAttribution,
     aiAnalysis: toAiAnalysisView(doc.aiAnalysis),
