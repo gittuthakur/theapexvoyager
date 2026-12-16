@@ -1,52 +1,52 @@
-# WhatsApp AI enquiry assistant
+# WhatsApp Cloud sales assistant (zero-cost rules mode)
 
-## What this branch adds
+## Current behaviour
 
-- Meta WhatsApp Cloud API webhook at \`/api/webhooks/whatsapp\` with GET verification and HMAC SHA-256 request-signature validation.
-- Incoming customer chats are recorded as \`WHATSAPP_CHAT\` leads in the existing CRM (source \`whatsapp\`); existing leads are not rewritten or merged.
-- WhatsApp has its own `WHATSAPP_AI_MODE` feature flag, so enabling WhatsApp AI does not switch on the homepage/journey-page AI widget. It reuses the existing OpenAI configuration and MongoDB daily usage counter. It asks for destination, month, trip length, travellers and indicative budget, then only lists published Journeys returned from MongoDB.
-- WhatsApp package messages omit all prices and inclusions. After a customer chooses an offered package, the CRM lead is marked QUALIFIED and the bot hands off for manual availability/quotation.
-- Two text reminders are eligible at about 2 hours and 8 hours after the latest customer message. They are sent only while the 24-hour customer-service window remains open. There is no template-based messaging outside that window.
-- STOP / UNSUBSCRIBE / CANCEL / END / QUIT / PAUSE disables further automated follow-ups for that customer. START / RESUME opts the conversation back in.
-- Incoming Meta message IDs are deduplicated. Reminder claims are atomic to prevent concurrent scheduler runs sending the same reminder.
+- Meta WhatsApp Cloud webhook: `/api/webhooks/whatsapp`, with GET verification and HMAC SHA-256 request-signature validation.
+- Incoming conversations create/update a canonical CRM lead with source `whatsapp`.
+- The WhatsApp reply path is deterministic and does **not** call OpenAI. It collects destination, travel month/year, number of adults and children; asks only for missing fields; then searches the published Journey catalogue in MongoDB.
+- It offers up to three matching published package names, durations and website links. Draft journeys are excluded.
+- The bot does not invent price, supplier availability, discounts, confirmed bookings or payment status. After package selection it records the chosen journey and hands the lead to the owner for supplier confirmation and a manual quotation.
+- Two follow-up text messages may be sent around 2 hours and 8 hours after the latest customer message, only while the 24-hour customer-service window remains open. STOP/UNSUBSCRIBE/CANCEL/END/QUIT/PAUSE disables future reminders; START/RESUME restarts the conversation.
+- Incoming provider message IDs are deduplicated. Follow-up claims are atomic to prevent duplicate sends.
 
-## Required Vercel environment variables
+## Required server-side Vercel settings
 
-Set these as server-side variables on the Vercel project. Start with Preview variables scoped to `feat/whatsapp-ai-assistant`; use a test phone number and a temporary token there. Do not add the real business number or enable Production until Preview passes:
+The following must be present in the environment serving the webhook:
 
-- \`WHATSAPP_META_APP_SECRET\`: WhatsApp Meta App Secret used to validate the webhook signature. If both integrations use the same Meta App, the existing \`META_APP_SECRET\` can be reused as a fallback.
-- \`WHATSAPP_CLOUD_API_TOKEN\`: permanent system-user access token with WhatsApp messaging permission.
-- \`WHATSAPP_PHONE_NUMBER_ID\`: Phone Number ID shown in WhatsApp API setup (not the public display phone number).
-- \`WHATSAPP_BUSINESS_ACCOUNT_ID\`: WABA ID that owns the configured Phone Number ID.
-- \`WHATSAPP_META_APP_ID\`: Meta App ID whose subscription is required on that WABA.
-- \`WHATSAPP_DIAGNOSTIC_SECRET\`: temporary Sensitive bearer secret for the Preview-only WABA diagnostic endpoint; remove after delivery is verified.
-- \`WHATSAPP_WEBHOOK_VERIFY_TOKEN\`: a long random value you create and also enter in the Meta webhook configuration.
-- \`WHATSAPP_AUTOREPLY_ENABLED=false\` until end-to-end verification is complete; then set to exact string \`true\`.
-- \`WHATSAPP_GRAPH_API_VERSION=v27.0\`, unless Meta's app setup requires another currently supported version.
-- Existing \`CRON_SECRET\`, \`MONGODB_URI\`, \`OPENAI_API_KEY\`, and \`AI_ASSISTANT_DAILY_REQUEST_LIMIT\`. WhatsApp uses \`WHATSAPP_AI_MODE=on\` to enable only the WhatsApp assistant; the MongoDB daily request counter is shared if the website assistant is also enabled.
+- `WHATSAPP_CLOUD_API_TOKEN`: valid WhatsApp Cloud API token with the required messaging permission.
+- `WHATSAPP_PHONE_NUMBER_ID`: numeric Phone Number ID for the business/test number being used (not its public display number).
+- `WHATSAPP_META_APP_SECRET` (or the existing `META_APP_SECRET`): used to validate Meta's webhook signature.
+- `WHATSAPP_WEBHOOK_VERIFY_TOKEN`: long random value also entered in the Meta callback configuration.
+- `WHATSAPP_AUTOREPLY_ENABLED=true`: the explicit outbound/reply feature switch. Keep false until credentials and the whole test are verified.
+- `MONGODB_URI`: connection to the correct database.
+- `CRON_SECRET`: protects the follow-up scheduler endpoint.
 
-Do not paste tokens, app secrets, webhook verify tokens or customer phone numbers into GitHub, chat, or browser code.
+`WHATSAPP_GRAPH_API_VERSION` is optional; the client uses its safe default when omitted. `WHATSAPP_META_APP_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID` and `WHATSAPP_DIAGNOSTIC_SECRET` are only needed for the optional WABA subscription diagnostic, not for ordinary inbound webhook processing.
 
-## Meta webhook setup after production deployment
+The customer-response rules do not require `OPENAI_API_KEY`, `WHATSAPP_AI_MODE`, or AI token budgets. The website's separate AI assistant remains unaffected.
 
-1. In the Meta developer app, add/configure WhatsApp and select the correct WhatsApp Business Account and phone number.
-2. Set Callback URL to \`https://www.theapexvoyager.in/api/webhooks/whatsapp\`.
-3. Set Verify Token to the exact value of \`WHATSAPP_WEBHOOK_VERIFY_TOKEN\`.
-4. Subscribe the WhatsApp Business Account to the \`messages\` webhook field in the Meta App dashboard.
-5. Separately subscribe the exact Meta App to the WABA using \`POST https://graph.facebook.com/{version}/{WABA-ID}/subscribed_apps\` with a system-user token that has \`whatsapp_business_management\`. Confirm the CRM App ID appears in \`GET /{WABA-ID}/subscribed_apps\`; another app on that list does not count.
-6. Send a test message from a personal WhatsApp account and confirm the webhook is received, one WhatsApp-sourced lead is visible in the CRM, and the bot replies once.
-7. Only after test reply, package-selection handoff, STOP and reminder checks pass, set \`WHATSAPP_AUTOREPLY_ENABLED=true\` for Production.
+Never paste tokens, App Secrets, verify tokens or customer phone numbers into chat, GitHub or browser code. Store them directly in Vercel as sensitive environment variables.
 
-## Message and follow-up boundaries
+## Meta configuration and validation
 
-- The bot never shares a quote, price, discount, supplier rate, availability promise, booking confirmation or payment confirmation.
-- It does not send follow-up templates outside the 24-hour service window. If the window has expired, the conversation stays in CRM for a human to resume when the customer messages again or when an approved template is configured separately.
-- Vercel Hobby schedules have a 15-minute jitter window. A 2-hour / 8-hour reminder can therefore arrive up to about 15 minutes after its target time; this is not an exact minute-level scheduler.
-- The follow-up schedule calls \`/api/cron/whatsapp-followups\` every 30 minutes in Asia/Kolkata and is protected by \`CRON_SECRET\`.
+1. In Meta Developers, configure WhatsApp for the correct business app, account and phone number.
+2. Set Callback URL to `https://www.theapexvoyager.in/api/webhooks/whatsapp`.
+3. Enter exactly the same value as `WHATSAPP_WEBHOOK_VERIFY_TOKEN`.
+4. Subscribe the app to the `messages` webhook field and the correct WABA.
+5. Confirm the business phone's Phone Number ID matches `WHATSAPP_PHONE_NUMBER_ID`.
+6. From a personal WhatsApp account, send a test message and verify the webhook, CRM lead, automated response, package options, selection and owner handoff.
+7. Verify STOP and follow-up behaviour before enabling the production send switch.
 
-## Not included in this phase
+A present token is not proof that Meta accepts it. A real outbound message must return successfully before this integration is called live. The previously tested Preview token returned HTTP 401; replace it with a currently valid WhatsApp Cloud API token before sending further tests.
 
-- Owner notification to a separate WhatsApp number.
-- Approved message templates for out-of-window re-engagement.
-- Automated customer quotations, payments, supplier confirmation or booking creation.
-- Meta Business verification / phone-number migration / permanent-token setup; those depend on access in the Meta account.
+## Follow-up scheduler
+
+The route `/api/cron/whatsapp-followups` is protected by `CRON_SECRET`. The configured schedule is every 30 minutes in `Asia/Kolkata`. The worker sends only inside the active 24-hour customer-service window and only to non-opted-out conversations.
+
+## Not automated
+
+- Owner pricing, discount approval, quotation approval and payment verification.
+- Supplier availability confirmation or supplier payments.
+- Out-of-window template re-engagement (requires Meta-approved templates and a separate compliant workflow).
+- Meta Business verification, phone-number onboarding and permanent system-user token creation (these require owner access to Meta).
