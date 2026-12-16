@@ -1,0 +1,278 @@
+# The Apex Voyager India — Canonical Implementation Status
+
+**Last audited:** 17 December 2026 (Asia/Kolkata)  
+**Repository:** gittuthakur/theapexvoyager  
+**Source of truth:** main  
+**Audited main commit:** 33db7dc91c7b6937ecc5c21183f89dc52c68c575  
+**Stable Preview branch:** staging (created from the audited main commit)
+
+This is the single operational index for implementation location, current capability, external configuration and remaining work. Update it whenever a feature is merged or a release gate changes. A code path being present does not mean a provider account is connected or a real customer transaction has been verified.
+
+## 1. Repository and branch policy
+
+### Production repository boundary
+
+| Repository | Purpose | Status |
+|---|---|---|
+| gittuthakur/theapexvoyager | Public website, API routes, website CRM, lead capture, WhatsApp, payment integrations, Owner tools and agent reports | Production code repository. main is the release source. |
+| gittuthakur/theapexvoyagerCRM | Separate Waypoint Travel CRM proof-of-concept with synthetic demo agencies/users/leads and local MongoDB | Not the production CRM. Its README says it has no Apex deployment, provider integration, production credentials or customer imports. Do not merge it into the website repository or connect its synthetic database to live data. |
+
+The production-facing CRM is already inside the main website repository under app/internal/leads, app/api/internal/leads, services/leads and related models.
+
+### Target branch model
+
+- main: production source; only reviewed, tested, approved merges.
+- staging: stable integration/Preview branch, created from the audited main commit on 17 Dec 2026. Test external integrations here before release.
+- wip/hbx: isolated HBX work-in-progress. Keep separate until its 33-file diff has been reviewed and either completed through a PR or explicitly abandoned.
+- Feature/fix branches: temporary only. Merge by PR, then delete the branch. Do not keep one permanent branch per feature.
+
+Do not merge wip/hbx wholesale: it is two commits ahead but 151 commits behind main, with 33 changed files. It needs file-by-file review and conflict resolution.
+
+### Branch cleanup audit
+
+At the first audit there were 76 branches (including main). Seventy-one branches matched the head commit of their latest merged PR; two additional closed PRs were explicitly marked as superseded:
+- PR #69, feat/crm-manual-payment-tracking, superseded by merged PR #75.
+- PR #70, feat/whatsapp-ai-sales-agent, superseded by merged PR #76.
+
+These 73 branch refs are cleanup candidates, not feature work to merge again:
+
+ai-lead-agent-phase1
+ai-lead-agent-privacy-hardening
+c3-b1-photo-provenance
+c3-b2-0-photo-read-safety
+c3-b2-1-photo-shadow
+c4-b1-region-api-guard
+c4-b2-1-budget-core
+c4-b2-2a-mongo-budget-store
+c4-b2-2b-mongo-contract-tests
+c4-b2-2b2-test-timeout-fix
+c4-b2-3-shadow-integration
+d1-credited-photo-gallery
+d1-fresh-photo-fetch
+d1-google-maps-attribution
+d1-photo-attribution-data
+d2-social-image-safety
+feat/agent-automation-readiness
+feat/agent-command-center-team
+feat/agent-team-business-intelligence-automation
+feat/ai-lead-triage-queue
+feat/apex-agent-team-foundation
+feat/apex-lead-agent-rules-mode
+feat/cashfree-sandbox-payment-gateway
+feat/compliant-place-photo-display
+feat/crm-booking-reference-display
+feat/crm-duplicate-lead-navigation
+feat/crm-lead-assignment-visibility
+feat/crm-manual-payment-tracking
+feat/crm-manual-payment-tracking-current
+feat/crm-unassigned-overdue-queues
+feat/google-ads-lead-conversion
+feat/google-ads-lead-webhook
+feat/manual-payment-reporting
+feat/meta-click-to-whatsapp-attribution
+feat/whatsapp-ai-sales-agent
+feat/whatsapp-no-cost-sales-rules
+fix/legacy-photo-route-display-time-guard
+fix/parse-traveller-counts-for-ai-and-quote
+fix/quote-traveller-mismatch-guard
+fix/whatsapp-chat-history-validation
+fix/whatsapp-handoff-state
+fix-a-destinations-google-cost
+fix-b-photo-exclusions
+fix-bookings-route-export
+opt-photo-payload-400
+p5-disable-stay-prefetch
+p5-stays-load-more
+perf/lead-agent-rules-cron-batch
+phase-b-port-07c7532
+photo-cost-protection-p1
+photo-fallback-stage1
+photo-proxy-diagnostics
+pr-a/ai-travel-assistant
+pr-b/ad-tracking-gating
+review/c4-b2-3-preview-photo-mock
+search-accuracy-p1
+search-accuracy-p2-hotfix
+search-accuracy-p2
+search-accuracy-p3-impl
+search-p4-stays
+search-p5-stage1
+search-p5-stage2
+search-p5-stage3a
+search-p5-stage3b
+search-p5-stage3e
+search-p5-stage3h
+search-p5-stage4
+search-phase-a
+search-phase-b2
+stays-photo-preserve
+stays-s1-discovery-ux
+transport-t1-supplier-readiness
+ui-navbar-responsive-fix
+
+Retain for now: main, staging and wip/hbx. The old feat/whatsapp-ai-assistant ref was updated after its merge, but its latest commit (987e759, sanitized webhook outcome logging) is already present in main; it is a cleanup candidate after Preview environment settings are moved off that branch and the staging Preview is checked.
+
+**Execution status:** staging has been created. The GitHub connector available for this audit can list/create/update refs but does not expose branch deletion. The 73 candidate refs have NOT been deleted by this audit. Delete them from GitHub's Branches page only after confirming the list and preserving wip/hbx: https://github.com/gittuthakur/theapexvoyager/branches
+
+## 2. Architecture map
+
+| Area | Main implementation locations |
+|---|---|
+| Public website / Next.js | app/, components/, config/, public/ |
+| MongoDB models and DB utilities | models/, lib/mongodb.ts, lib/ensureIndexes.ts |
+| Core lead CRM and lead capture | app/internal/leads/, app/api/internal/leads/, services/leads/, models/Lead.ts |
+| WhatsApp customer messaging | app/api/webhooks/whatsapp/route.ts, app/api/cron/whatsapp-followups/route.ts, services/whatsapp/, lib/whatsappCloud/, models/WhatsAppConversation.ts, models/WhatsAppInboundEvent.ts |
+| Meta Lead Ads | app/api/webhooks/meta-leads/route.ts, lib/metaLeads.ts, services/leads/metaLeadIngest.service.ts |
+| Google Ads Lead Forms | app/api/webhooks/google-leads/route.ts, lib/googleLeads.ts |
+| Google Ads click / lead conversions | app/layout.tsx, lib/googleAds.ts, components/modules/WhatsAppLink.tsx and booking/enquiry CTA components |
+| Meta Click-to-WhatsApp attribution | lib/metaWhatsAppReferral.ts, WhatsApp webhook, lead model/service and CRM lead drawer |
+| Cashfree sandbox | lib/cashfree/, services/payments/cashfree.service.ts, app/api/internal/payments/cashfree/, app/api/webhooks/cashfree/route.ts, app/internal/payments/cashfree/ |
+| Manual payment verification | models/ManualLeadPayment.ts, services/payments/manualLeadPayment.service.ts, app/api/internal/leads/[id]/payments/route.ts, app/internal/leads/LeadManualPayments.tsx |
+| Owner agent dashboard / reports | app/internal/agents/, app/api/internal/agents/, app/api/cron/agent-team/route.ts, services/agents/, lib/agents/, models/AgentRun.ts |
+| Existing lead-analysis worker | lib/leadAgent/, services/leads/leadAnalysis.service.ts, app/api/cron/lead-analysis/route.ts |
+| Feature and operational documentation | docs/ |
+
+## 3. Capability status and release gates
+
+### WhatsApp Cloud messaging
+
+**Code status: implemented in main; live delivery: NOT VERIFIED.**
+
+Current behaviour:
+- Signed Meta webhook at /api/webhooks/whatsapp (GET verification and HMAC-SHA256 validation of the raw POST body).
+- Creates/updates a canonical website CRM lead and persists WhatsApp conversation history with inbound-message deduplication.
+- Uses a deterministic, zero-LLM-cost sales discovery flow. It collects destination, travel month/year and traveller counts, then searches published journeys in MongoDB and offers up to three matching package options.
+- Does not invent package price, live supplier availability, discounts, booking confirmation or payment status. Package selection hands the lead to the Owner for supplier confirmation and manual pricing/quotation.
+- STOP/UNSUBSCRIBE/CANCEL/END/QUIT/PAUSE opt-out and START/RESUME restart are supported.
+- Two reminders (approximately 2h and 8h) are scheduled only inside the active 24-hour customer-service window; follow-up claims are atomic.
+
+Important product distinction: the Production WhatsApp path is the rules-based assistant, not the older OpenAI-dependent feat/whatsapp-ai-sales-agent branch. WHATSAPP_AI_MODE is not required for this rules flow. The separate website AI travel assistant is unaffected.
+
+Required Vercel Production variables:
+- WHATSAPP_CLOUD_API_TOKEN
+- WHATSAPP_PHONE_NUMBER_ID (numeric provider ID, not the public phone number)
+- WHATSAPP_META_APP_SECRET or the existing META_APP_SECRET
+- WHATSAPP_WEBHOOK_VERIFY_TOKEN
+- WHATSAPP_AUTOREPLY_ENABLED=true — keep false until all tests pass
+- MONGODB_URI and CRON_SECRET for DB/follow-up operations
+
+Meta setup:
+- Callback: https://www.theapexvoyager.in/api/webhooks/whatsapp
+- Verify token must exactly match the Vercel value.
+- Subscribe the App to the messages webhook field and the correct WhatsApp Business Account.
+- Phone Number ID must match the business number used for Production.
+
+**Still required:** confirm Production credentials are for the business phone (not the test number); complete Meta webhook verification; send a real inbound WhatsApp message; verify CRM lead creation, automated response, published package suggestions, package selection and Owner handoff; test STOP/START and reminder timing. The last documented Preview send test returned HTTP 401. A configured token is not proof of delivery. Do not turn on Production auto-replies before a successful real outbound test.
+
+### Cashfree payments
+
+**Code status: sandbox implementation merged; live collection: deliberately blocked.**
+
+Locations: lib/cashfree/, services/payments/cashfree.service.ts, app/api/webhooks/cashfree/route.ts and app/internal/payments/cashfree/.
+
+Sandbox supports Owner-only order creation against a stored pending-payment booking, hosted checkout, raw-body HMAC webhook validation, server-side payment fetch/reconciliation and idempotent audit records.
+
+Sandbox success does not change the booking's paid/confirmed status and is not revenue. lib/cashfree/config.ts accepts sandbox only; production readiness deliberately returns ready:false and enabled:false.
+
+**Still required:** add Cashfree sandbox App ID/Secret to the stable Preview environment; add required Preview-only booking prerequisites; complete success/failure/abandoned/duplicate/mismatch/reconciliation tests. Before live payments: finish KYC and merchant agreement, approve FULL vs ADVANCE/DEPOSIT and the deposit rule, implement verified booking-state transition and settlement/reconciliation, then conduct a separate Owner-approved production release. Never place sandbox flags or credentials in Production.
+
+### Manual payment recording
+
+**Code status: implemented in the website CRM; human bank verification required.**
+
+Owner-only workflow stores UPI/bank-transfer/cash receipts as PENDING_VERIFICATION; an Owner checks actual bank/cash evidence and marks them VERIFIED or REJECTED. Only verified receipts count toward the agreed lead final amount. It is an operational lead ledger, not a statutory ledger, booking confirmation, refund system or bank API integration.
+
+Locations: models/ManualLeadPayment.ts, services/payments/manualLeadPayment.service.ts, app/api/internal/leads/[id]/payments/route.ts, app/internal/leads/LeadManualPayments.tsx.
+
+### Google Ads
+
+**Code status: click and form conversion code implemented; Ads account validation / paid ROAS: incomplete.**
+
+- Base tag is loaded from app/layout.tsx; identifiers and conversion helpers are in lib/googleAds.ts.
+- WhatsApp click conversion fires only on final user-initiated WhatsApp handoff.
+- Saved-enquiry conversion fires after successful lead save using a transaction/reference ID.
+- Tracking is disabled outside Production.
+- Native Google Ads Lead Form receiver: /api/webhooks/google-leads; configured with GOOGLE_ADS_LEAD_FORM_WEBHOOK_KEY, retains click/campaign provenance and marks test payloads distinctly.
+
+**Still required:** confirm conversion actions/labels in Google Ads and use Tag Assistant on the Production site; configure and test each Lead Form webhook; connect read-only Google Ads spend reporting; reconcile verified paid bookings to campaigns before reporting cost per paid booking or ROAS.
+
+### Meta Lead Ads and Click-to-WhatsApp
+
+**Code status: webhook ingestion and attribution implemented; account-side live test required.**
+
+- Meta Lead Ads: /api/webhooks/meta-leads, lib/metaLeads.ts, services/leads/metaLeadIngest.service.ts.
+- Click-to-WhatsApp referral attribution: lib/metaWhatsAppReferral.ts; persisted on CRM leads and exposed in the lead drawer.
+
+**Still required:** verify Meta App/Page access-token permissions, subscriptions, form/page IDs and real lead delivery. Meta Lead Ads Page tokens and WhatsApp Cloud API tokens are different credentials. Marketing API spend reporting is separate and not complete.
+
+### Quotations and supplier operations
+
+**Code status: quotation builder and supplier/rate data exist; end-to-end automatic quote/supplier confirmation is NOT implemented.**
+
+- The quotation builder / customer-safe PDF and email preparation exists; pricing, discount approval and quote dispatch still require Owner review.
+- Supplier records, rate data and activity history exist.
+- A supplier dispatch workflow, authenticated supplier response link and automatic availability confirmation are not implemented.
+- Do not mark supplier availability as confirmed from a stored estimate or unauthenticated response.
+
+### AI agents and business reporting
+
+**Code status: Owner-only dashboard and deterministic reporting implemented; autonomous agents are NOT deployed.**
+
+- Owner Control Room: /internal/agents.
+- Existing Lead Analysis worker evaluates eligible website/Meta leads in deterministic rules mode and writes advisory aiAnalysis; it does not message customers or make bookings.
+- Agent Team report aggregates pipeline, follow-ups, quotes, booking/payment and supplier readiness indicators; scheduled route is /api/cron/agent-team.
+- Project subagent profiles in .claude/agents/ are developer workflow instructions, not production services or always-on coding agents.
+
+**Still required:** real provider spend and verified-payment integrations for reliable ROAS; build any autonomous communication or coding worker as separately permission-scoped work with tests and Owner approval. Do not describe the seven dashboard roles as seven independent AI daemons.
+
+## 4. Scheduled jobs
+
+The current vercel.json declares:
+- /api/cron/refresh-stays — 0 3 * * * UTC.
+- /api/cron/lead-analysis — 30 4 * * * UTC.
+- /api/cron/agent-team — 0 5 * * * UTC.
+- WhatsApp follow-up — every 30 minutes, Asia/Kolkata, POST /api/cron/whatsapp-followups.
+
+Cron endpoints require CRON_SECRET. Verify that the Production value is present and that Vercel Cron delivery appears in runtime logs; a schedule in vercel.json is not proof that a job ran successfully.
+
+## 5. Vercel environment scoping audit
+
+The linked Vercel project is theapexvoyager-oc46 (GitHub source gittuthakur/theapexvoyager, Hobby team).
+
+Environment variables were inspected by metadata only; secret values were not decrypted or displayed. Findings:
+- Production WHATSAPP_WEBHOOK_VERIFY_TOKEN exists as a sensitive variable.
+- Production WHATSAPP_AUTOREPLY_ENABLED=false is the correct fail-closed state until delivery testing passes.
+- WhatsApp test credentials and test Phone Number ID are scoped to Preview branch feat/whatsapp-ai-assistant; they are not Production business credentials.
+- Cashfree sandbox flags are scoped to Preview branch feat/cashfree-sandbox-payment-gateway; the sandbox client ID/secret were not present in the environment-variable list returned by this audit.
+- A Cashfree APP_BASE_URL value points at the old Cashfree feature-branch Preview hostname and must be updated to the stable staging Preview URL before sandbox return/webhook testing.
+- A Preview test MONGODB_URI is isolated from the Production database; preserve that isolation.
+- Google photo pilot variables are separately branch-scoped and should not be made Production settings as part of branch cleanup.
+
+Do not change a Preview-only test token into a Production token. Add the verified business WhatsApp token, Production Phone Number ID and App Secret to Production separately. In Vercel, a variable with gitBranch must target Preview; remove the branch selector only when creating/editing a genuine environment-wide variable, not by turning test credentials into Production values.
+
+## 6. Verified status at this audit
+
+- GitHub main commit: 33db7dc91c7b6937ecc5c21183f89dc52c68c575.
+- Latest GitHub Actions run observed for main: Lead analysis tests — success on this commit (17 Dec 2026 UTC). This does not prove every test suite or every provider integration passed.
+- Source files and feature documentation in this index were read from main.
+- No secret value was read or copied into this document.
+- No real WhatsApp business message, Cashfree live payment, Google Ads spend reconciliation, or supplier confirmation was performed as part of this audit.
+
+## 7. Next work, in priority order
+
+1. Finish branch housekeeping: keep main, staging and isolated wip/hbx; review/delete the stale branch refs listed above in GitHub. Keep branch-specific test credentials in Preview only and retarget only the integration test settings needed by staging.
+2. Confirm the stable staging Preview deployment and move WhatsApp Preview test configuration off the old WhatsApp feature branch; update Cashfree sandbox return URL to the staging hostname if sandbox testing is resumed.
+3. Complete WhatsApp Production owner credentials and Meta setup, then test the complete message-to-CRM-to-owner-handoff flow before enabling auto-replies.
+4. Finish Cashfree sandbox validation; keep live payment collection blocked until KYC, business payment policy, reconciliation and a separate production approval are complete.
+5. Validate Google/Meta lead capture and conversion actions; implement spend-to-verified-booking reconciliation before claiming ROAS.
+6. Review wip/hbx separately against current main; never merge its entire stale branch in one step.
+
+## Related implementation notes
+
+- docs/whatsapp-cloud-ai.md
+- docs/cashfree-sandbox-payment-gateway.md
+- docs/crm-manual-payment-tracking.md
+- docs/google-ads-tracking.md
+- docs/google-ads-lead-form-webhook.md
+- docs/apex-agent-team-charter.md
+- docs/agent-team-business-intelligence-v2.md
