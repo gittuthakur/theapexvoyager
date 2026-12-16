@@ -300,7 +300,18 @@ export async function processWhatsAppInbound(input: {
     } else {
       conversation.stage = 'DISCOVERY';
     }
-    await syncLead(leadId, answer.leadPatch, 'WhatsApp trip preferences updated');
+    const crmPreferenceSummary = [
+      answer.leadPatch.destination ? 'Destination: ' + answer.leadPatch.destination : undefined,
+      answer.prefill.month ? 'Travel month: ' + answer.prefill.month : undefined,
+      answer.prefill.travellers ? 'Travellers: ' + answer.prefill.travellers : undefined,
+      answer.leadPatch.duration ? 'Trip duration: ' + answer.leadPatch.duration : undefined,
+      answer.leadPatch.budget ? 'Budget: ' + answer.leadPatch.budget : undefined
+    ].filter((item): item is string => Boolean(item)).join(' · ');
+    await syncLead(
+      leadId,
+      answer.leadPatch,
+      crmPreferenceSummary ? 'WhatsApp trip preferences: ' + crmPreferenceSummary : 'WhatsApp trip preferences updated'
+    );
     await conversation.save();
     await deliver(conversation, input.from, answer.text);
     await finishInbound(input.id, 'SENT');
