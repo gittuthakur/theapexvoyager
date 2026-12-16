@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import type { TravelPackage } from '@/types/package';
+import { buildWhatsAppRuleAnswer } from './rules';
+
+function pkg(overrides: Partial<TravelPackage> = {}): TravelPackage {
+  return {
+    slug: 'spiti-expedition',
+    name: 'Kinnaur Spiti Expedition',
+    destination: 'Spiti Valley, Himachal Pradesh',
+    destinationSlugs: ['spiti-valley', 'kinnaur'],
+    image: '/test.jpg',
+    duration: '8 Days / 7 Nights',
+    price: 25000,
+    category: 'Adventure',
+    shortDescription: 'Published Spiti journey',
+    highlights: ['Spiti Valley'],
+    itinerary: [],
+    inclusions: [],
+    exclusions: [],
+    stayOptions: [],
+    addOns: [],
+    featured: true,
+    status: 'published',
+    ...overrides
+  } as TravelPackage;
+}
+
+const user = (...messages: string[]) => messages.map(content => ({ role: 'user', content }));
+
+describe('WhatsApp no-cost package discovery rules', () => {
+  it('asks only for the missing trip details', () => {
+    const answer = buildWhatsAppRuleAnswer(user('Namaste, trip plan karni hai'), [pkg()]);
+    expect(answer.handoff).toBe(false);
+    expect(answer.packages).toEqual([]);
+    expect(answer.text).toContain('destination');
+    expect(answer.text).toContain('travel month aur year');
+    expect(answer.text).toContain('adults aur kitne children');
+  });
+
+  it('collects destination, month/year, adults and children across separate messages', () => {
+    const answer = buildWhatsAppRuleAnswer(user('Spiti Valley', 'June 2027', '2 adults and 1 child'), [pkg()]);
+    expect(answer.preferences).toMatchObject({
+      destination: 'Spiti Valley',
+      monthYear: 'June 2027',
+      adults: 2,
+      children: 1,
+      travellers: 3
+    });
+    expect(answer.preferences.travelStartDate?.toISOString()).toBe('2027-06-01T00:00:00.000Z');
+    expect(answer.packages).toHaveLength(1);
+  });
+
+  it('understands Hinglish adult/child counts and explicitly stated zero children', () => {
+    const answer = buildWhatsAppRuleAnswer(user('Kinnaur', 'June 2027', '2 bade log aur 0 children'), [pkg()]);
+    expect(answer.preferences.adults).toBe(2);
+    expect(answer.preferences.children).toBe(0);
+  });
+
+  it('does not offer draft journeys even if a caller accidentally includes one', () => {
+    const draft = pkg({ slug: 'draft-spiti', name: 'Spiti draft journey', status: 'draft' });
+    const answer = buildWhatsAppRuleAnswer(user('Spiti', 'June 2027', '2 adults and 1 child'), [draft]);
+    expect(answer.packages).toEqual([]);
+    expect(answer.handoff).toBe(true);
+    expect(answer.text).toContain('custom-trip enquiry');
+  });
+
+  it('hands unmatched destinations to the owner without inventing price or availability', () => {
+    const answer = buildWhatsAppRuleAnswer(user('Kashmir', 'June 2027', '2 adults and 0 children'), [pkg()]);
+    expect(answer.packages).toEqual([]);
+    expect(answer.handoff).toBe(true);
+    expect(answer.text).toContain('manually confirm');
+    expect(answer.text).not.toMatch(/₹\s?\d|available rooms|confirmed availability/i);
+  });
+
+  it('returns only published package facts and never shows a guessed rate', () => {
+    const answer = buildWhatsAppRuleAnswer(user('Spiti Valley', 'June 2027', '2 adults and 1 child'), [pkg()]);
+    expect(answer.text).toContain('Kinnaur Spiti Expedition');
+    expect(answer.text).toContain('8 Days / 7 Nights');
+    expect(answer.text).toContain('/journeys/spiti-expedition');
+    expect(answer.text).not.toMatch(/₹\s?25,?000|per person|price is/i);
+  });
+});
