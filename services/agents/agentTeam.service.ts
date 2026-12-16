@@ -4,6 +4,7 @@ import { Lead } from '@/models/Lead';
 import { Quotation } from '@/models/Quotation';
 import { Booking } from '@/models/Booking';
 import { BookingRequest } from '@/models/BookingRequest';
+import { ManualLeadPayment } from '@/models/ManualLeadPayment';
 import { AgentRun } from '@/models/AgentRun';
 import { supplierOverview } from '@/services/supplier/supplier.service';
 import { buildAgentTeamReport, type AgentMetrics, type AgentTeamReport } from '@/lib/agents/team';
@@ -21,7 +22,7 @@ export async function collectAgentMetrics(now = new Date()): Promise<AgentMetric
   const today = new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
   const { start, end } = istDayBounds(today);
   const active = { status: { $nin: [...TERMINAL_STATUSES] } };
-  const [statusRows, sourceRows, qualificationRows, dueToday, overdue, unassigned, newWithoutFirstContact, activeWithoutFollowUp, qualityRows, quotationRows, linkedQuoteLeadIds, staleOpenQuotes, bookingRequestStatusRows, bookingRequestTypeRows, paymentStatusRows, fulfilmentStatusRows, suppliers] = await Promise.all([
+  const [statusRows, sourceRows, qualificationRows, dueToday, overdue, unassigned, newWithoutFirstContact, activeWithoutFollowUp, qualityRows, quotationRows, linkedQuoteLeadIds, staleOpenQuotes, bookingRequestStatusRows, bookingRequestTypeRows, paymentStatusRows, fulfilmentStatusRows, manualPaymentRows, suppliers] = await Promise.all([
     Lead.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     Lead.aggregate([{ $group: { _id: '$source', count: { $sum: 1 } } }]),
     Lead.aggregate([
@@ -54,6 +55,7 @@ export async function collectAgentMetrics(now = new Date()): Promise<AgentMetric
     BookingRequest.aggregate([{ $group: { _id: '$type', count: { $sum: 1 } } }]),
     Booking.aggregate([{ $group: { _id: '$paymentStatus', count: { $sum: 1 } } }]),
     Booking.aggregate([{ $group: { _id: '$fulfilmentStatus', count: { $sum: 1 } } }]),
+    ManualLeadPayment.aggregate([{ $group: { _id: '$status', records: { $sum: 1 }, amountMinorUnits: { $sum: '$amountMinorUnits' } } }]),
     supplierOverview()
   ]);
 
@@ -68,6 +70,15 @@ export async function collectAgentMetrics(now = new Date()): Promise<AgentMetric
   const bookingRequestTypeCounts = Object.fromEntries((bookingRequestTypeRows as Array<{ _id: string; count: number }>).map(row => [row._id ?? 'unknown', row.count]));
   const paymentStatusCounts = Object.fromEntries((paymentStatusRows as Array<{ _id: string; count: number }>).map(row => [row._id ?? 'unknown', row.count]));
   const fulfilmentStatusCounts = Object.fromEntries((fulfilmentStatusRows as Array<{ _id: string; count: number }>).map(row => [row._id ?? 'unknown', row.count]));
+  const manualPaymentsByStatus = Object.fromEntries((manualPaymentRows as Array<{ _id: string; records: number; amountMinorUnits: number }>).map(row => [row._id ?? 'unknown', row]));
+  const manualPayments = {
+    recordsTotal: Object.values(manualPaymentsByStatus).reduce((sum, row) => sum + row.records, 0),
+    verifiedRecords: manualPaymentsByStatus.VERIFIED?.records ?? 0,
+    pendingVerificationRecords: manualPaymentsByStatus.PENDING_VERIFICATION?.records ?? 0,
+    rejectedRecords: manualPaymentsByStatus.REJECTED?.records ?? 0,
+    verifiedAmountMinorUnits: manualPaymentsByStatus.VERIFIED?.amountMinorUnits ?? 0,
+    pendingAmountMinorUnits: manualPaymentsByStatus.PENDING_VERIFICATION?.amountMinorUnits ?? 0
+  };
   const quotationFunnel = {
     total: Object.values(quotationCounts).reduce((sum, value) => sum + value, 0),
     linkedLeadsWithQuotes: (linkedQuoteLeadIds as unknown[]).length,
@@ -80,7 +91,8 @@ export async function collectAgentMetrics(now = new Date()): Promise<AgentMetric
     financialRecords: Object.values(paymentStatusCounts).reduce((sum, value) => sum + value, 0),
     paymentStatusCounts,
     fulfilmentStatusCounts,
-    paymentVerificationIntegrated: false as const
+    manualPayments,
+    paymentVerificationIntegrated: true as const
   };
   const quality = (qualityRows as Array<Record<string, number>>)[0] ?? {};
   const leadSummary = {
