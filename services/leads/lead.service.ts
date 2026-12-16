@@ -112,7 +112,7 @@ export async function createLead(input: LeadInput, actor = 'website', opts: { sk
 
   const { attribution, ...fields } = input;
   const a = attribution ?? {};
-  const base = input.captureKind === 'MANUAL' ? 'manual' : input.captureKind === 'WHATSAPP_CLICK' ? 'whatsapp' : input.captureKind === 'META_LEAD_AD' ? 'meta' : 'website';
+  const base = input.captureKind === 'MANUAL' ? 'manual' : (input.captureKind === 'WHATSAPP_CLICK' || input.captureKind === 'WHATSAPP_CHAT') ? 'whatsapp' : input.captureKind === 'META_LEAD_AD' ? 'meta' : 'website';
   const events: LeadEvent[] = [event('CREATED', actor, { text: `Captured via ${input.captureKind}` })];
   if (duplicate) events.push(event('DUPLICATE_OF', 'system', { text: `Repeat enquiry within 24h of lead ${String(duplicate._id)}` }));
 

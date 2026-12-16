@@ -47,6 +47,14 @@ describe('validateLeadInput', () => {
     expect(validateLeadInput({ name: 'WhatsApp visitor', leadType: 'TRANSPORT', captureKind: 'WHATSAPP_CLICK' }).ok).toBe(true);
     expect(validateLeadInput({ name: 'Someone', leadType: 'GENERAL', captureKind: 'FORM_SUBMITTED' }).ok).toBe(false);
   });
+  it('accepts a WhatsApp conversation lead without a profile name but requires its phone number', () => {
+    const result = validateLeadInput({
+      phone: '+919876543210', whatsappNumber: '+919876543210',
+      leadType: 'GENERAL', captureKind: 'WHATSAPP_CHAT', message: 'Need a Spiti trip'
+    });
+    expect(result).toMatchObject({ ok: true, value: { captureKind: 'WHATSAPP_CHAT', leadType: 'GENERAL' } });
+    expect(validateLeadInput({ leadType: 'GENERAL', captureKind: 'WHATSAPP_CHAT' }).ok).toBe(false);
+  });
   it('strips control characters and bounds free text', () => {
     const result = validateLeadInput({ ...base, message: `hi\u0000\u0007 there ${'x'.repeat(6000)}` });
     expect(result.ok).toBe(true);

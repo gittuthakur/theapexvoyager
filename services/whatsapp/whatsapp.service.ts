@@ -1,0 +1,332 @@
+import { connectDB } from '@/lib/mongodb';
+import { readWhatsAppCloudConfig, isWhatsAppSendingReady } from '@/lib/whatsappCloud/config';
+import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
+import { parseChatRequest, type ChatMessage } from '@/lib/assistant/schema';
+import { isAssistantReady } from '@/lib/assistant/config';
+import { readWhatsAppAssistantConfig } from '@/lib/whatsappCloud/assistantConfig';
+import { reserveRequest, recordTokens } from '@/lib/assistant/budget';
+import { callAssistantModel } from '@/lib/assistant/openai';
+import { runAssistantTurn } from '@/lib/assistant/turn';
+import { getAllPackages } from '@/lib/packages';
+import { captureLead } from '@/services/leads/lead.service';
+import { Lead } from '@/models/Lead';
+import { WhatsAppConversation, type WhatsAppConversationDocument, type WhatsAppOfferedPackage } from '@/models/WhatsAppConversation';
+import { WhatsAppInboundEvent } from '@/models/WhatsAppInboundEvent';
+
+const APP_URL = 'https://www.theapexvoyager.in';
+const EVENT_LEASE_MS = 2 * 60_000;
+const HISTORY_LIMIT = 12;
+const STOP_WORDS = new Set(['stop', 'unsubscribe', 'cancel', 'end', 'quit', 'pause']);
+const START_WORDS = new Set(['start', 'resume']);
+
+function cleanMessage(value: string): string {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 2000);
+}
+
+function addHistory(conversation: WhatsAppConversationDocument, role: 'user' | 'assistant', content: string): void {
+  conversation.history = [...(conversation.history ?? []), { role, content: cleanMessage(content), at: new Date() }].slice(-HISTORY_LIMIT) as never;
+}
+
+function selectionFrom(text: string, packages: WhatsAppOfferedPackage[]): WhatsAppOfferedPackage | undefined {
+  const value = text.trim().toLowerCase();
+  if (!value) return undefined;
+  const index = /^(?:(?:option|package|journey|number)\s*)?#?\s*([1-3])(?:st|nd|rd)?\.?$/.exec(value);
+  if (index) return packages[Number(index[1]) - 1];
+  const wordIndex: Record<string, number> = {
+    first: 1, 'first one': 1, 'first option': 1, pehla: 1, pehli: 1, 'पहला': 1, 'पहली': 1,
+    second: 2, 'second one': 2, 'second option': 2, doosra: 2, dusra: 2, doosri: 2, 'दूसरा': 2, 'दूसरी': 2,
+    third: 3, 'third one': 3, 'third option': 3, teesra: 3, teesri: 3, 'तीसरा': 3, 'तीसरी': 3
+  };
+  const ordinal = wordIndex[value];
+  if (ordinal) return packages[ordinal - 1];
+  return packages.find((item) => value === item.slug.toLowerCase() || value === item.name.toLowerCase());
+}
+
+async function ensureConversation(waId: string, phoneNumberId: string, profileName?: string): Promise<WhatsAppConversationDocument> {
+  await connectDB();
+  await WhatsAppConversation.init();
+  try {
+    const result = await WhatsAppConversation.findOneAndUpdate(
+      { waId },
+      { $setOnInsert: { waId, phoneNumberId, stage: 'DISCOVERY', history: [], offeredPackages: [], followUpStep: 0, optedOut: false }, ...(profileName ? { $set: { profileName } } : {}) },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    if (result) return result;
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) throw error;
+  }
+  const existing = await WhatsAppConversation.findOne({ waId });
+  if (!existing) throw new Error('WHATSAPP_CONVERSATION_UNAVAILABLE');
+  if (profileName && !existing.profileName) existing.profileName = profileName;
+  return existing;
+}
+
+async function ensureLead(conversation: WhatsAppConversationDocument, waId: string, message: string): Promise<string> {
+  if (conversation.leadId) return conversation.leadId;
+  const created = await captureLead({
+    name: conversation.profileName,
+    phone: '+' + waId,
+    whatsappNumber: '+' + waId,
+    leadType: 'GENERAL',
+    captureKind: 'WHATSAPP_CHAT',
+    message: cleanMessage(message),
+    attribution: { source: 'whatsapp', sourceDetail: 'whatsapp-cloud-api' }
+  }, 'whatsapp-cloud');
+  if (!created.ok) throw new Error('WHATSAPP_LEAD_SAVE_FAILED');
+  conversation.leadId = String(created.value.lead._id);
+  return conversation.leadId;
+}
+
+async function syncLead(leadId: string, patch: Record<string, unknown>, eventText: string, actor = 'whatsapp-ai', type: 'WHATSAPP_ASSISTANT' | 'WHATSAPP_MESSAGE' = 'WHATSAPP_ASSISTANT'): Promise<void> {
+  const allowed = new Set(['destination', 'journeySlug', 'leadType', 'status', 'adults', 'budget', 'duration']);
+  const safePatch = Object.fromEntries(Object.entries(patch).filter(([key, value]) => allowed.has(key) && value !== undefined && value !== null));
+  await connectDB();
+  await Lead.updateOne(
+    { _id: leadId },
+    { ...(Object.keys(safePatch).length ? { $set: safePatch } : {}), $push: { events: { $each: [{ at: new Date(), type, actor, text: eventText.slice(0, 500) }], $slice: -300 } } }
+  );
+}
+
+interface AssistantAnswer {
+  text: string;
+  packages: WhatsAppOfferedPackage[];
+  handoff: boolean;
+  leadPatch: Record<string, unknown>;
+  prefill: { travellers?: number; month?: string };
+}
+
+async function askAssistant(history: WhatsAppConversationDocument['history']): Promise<AssistantAnswer> {
+  const config = readWhatsAppAssistantConfig();
+  if (!isAssistantReady(config)) {
+    return {
+      text: 'Namaste! The Apex Voyager se sampark karne ke liye dhanyavaad. Aap Himachal, Spiti, Kinnaur, Manali, Kashmir ya Uttarakhand mein kahan jana chahte hain? Saath mein travel month aur travellers ki sankhya bata dein.',
+      packages: [],
+      handoff: false,
+      leadPatch: {},
+      prefill: {}
+    };
+  }
+  const rawMessages: ChatMessage[] = history.slice(-HISTORY_LIMIT).map((item) => ({ role: item.role, content: item.role === 'user' ? item.content.slice(0, 500) : item.content }));
+  const parsed = parseChatRequest(rawMessages);
+  if (!parsed.ok) {
+    return {
+      text: 'Kripya apni destination, travel month aur kitne log travel karenge, yeh bata dein. Main uske hisaab se published journeys dikhata hoon.',
+      packages: [],
+      handoff: false,
+      leadPatch: {},
+      prefill: {}
+    };
+  }
+  const result = await runAssistantTurn(parsed.messages, {
+    config,
+    reserve: reserveRequest,
+    record: recordTokens,
+    callModel: callAssistantModel,
+    getPackages: () => getAllPackages({ maxTimeMS: 3000 })
+  });
+  if (result.status !== 200) {
+    return {
+      text: 'Dhanyavaad! Main aapki enquiry save kar raha hoon. Hamari team aapse details confirm karne ke liye baat karegi.',
+      packages: [],
+      handoff: true,
+      leadPatch: {},
+      prefill: {}
+    };
+  }
+  const offered: WhatsAppOfferedPackage[] = result.body.cards.map((card) => ({
+    slug: card.slug,
+    name: card.name,
+    destination: card.destination,
+    duration: card.duration,
+    url: APP_URL + card.url
+  }));
+  const handoff = result.body.showEnquiry && offered.length === 0;
+  const lines = [offered.length
+    ? 'Aapki travel requirement ke hisaab se kuch published journeys mil rahi hain:'
+    : handoff
+      ? 'Main aapki requirement hamari travel team ko de raha hoon. Team custom plan ya agla step check karke aapse baat karegi.'
+      : result.body.reply];
+  if (offered.length) {
+    offered.forEach((item, i) => {
+      lines.push('', (i + 1) + '. ' + item.name, item.destination + ' · ' + item.duration, 'Details: ' + item.url);
+    });
+    lines.push('', 'Aage badhne ke liye option number ya package ka exact naam reply karein. Pricing hamari team manually share karegi.');
+  }
+  if (handoff) lines.push('', 'Abhi koi booking ya payment confirm nahi hua hai. Pricing aur availability hamari team manually confirm karegi.');
+  return {
+    text: lines.join('\n').slice(0, 4000),
+    packages: offered,
+    handoff,
+    leadPatch: {
+      destination: result.body.prefill.destination,
+      budget: result.body.prefill.budget,
+      duration: result.body.prefill.nights
+    },
+    prefill: {
+      travellers: result.body.prefill.travellers,
+      month: result.body.prefill.month
+    }
+  };
+}
+
+async function claimInbound(messageId: string): Promise<boolean> {
+  await connectDB();
+  await WhatsAppInboundEvent.init();
+  const now = new Date();
+  try {
+    await WhatsAppInboundEvent.create({
+      messageId,
+      status: 'PROCESSING',
+      attempts: 1,
+      lockedUntil: new Date(now.getTime() + EVENT_LEASE_MS),
+      expireAt: new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000)
+    });
+    return true;
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) throw error;
+  }
+  const existing = await WhatsAppInboundEvent.findOne({ messageId });
+  if (!existing || existing.status === 'SENT' || (existing.status === 'PROCESSING' && existing.lockedUntil && existing.lockedUntil > now)) return false;
+  const claimed = await WhatsAppInboundEvent.findOneAndUpdate(
+    { messageId, $or: [{ status: 'FAILED' }, { status: 'PROCESSING', lockedUntil: { $lte: now } }, { status: 'PROCESSING', lockedUntil: { $exists: false } }] },
+    { $set: { status: 'PROCESSING', lockedUntil: new Date(now.getTime() + EVENT_LEASE_MS) }, $inc: { attempts: 1 } },
+    { new: true }
+  );
+  return Boolean(claimed);
+}
+
+async function finishInbound(messageId: string, status: 'SENT' | 'FAILED'): Promise<void> {
+  await WhatsAppInboundEvent.updateOne({ messageId }, { $set: { status, lockedUntil: null } });
+}
+
+async function deliver(conversation: WhatsAppConversationDocument, to: string, text: string): Promise<void> {
+  const config = readWhatsAppCloudConfig();
+  if (!isWhatsAppSendingReady(config)) throw new Error('WHATSAPP_NOT_READY');
+  await sendWhatsAppText(config, to, text);
+  if (conversation.leadId) {
+    await syncLead(conversation.leadId, {}, 'AI reply sent: ' + text, 'whatsapp-ai', 'WHATSAPP_ASSISTANT').catch(() => {});
+  }
+  addHistory(conversation, 'assistant', text);
+  conversation.lastOutboundAt = new Date();
+  await conversation.save();
+}
+
+export async function processWhatsAppInbound(input: {
+  id: string; from: string; phoneNumberId: string; text: string; profileName?: string;
+}): Promise<'processed' | 'duplicate' | 'ignored'> {
+  if (!input.id || !/^\d{7,15}$/.test(input.from)) return 'ignored';
+  const config = readWhatsAppCloudConfig();
+  if (!isWhatsAppSendingReady(config) || input.phoneNumberId !== config.phoneNumberId) return 'ignored';
+  if (!(await claimInbound(input.id))) return 'duplicate';
+
+  try {
+    const text = cleanMessage(input.text);
+    const conversation = await ensureConversation(input.from, input.phoneNumberId, input.profileName);
+    const command = text.toLowerCase();
+    const isNewInbound = conversation.lastInboundMessageId !== input.id;
+    if (isNewInbound) {
+      const now = new Date();
+      conversation.lastInboundAt = now;
+      conversation.lastInboundMessageId = input.id;
+      conversation.serviceWindowExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      conversation.followUpStep = 0;
+      conversation.nextFollowUpAt = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+      if (text) addHistory(conversation, 'user', text);
+    }
+
+    if (STOP_WORDS.has(command)) {
+      conversation.optedOut = true;
+      conversation.stage = 'STOPPED';
+      conversation.nextFollowUpAt = undefined;
+      await conversation.save();
+      if (isNewInbound) await deliver(conversation, input.from, 'Aapke request ke mutabik WhatsApp follow-up band kar diya gaya hai. Dobara shuru karne ke liye START bhejein.');
+      await finishInbound(input.id, 'SENT');
+      return 'processed';
+    }
+
+    if (START_WORDS.has(command)) {
+      conversation.optedOut = false;
+      conversation.stage = 'DISCOVERY';
+      conversation.history = [];
+      conversation.offeredPackages = [];
+      conversation.followUpStep = 0;
+      conversation.nextFollowUpAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+      await conversation.save();
+      await deliver(conversation, input.from, 'Namaste! The Apex Voyager mein welcome. Aap kahan travel karna chahte hain aur kis month mein? Kitne travellers honge?');
+      await finishInbound(input.id, 'SENT');
+      return 'processed';
+    }
+
+    if (conversation.optedOut || conversation.stage === 'STOPPED') {
+      conversation.nextFollowUpAt = undefined;
+      await conversation.save();
+      await finishInbound(input.id, 'SENT');
+      return 'ignored';
+    }
+
+    if (conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
+      conversation.nextFollowUpAt = undefined;
+      if (isNewInbound && conversation.leadId && text) {
+        await syncLead(conversation.leadId, {}, 'Customer message after handoff: ' + text, 'whatsapp-customer', 'WHATSAPP_MESSAGE');
+      }
+      await conversation.save();
+      await finishInbound(input.id, 'SENT');
+      return 'ignored';
+    }
+
+    if (!text) {
+      await conversation.save();
+      await deliver(conversation, input.from, 'Kripya apni trip requirement text mein bhejein—destination, travel month aur travellers ki sankhya. Main uske hisaab se madad karunga.');
+      await finishInbound(input.id, 'SENT');
+      return 'processed';
+    }
+
+    const leadId = await ensureLead(conversation, input.from, text);
+    await conversation.save();
+    if (isNewInbound) {
+      await syncLead(leadId, {}, 'Customer message: ' + text, 'whatsapp-customer', 'WHATSAPP_MESSAGE');
+    }
+    const selected = conversation.stage === 'OPTIONS_SENT' ? selectionFrom(text, conversation.offeredPackages) : undefined;
+    if (selected) {
+      conversation.stage = 'HANDOFF';
+      conversation.selectedPackageSlug = selected.slug;
+      conversation.nextFollowUpAt = undefined;
+      await syncLead(leadId, { journeySlug: selected.slug, destination: selected.destination, leadType: 'JOURNEY', status: 'QUALIFIED' }, 'Customer selected a published journey via WhatsApp: ' + selected.slug);
+      await conversation.save();
+      await deliver(conversation, input.from, 'Bahut achha! Aapne *' + selected.name + '* select kiya hai. Hamari team ab travel dates aur supplier availability confirm karke aapko quotation manually share karegi. Abhi booking ya payment confirm nahi hua hai.');
+      await finishInbound(input.id, 'SENT');
+      return 'processed';
+    }
+
+    const answer = await askAssistant(conversation.history);
+    conversation.offeredPackages = answer.packages;
+    if (answer.handoff) {
+      conversation.stage = 'HANDOFF';
+      conversation.nextFollowUpAt = undefined;
+    } else if (answer.packages.length) {
+      conversation.stage = 'OPTIONS_SENT';
+    } else {
+      conversation.stage = 'DISCOVERY';
+    }
+    const crmPreferenceSummary = [
+      answer.leadPatch.destination ? 'Destination: ' + answer.leadPatch.destination : undefined,
+      answer.prefill.month ? 'Travel month: ' + answer.prefill.month : undefined,
+      answer.prefill.travellers ? 'Travellers: ' + answer.prefill.travellers : undefined,
+      answer.leadPatch.duration ? 'Trip duration: ' + answer.leadPatch.duration : undefined,
+      answer.leadPatch.budget ? 'Budget: ' + answer.leadPatch.budget : undefined
+    ].filter((item): item is string => Boolean(item)).join(' · ');
+    await syncLead(
+      leadId,
+      answer.leadPatch,
+      crmPreferenceSummary ? 'WhatsApp trip preferences: ' + crmPreferenceSummary : 'WhatsApp trip preferences updated'
+    );
+    await conversation.save();
+    await deliver(conversation, input.from, answer.text);
+    await finishInbound(input.id, 'SENT');
+    return 'processed';
+  } catch {
+    await finishInbound(input.id, 'FAILED').catch(() => {});
+    console.error('[whatsapp-cloud] inbound processing failed');
+    throw new Error('WHATSAPP_INBOUND_PROCESSING_FAILED');
+  }
+}
