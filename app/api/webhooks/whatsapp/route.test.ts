@@ -18,7 +18,7 @@ const payload = {
       value: {
         metadata: { phone_number_id: PHONE_ID },
         contacts: [{ wa_id: '919876543210', profile: { name: 'Test Customer' } }],
-        messages: [{ id: 'wamid.test-1', from: '919876543210', type: 'text', text: { body: 'Need Spiti in June' } }]
+        messages: [{ id: 'wamid.test-1', from: '919876543210', type: 'text', text: { body: 'Need Spiti in June' }, referral: { source_id: '120226305854810726', source_type: 'ad', source_url: 'https://fb.me/3cr4Wqqkv', headline: 'Spiti Summer Trip', body: 'Explore Spiti', ctwa_clid: 'Click_Id_123456789' } }]
       }
     }]
   }]
@@ -56,7 +56,7 @@ describe('WhatsApp Cloud webhook route', () => {
     expect((await post(payload)).status).toBe(200);
     expect(mocks.process).toHaveBeenCalledTimes(1);
     expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'wamid.test-1', from: '919876543210', phoneNumberId: PHONE_ID, text: 'Need Spiti in June', profileName: 'Test Customer'
+      id: 'wamid.test-1', from: '919876543210', phoneNumberId: PHONE_ID, text: 'Need Spiti in June', profileName: 'Test Customer', referral: { sourceId: '120226305854810726', sourceType: 'ad', sourceUrl: 'https://fb.me/3cr4Wqqkv', headline: 'Spiti Summer Trip', body: 'Explore Spiti', ctwaClid: 'Click_Id_123456789' }
     }));
     const response = await post(payload);
     expect(response.status).toBe(200);
