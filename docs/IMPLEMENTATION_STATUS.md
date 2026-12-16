@@ -71,6 +71,7 @@ feat/google-ads-lead-webhook
 feat/manual-payment-reporting
 feat/meta-click-to-whatsapp-attribution
 feat/whatsapp-ai-sales-agent
+feat/whatsapp-ai-assistant
 feat/whatsapp-no-cost-sales-rules
 fix/legacy-photo-route-display-time-guard
 fix/parse-traveller-counts-for-ai-and-quote
@@ -242,11 +243,11 @@ The linked Vercel project is theapexvoyager-oc46 (GitHub source gittuthakur/thea
 Environment variables were inspected by metadata only; secret values were not decrypted or displayed. Findings:
 - Production WHATSAPP_WEBHOOK_VERIFY_TOKEN exists as a sensitive variable.
 - Production WHATSAPP_AUTOREPLY_ENABLED=false is the correct fail-closed state until delivery testing passes.
-- WhatsApp test credentials and test Phone Number ID are scoped to Preview branch feat/whatsapp-ai-assistant; they are not Production business credentials.
+- WhatsApp test credentials and test Phone Number ID are now scoped to Preview branch staging; they are not Production business credentials.
 - Cashfree sandbox flags are scoped to Preview branch staging; the sandbox client ID/secret were not present in the environment-variable list returned by this audit.
 - Cashfree APP_BASE_URL now points at the stable staging Preview branch alias; verify the deployment is Ready before sandbox return/webhook testing.
 - A Preview test MONGODB_URI is isolated from the Production database; preserve that isolation.
-- Google photo pilot variables are separately branch-scoped and should not be made Production settings as part of branch cleanup.
+- Google photo pilot variables are also scoped to staging Preview only and must not be made Production settings.
 
 Do not change a Preview-only test token into a Production token. Add the verified business WhatsApp token, Production Phone Number ID and App Secret to Production separately. In Vercel, a variable with gitBranch must target Preview; remove the branch selector only when creating/editing a genuine environment-wide variable, not by turning test credentials into Production values.
 
@@ -260,7 +261,7 @@ Do not change a Preview-only test token into a Production token. Add the verifie
 
 ## 7. Next work, in priority order
 
-1. Finish branch housekeeping: keep main, staging and isolated wip/hbx; delete the 74 stale branch refs listed above in GitHub. Keep branch-specific test credentials in Preview only and retarget only the integration test settings needed by staging.
+1. Finish branch housekeeping: keep main, staging and isolated wip/hbx; delete the 74 stale branch refs listed above in GitHub. Branch-specific Preview credentials have been retargeted to staging. Confirm the staging Preview deployment is Ready before using it for provider tests.
 2. Confirm the stable staging Preview deployment and keep WhatsApp Preview test configuration scoped to staging; update Cashfree sandbox return URL to the staging hostname if sandbox testing is resumed.
 3. Complete WhatsApp Production owner credentials and Meta setup, then test the complete message-to-CRM-to-owner-handoff flow before enabling auto-replies.
 4. Finish Cashfree sandbox validation; keep live payment collection blocked until KYC, business payment policy, reconciliation and a separate production approval are complete.
