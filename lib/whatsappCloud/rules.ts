@@ -5,7 +5,6 @@ import type { TravelPackage } from '@/types/package';
 export interface WhatsAppRulePreferences {
   destination?: string;
   monthYear?: string;
-  travelStartDate?: Date;
   adults?: number;
   children?: number;
   travellers?: number;
@@ -69,12 +68,12 @@ function findDestination(text: string, packages: readonly TravelPackage[]): stri
   return candidates.find(candidate => haystack.includes(candidate.alias))?.destination;
 }
 
-function findMonth(text: string): { monthYear?: string; monthOnly?: string; date?: Date } {
+function findMonth(text: string): { monthYear?: string; monthOnly?: string } {
   const iso = /\b(20\d{2})-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\d|3[01]))?\b/.exec(text);
   if (iso) {
     const year = Number(iso[1]), month = Number(iso[2]);
-    const date = new Date(Date.UTC(year, month - 1, 1));
-    return { monthYear: date.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' }) + ' ' + year, date };
+    const monthName = ['January','February','March','April','May','June','July','August','September','October','November','December'][month - 1];
+    return { monthYear: monthName + ' ' + year };
   }
   const monthAlternation = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|');
   const monthFirst = new RegExp('\\b(?:\\d{1,2}(?:st|nd|rd|th)?\\s+)?(' + monthAlternation + ')\\b[\\s,/-]*(20\\d{2})\\b', 'i').exec(text);
@@ -86,8 +85,7 @@ function findMonth(text: string): { monthYear?: string; monthOnly?: string; date
     const monthNumber = Object.values(MONTHS).indexOf(monthName) >= 0
       ? ['January','February','March','April','May','June','July','August','September','October','November','December'].indexOf(monthName) + 1
       : 1;
-    const date = new Date(Date.UTC(year, monthNumber - 1, 1));
-    return { monthYear: monthName + ' ' + year, date };
+    return { monthYear: monthName + ' ' + year };
   }
   const monthOnly = new RegExp('\\b(' + monthAlternation + ')\\b', 'i').exec(text);
   return monthOnly ? { monthOnly: MONTHS[monthOnly[1].toLowerCase()] } : {};
@@ -124,7 +122,6 @@ export function buildWhatsAppRuleAnswer(
   const preferences: WhatsAppRulePreferences = {
     ...(destination ? { destination } : {}),
     ...(date.monthYear ? { monthYear: date.monthYear } : {}),
-    ...(date.date ? { travelStartDate: date.date } : {}),
     ...traveller
   };
 
