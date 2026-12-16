@@ -3,7 +3,7 @@
 **Last audited:** 17 December 2026 (Asia/Kolkata)  
 **Repository:** gittuthakur/theapexvoyager  
 **Source of truth:** main  
-**Audited main commit:** 33db7dc91c7b6937ecc5c21183f89dc52c68c575  
+**Audited main commit:** c360faca26cf4b3439ca71834387833521661fa7  
 **Stable Preview branch:** staging (created from the audited main commit)
 
 This is the single operational index for implementation location, current capability, external configuration and remaining work. Update it whenever a feature is merged or a release gate changes. A code path being present does not mean a provider account is connected or a real customer transaction has been verified.
@@ -238,12 +238,15 @@ Cron endpoints require CRON_SECRET. Verify that the Production value is present 
 
 ## 5. Vercel environment scoping audit
 
-The linked Vercel project is theapexvoyager-oc46 (GitHub source gittuthakur/theapexvoyager, Hobby team).
+The canonical Vercel project is `theapexvoyager-oc46` (project ID `prj_WRZuKmX07iDO59yUIIUCV52kVx14`), connected to `gittuthakur/theapexvoyager`; the custom domains `www.theapexvoyager.in` and `theapexvoyager.in` are attached to this project. The latest Production deployment from `main` commit `c360faca26cf4b3439ca71834387833521661fa7` is `READY`, and the `staging` Preview deployment for the same commit is also `READY`.
+
+A second Vercel project named `theapexvoyager` (without `-oc46`) is present. It has no Apex custom domain attached and its latest deployment is `ERROR`. Treat it as a historical duplicate: do not add credentials to it or delete it until its dependencies are confirmed.
 
 Environment variables were inspected by metadata only; secret values were not decrypted or displayed. Findings:
 - Production WHATSAPP_WEBHOOK_VERIFY_TOKEN exists as a sensitive variable.
 - Production WHATSAPP_AUTOREPLY_ENABLED=false is the correct fail-closed state until delivery testing passes.
-- WhatsApp test credentials and test Phone Number ID are now scoped to Preview branch staging; they are not Production business credentials.
+- Production `WHATSAPP_CLOUD_API_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` are absent. The token, test Phone Number ID and WhatsApp-specific App Secret are scoped to Preview branch `staging`; they are not Production business credentials. Do not edit or retarget these test values into Production: create separate Production values for the real business phone.
+- Production `META_APP_SECRET` exists for the existing Meta integration, but confirm it belongs to the same Meta App used by WhatsApp before relying on the code's shared-secret fallback. Otherwise add a separate Production `WHATSAPP_META_APP_SECRET`.
 - Cashfree sandbox flags are scoped to Preview branch staging; the sandbox client ID/secret were not present in the environment-variable list returned by this audit.
 - Cashfree APP_BASE_URL now points at the stable staging Preview branch alias; verify the deployment is Ready before sandbox return/webhook testing.
 - A Preview test MONGODB_URI is isolated from the Production database; preserve that isolation.
@@ -253,8 +256,10 @@ Do not change a Preview-only test token into a Production token. Add the verifie
 
 ## 6. Verified status at this audit
 
-- GitHub main commit: 33db7dc91c7b6937ecc5c21183f89dc52c68c575.
-- Latest GitHub Actions run observed for main: Lead analysis tests — success on this commit (17 Dec 2026 UTC). This does not prove every test suite or every provider integration passed.
+- GitHub main commit: `c360faca26cf4b3439ca71834387833521661fa7`.
+- Latest GitHub Actions push run for this commit: Lead analysis tests — success (run 491, 17 Dec 2026 UTC). The Vercel Production check for the commit also reports success.
+- Vercel Production deployment and `staging` Preview deployment for this commit are both `READY`.
+- Comparing this commit with the previous application audit (`33db7dc`) shows only documentation and the guarded branch-cleanup script changed; no application source files changed after the previous application audit. This does not prove every provider integration passed.
 - Source files and feature documentation in this index were read from main.
 - No secret value was read or copied into this document.
 - No real WhatsApp business message, Cashfree live payment, Google Ads spend reconciliation, or supplier confirmation was performed as part of this audit.
