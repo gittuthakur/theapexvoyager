@@ -38,19 +38,25 @@ export async function POST(request: Request) {
   }
   const messages = extractWhatsAppMessages(payload);
   if (!isWhatsAppSendingReady(config)) {
+    console.info('[whatsapp-cloud] inbound webhook received while auto-replies are disabled');
     return NextResponse.json({ received: true, processed: 0, disabled: true }, { headers: NO_STORE });
   }
+  const matchingMessages = messages.filter((message) => message.phoneNumberId === config.phoneNumberId);
+  console.info('[whatsapp-cloud] inbound webhook batch', { extractedMessages: messages.length, matchingPhoneNumber: matchingMessages.length });
   let processed = 0;
   let duplicates = 0;
   try {
-    for (const message of messages) {
-      if (message.phoneNumberId !== config.phoneNumberId) continue;
+    for (const message of matchingMessages) {
       const outcome = await processWhatsAppInbound(message);
       if (outcome === 'processed') processed += 1;
       if (outcome === 'duplicate') duplicates += 1;
     }
-  } catch {
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    const errorCode = error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code).slice(0, 40) : undefined;
+    console.error('[whatsapp-cloud] webhook batch failed', { errorName, errorCode });
     return NextResponse.json({ received: false, retry: true }, { status: 503, headers: NO_STORE });
   }
+  console.info('[whatsapp-cloud] inbound webhook processed', { processed, duplicates });
   return NextResponse.json({ received: true, processed, duplicates }, { headers: NO_STORE });
 }

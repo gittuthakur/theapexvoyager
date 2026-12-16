@@ -16,6 +16,7 @@ import { WhatsAppInboundEvent } from '@/models/WhatsAppInboundEvent';
 const APP_URL = 'https://www.theapexvoyager.in';
 const EVENT_LEASE_MS = 2 * 60_000;
 const HISTORY_LIMIT = 12;
+const MAX_WHATSAPP_USER_TURNS = 6;
 const STOP_WORDS = new Set(['stop', 'unsubscribe', 'cancel', 'end', 'quit', 'pause']);
 const START_WORDS = new Set(['start', 'resume']);
 
@@ -107,6 +108,8 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     };
   }
   const rawMessages: ChatMessage[] = history.slice(-HISTORY_LIMIT).map((item) => ({ role: item.role, content: item.role === 'user' ? item.content.slice(0, 500) : item.content }));
+  // The website chat validator caps user turns at six; keep the newest WhatsApp turns within that contract.
+  while (rawMessages.filter((item) => item.role === 'user').length > MAX_WHATSAPP_USER_TURNS) rawMessages.shift();
   // parseChatRequest validates the API body shape, so pass the conversation as { messages }.
   const parsed = parseChatRequest({ messages: rawMessages });
   if (!parsed.ok) {
@@ -160,6 +163,7 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     handoff,
     leadPatch: {
       destination: result.body.prefill.destination,
+      adults: result.body.prefill.travellers,
       budget: result.body.prefill.budget,
       duration: result.body.prefill.nights
     },
@@ -266,6 +270,7 @@ export async function processWhatsAppInbound(input: {
     }
 
     if (conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
+      console.info('[whatsapp-cloud] inbound message recorded after human handoff; AI reply suppressed');
       conversation.nextFollowUpAt = undefined;
       if (isNewInbound && conversation.leadId && text) {
         await syncLead(conversation.leadId, {}, 'Customer message after handoff: ' + text, 'whatsapp-customer', 'WHATSAPP_MESSAGE');
@@ -300,15 +305,10 @@ export async function processWhatsAppInbound(input: {
     }
 
     const answer = await askAssistant(conversation.history);
-    conversation.offeredPackages = answer.packages;
-    if (answer.handoff) {
-      conversation.stage = 'HANDOFF';
-      conversation.nextFollowUpAt = undefined;
-    } else if (answer.packages.length) {
-      conversation.stage = 'OPTIONS_SENT';
-    } else {
-      conversation.stage = 'DISCOVERY';
-    }
+    // Keep the conversation in DISCOVERY until the outbound reply is confirmed.
+    // If delivery fails, later customer messages must not get trapped in a silent HANDOFF state.
+    conversation.stage = 'DISCOVERY';
+    conversation.offeredPackages = [];
     const crmPreferenceSummary = [
       answer.leadPatch.destination ? 'Destination: ' + answer.leadPatch.destination : undefined,
       answer.prefill.month ? 'Travel month: ' + answer.prefill.month : undefined,
@@ -323,11 +323,17 @@ export async function processWhatsAppInbound(input: {
     );
     await conversation.save();
     await deliver(conversation, input.from, answer.text);
+    conversation.offeredPackages = answer.packages;
+    conversation.stage = answer.handoff ? 'HANDOFF' : answer.packages.length ? 'OPTIONS_SENT' : 'DISCOVERY';
+    if (answer.handoff) conversation.nextFollowUpAt = undefined;
+    await conversation.save();
     await finishInbound(input.id, 'SENT');
     return 'processed';
-  } catch {
+  } catch (error) {
     await finishInbound(input.id, 'FAILED').catch(() => {});
-    console.error('[whatsapp-cloud] inbound processing failed');
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    const errorCode = error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code).slice(0, 40) : undefined;
+    console.error('[whatsapp-cloud] inbound processing failed', { errorName, errorCode });
     throw new Error('WHATSAPP_INBOUND_PROCESSING_FAILED');
   }
 }
