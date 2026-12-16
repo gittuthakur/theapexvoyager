@@ -30,11 +30,11 @@ Do not merge wip/hbx wholesale: it is two commits ahead but 151 commits behind m
 
 ### Branch cleanup audit
 
-At the first audit there were 76 branches (including main). Seventy-one branches matched the head commit of their latest merged PR; two additional closed PRs were explicitly marked as superseded:
+At the first audit there were 76 branches (including main). After creating staging, the repository has 77 branches. Seventy-one old branches matched the head commit of their latest merged PR; two additional closed PRs were explicitly marked as superseded. The old feat/whatsapp-ai-assistant ref was also reviewed: its only post-merge commit (987e759, sanitized webhook outcome logging) is present in main, so its branch ref is now redundant:
 - PR #69, feat/crm-manual-payment-tracking, superseded by merged PR #75.
 - PR #70, feat/whatsapp-ai-sales-agent, superseded by merged PR #76.
 
-These 73 branch refs are cleanup candidates, not feature work to merge again:
+These 74 branch refs are cleanup candidates, not feature work to merge again:
 
 ai-lead-agent-phase1
 ai-lead-agent-privacy-hardening
@@ -110,9 +110,9 @@ stays-s1-discovery-ux
 transport-t1-supplier-readiness
 ui-navbar-responsive-fix
 
-Retain for now: main, staging and wip/hbx. The old feat/whatsapp-ai-assistant ref was updated after its merge, but its latest commit (987e759, sanitized webhook outcome logging) is already present in main; it is a cleanup candidate after Preview environment settings are moved off that branch and the staging Preview is checked.
+Retain for now: main, staging and wip/hbx. All 17 branch-specific Preview environment variables previously tied to feat/whatsapp-ai-assistant, feat/cashfree-sandbox-payment-gateway and feat/compliant-place-photo-display have been retargeted to staging. This includes the isolated WhatsApp test credentials, Cashfree sandbox flags and old feature-branch APP_BASE_URL. WHATSAPP_AI_MODE was set to off on staging. The Production WhatsApp auto-reply gate remains false. The redundant feat/whatsapp-ai-assistant ref is now included in the cleanup list.
 
-**Execution status:** staging has been created. The GitHub connector available for this audit can list/create/update refs but does not expose branch deletion. The 73 candidate refs have NOT been deleted by this audit. Delete them from GitHub's Branches page only after confirming the list and preserving wip/hbx: https://github.com/gittuthakur/theapexvoyager/branches
+**Execution status:** staging has been created. The GitHub connector available for this audit can list/create/update refs but does not expose branch deletion. The 74 candidate refs have NOT been deleted by this audit. Delete them from GitHub's Branches page only after confirming the list and preserving wip/hbx: https://github.com/gittuthakur/theapexvoyager/branches
 
 ## 2. Architecture map
 
@@ -243,8 +243,8 @@ Environment variables were inspected by metadata only; secret values were not de
 - Production WHATSAPP_WEBHOOK_VERIFY_TOKEN exists as a sensitive variable.
 - Production WHATSAPP_AUTOREPLY_ENABLED=false is the correct fail-closed state until delivery testing passes.
 - WhatsApp test credentials and test Phone Number ID are scoped to Preview branch feat/whatsapp-ai-assistant; they are not Production business credentials.
-- Cashfree sandbox flags are scoped to Preview branch feat/cashfree-sandbox-payment-gateway; the sandbox client ID/secret were not present in the environment-variable list returned by this audit.
-- A Cashfree APP_BASE_URL value points at the old Cashfree feature-branch Preview hostname and must be updated to the stable staging Preview URL before sandbox return/webhook testing.
+- Cashfree sandbox flags are scoped to Preview branch staging; the sandbox client ID/secret were not present in the environment-variable list returned by this audit.
+- Cashfree APP_BASE_URL now points at the stable staging Preview branch alias; verify the deployment is Ready before sandbox return/webhook testing.
 - A Preview test MONGODB_URI is isolated from the Production database; preserve that isolation.
 - Google photo pilot variables are separately branch-scoped and should not be made Production settings as part of branch cleanup.
 
@@ -260,8 +260,8 @@ Do not change a Preview-only test token into a Production token. Add the verifie
 
 ## 7. Next work, in priority order
 
-1. Finish branch housekeeping: keep main, staging and isolated wip/hbx; review/delete the stale branch refs listed above in GitHub. Keep branch-specific test credentials in Preview only and retarget only the integration test settings needed by staging.
-2. Confirm the stable staging Preview deployment and move WhatsApp Preview test configuration off the old WhatsApp feature branch; update Cashfree sandbox return URL to the staging hostname if sandbox testing is resumed.
+1. Finish branch housekeeping: keep main, staging and isolated wip/hbx; delete the 74 stale branch refs listed above in GitHub. Keep branch-specific test credentials in Preview only and retarget only the integration test settings needed by staging.
+2. Confirm the stable staging Preview deployment and keep WhatsApp Preview test configuration scoped to staging; update Cashfree sandbox return URL to the staging hostname if sandbox testing is resumed.
 3. Complete WhatsApp Production owner credentials and Meta setup, then test the complete message-to-CRM-to-owner-handoff flow before enabling auto-replies.
 4. Finish Cashfree sandbox validation; keep live payment collection blocked until KYC, business payment policy, reconciliation and a separate production approval are complete.
 5. Validate Google/Meta lead capture and conversion actions; implement spend-to-verified-booking reconciliation before claiming ROAS.
