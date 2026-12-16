@@ -48,7 +48,7 @@ const EXAMPLE_BOOKING_REFERENCE = '270-2962712';
  */
 export default async function HbxCertificationPreviewPage() {
   const environment = getHbxEnvironment();
-  if (!isLocalDevelopment() || environment === 'production') {
+  if (!isLocalDevelopment() || environment !== 'test') {
     notFound();
   }
 
