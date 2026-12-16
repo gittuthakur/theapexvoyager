@@ -1,12 +1,7 @@
 import { connectDB } from '@/lib/mongodb';
 import { readWhatsAppCloudConfig, isWhatsAppSendingReady } from '@/lib/whatsappCloud/config';
 import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
-import { parseChatRequest, type ChatMessage } from '@/lib/assistant/schema';
-import { isAssistantReady } from '@/lib/assistant/config';
-import { readWhatsAppAssistantConfig } from '@/lib/whatsappCloud/assistantConfig';
-import { reserveRequest, recordTokens } from '@/lib/assistant/budget';
-import { callAssistantModel } from '@/lib/assistant/openai';
-import { runAssistantTurn } from '@/lib/assistant/turn';
+import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
 import { getAllPackages } from '@/lib/packages';
 import { captureLead } from '@/services/leads/lead.service';
 import { Lead } from '@/models/Lead';
@@ -16,7 +11,6 @@ import { WhatsAppInboundEvent } from '@/models/WhatsAppInboundEvent';
 const APP_URL = 'https://www.theapexvoyager.in';
 const EVENT_LEASE_MS = 2 * 60_000;
 const HISTORY_LIMIT = 12;
-const MAX_WHATSAPP_USER_TURNS = 6;
 const STOP_WORDS = new Set(['stop', 'unsubscribe', 'cancel', 'end', 'quit', 'pause']);
 const START_WORDS = new Set(['start', 'resume']);
 
@@ -79,7 +73,7 @@ async function ensureLead(conversation: WhatsAppConversationDocument, waId: stri
 }
 
 async function syncLead(leadId: string, patch: Record<string, unknown>, eventText: string, actor = 'whatsapp-ai', type: 'WHATSAPP_ASSISTANT' | 'WHATSAPP_MESSAGE' = 'WHATSAPP_ASSISTANT'): Promise<void> {
-  const allowed = new Set(['destination', 'journeySlug', 'leadType', 'status', 'adults', 'budget', 'duration']);
+  const allowed = new Set(['destination', 'journeySlug', 'leadType', 'status', 'adults', 'children', 'travelStartDate', 'budget', 'duration']);
   const safePatch = Object.fromEntries(Object.entries(patch).filter(([key, value]) => allowed.has(key) && value !== undefined && value !== null));
   await connectDB();
   await Lead.updateOne(
@@ -96,80 +90,34 @@ interface AssistantAnswer {
   prefill: { travellers?: number; month?: string };
 }
 
+/**
+ * WhatsApp sales discovery is deliberately deterministic and zero-LLM-cost.
+ * Published journeys come from getAllPackages(); pricing and live availability are
+ * never inferred here and remain an owner-confirmed step.
+ */
 async function askAssistant(history: WhatsAppConversationDocument['history']): Promise<AssistantAnswer> {
-  const config = readWhatsAppAssistantConfig();
-  if (!isAssistantReady(config)) {
-    return {
-      text: 'Namaste! The Apex Voyager se sampark karne ke liye dhanyavaad. Aap Himachal, Spiti, Kinnaur, Manali, Kashmir ya Uttarakhand mein kahan jana chahte hain? Saath mein travel month aur travellers ki sankhya bata dein.',
-      packages: [],
-      handoff: false,
-      leadPatch: {},
-      prefill: {}
-    };
-  }
-  const rawMessages: ChatMessage[] = history.slice(-HISTORY_LIMIT).map((item) => ({ role: item.role, content: item.role === 'user' ? item.content.slice(0, 500) : item.content }));
-  // The website chat validator caps user turns at six; keep the newest WhatsApp turns within that contract.
-  while (rawMessages.filter((item) => item.role === 'user').length > MAX_WHATSAPP_USER_TURNS) rawMessages.shift();
-  // parseChatRequest validates the API body shape, so pass the conversation as { messages }.
-  const parsed = parseChatRequest({ messages: rawMessages });
-  if (!parsed.ok) {
-    return {
-      text: 'Kripya apni destination, travel month aur kitne log travel karenge, yeh bata dein. Main uske hisaab se published journeys dikhata hoon.',
-      packages: [],
-      handoff: false,
-      leadPatch: {},
-      prefill: {}
-    };
-  }
-  const result = await runAssistantTurn(parsed.messages, {
-    config,
-    reserve: reserveRequest,
-    record: recordTokens,
-    callModel: callAssistantModel,
-    getPackages: () => getAllPackages({ maxTimeMS: 3000 })
-  });
-  if (result.status !== 200) {
-    return {
-      text: 'Dhanyavaad! Main aapki enquiry save kar raha hoon. Hamari team aapse details confirm karne ke liye baat karegi.',
-      packages: [],
-      handoff: true,
-      leadPatch: {},
-      prefill: {}
-    };
-  }
-  const offered: WhatsAppOfferedPackage[] = result.body.cards.map((card) => ({
-    slug: card.slug,
-    name: card.name,
-    destination: card.destination,
-    duration: card.duration,
-    url: APP_URL + card.url
+  const publishedPackages = await getAllPackages({ maxTimeMS: 3000 });
+  const result = buildWhatsAppRuleAnswer(history, publishedPackages);
+  const offered: WhatsAppOfferedPackage[] = result.packages.map((pkg) => ({
+    slug: pkg.slug,
+    name: pkg.name,
+    destination: pkg.destination,
+    duration: pkg.duration,
+    url: APP_URL + '/journeys/' + encodeURIComponent(pkg.slug)
   }));
-  const handoff = result.body.showEnquiry && offered.length === 0;
-  const lines = [offered.length
-    ? 'Aapki travel requirement ke hisaab se kuch published journeys mil rahi hain:'
-    : handoff
-      ? 'Main aapki requirement hamari travel team ko de raha hoon. Team custom plan ya agla step check karke aapse baat karegi.'
-      : result.body.reply];
-  if (offered.length) {
-    offered.forEach((item, i) => {
-      lines.push('', (i + 1) + '. ' + item.name, item.destination + ' · ' + item.duration, 'Details: ' + item.url);
-    });
-    lines.push('', 'Aage badhne ke liye option number ya package ka exact naam reply karein. Pricing hamari team manually share karegi.');
-  }
-  if (handoff) lines.push('', 'Abhi koi booking ya payment confirm nahi hua hai. Pricing aur availability hamari team manually confirm karegi.');
   return {
-    text: lines.join('\n').slice(0, 4000),
+    text: result.text,
     packages: offered,
-    handoff,
+    handoff: result.handoff,
     leadPatch: {
-      destination: result.body.prefill.destination,
-      adults: result.body.prefill.travellers,
-      budget: result.body.prefill.budget,
-      duration: result.body.prefill.nights
+      destination: result.preferences.destination,
+      adults: result.preferences.adults,
+      children: result.preferences.children,
+      travelStartDate: result.preferences.travelStartDate
     },
     prefill: {
-      travellers: result.body.prefill.travellers,
-      month: result.body.prefill.month
+      travellers: result.preferences.travellers,
+      month: result.preferences.monthYear
     }
   };
 }
@@ -312,7 +260,8 @@ export async function processWhatsAppInbound(input: {
     const crmPreferenceSummary = [
       answer.leadPatch.destination ? 'Destination: ' + answer.leadPatch.destination : undefined,
       answer.prefill.month ? 'Travel month: ' + answer.prefill.month : undefined,
-      answer.prefill.travellers ? 'Travellers: ' + answer.prefill.travellers : undefined,
+      answer.prefill.travellers !== undefined ? 'Travellers: ' + answer.prefill.travellers : undefined,
+      answer.leadPatch.children !== undefined ? 'Children: ' + answer.leadPatch.children : undefined,
       answer.leadPatch.duration ? 'Trip duration: ' + answer.leadPatch.duration : undefined,
       answer.leadPatch.budget ? 'Budget: ' + answer.leadPatch.budget : undefined
     ].filter((item): item is string => Boolean(item)).join(' · ');
