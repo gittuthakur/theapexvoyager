@@ -2,6 +2,8 @@ import { connectDB } from '@/lib/mongodb';
 import { readWhatsAppCloudConfig, isWhatsAppSendingReady } from '@/lib/whatsappCloud/config';
 import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
 import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
+import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
+import { sanitizeStoredWhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { getAllPackages } from '@/lib/packages';
 import { captureLead } from '@/services/leads/lead.service';
 import { Lead } from '@/models/Lead';
@@ -56,7 +58,7 @@ async function ensureConversation(waId: string, phoneNumberId: string, profileNa
   return existing;
 }
 
-async function ensureLead(conversation: WhatsAppConversationDocument, waId: string, message: string): Promise<string> {
+async function ensureLead(conversation: WhatsAppConversationDocument, waId: string, message: string, referral?: WhatsAppReferral): Promise<string> {
   if (conversation.leadId) return conversation.leadId;
   const created = await captureLead({
     name: conversation.profileName,
@@ -65,7 +67,7 @@ async function ensureLead(conversation: WhatsAppConversationDocument, waId: stri
     leadType: 'GENERAL',
     captureKind: 'WHATSAPP_CHAT',
     message: cleanMessage(message),
-    attribution: { source: 'whatsapp', sourceDetail: 'whatsapp-cloud-api' }
+    attribution: { source: 'whatsapp', sourceDetail: referral ? 'meta-click-to-whatsapp' : 'whatsapp-cloud-api' }
   }, 'whatsapp-cloud');
   if (!created.ok) throw new Error('WHATSAPP_LEAD_SAVE_FAILED');
   conversation.leadId = String(created.value.lead._id);
@@ -73,8 +75,13 @@ async function ensureLead(conversation: WhatsAppConversationDocument, waId: stri
 }
 
 async function syncLead(leadId: string, patch: Record<string, unknown>, eventText: string, actor = 'whatsapp-ai', type: 'WHATSAPP_ASSISTANT' | 'WHATSAPP_MESSAGE' = 'WHATSAPP_ASSISTANT'): Promise<void> {
-  const allowed = new Set(['destination', 'journeySlug', 'leadType', 'status', 'adults', 'children', 'budget', 'duration']);
+  const allowed = new Set(['destination', 'journeySlug', 'leadType', 'status', 'adults', 'children', 'budget', 'duration', 'whatsappReferral']);
   const safePatch = Object.fromEntries(Object.entries(patch).filter(([key, value]) => allowed.has(key) && value !== undefined && value !== null));
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'whatsappReferral')) {
+    const cleanReferral = sanitizeStoredWhatsAppReferral(safePatch.whatsappReferral);
+    if (cleanReferral) safePatch.whatsappReferral = cleanReferral;
+    else delete safePatch.whatsappReferral;
+  }
   await connectDB();
   await Lead.updateOne(
     { _id: leadId },
@@ -164,7 +171,7 @@ async function deliver(conversation: WhatsAppConversationDocument, to: string, t
 }
 
 export async function processWhatsAppInbound(input: {
-  id: string; from: string; phoneNumberId: string; text: string; profileName?: string;
+  id: string; from: string; phoneNumberId: string; text: string; profileName?: string; referral?: WhatsAppReferral;
 }): Promise<'processed' | 'duplicate' | 'ignored'> {
   if (!input.id || !/^\d{7,15}$/.test(input.from)) return 'ignored';
   const config = readWhatsAppCloudConfig();
@@ -234,10 +241,13 @@ export async function processWhatsAppInbound(input: {
       return 'processed';
     }
 
-    const leadId = await ensureLead(conversation, input.from, text);
+    const leadId = await ensureLead(conversation, input.from, text, input.referral);
     await conversation.save();
     if (isNewInbound) {
       await syncLead(leadId, {}, 'Customer message: ' + text, 'whatsapp-customer', 'WHATSAPP_MESSAGE');
+    }
+    if (input.referral) {
+      await syncLead(leadId, { whatsappReferral: input.referral }, 'Meta Click-to-WhatsApp campaign attribution captured', 'meta-click-to-whatsapp', 'WHATSAPP_MESSAGE');
     }
     const selected = conversation.stage === 'OPTIONS_SENT' ? selectionFrom(text, conversation.offeredPackages) : undefined;
     if (selected) {
