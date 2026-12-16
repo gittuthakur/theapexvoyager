@@ -50,6 +50,15 @@ describe('getIntegrationReadiness', () => {
     expect(configured?.summary).toContain('HTTP 401');
   });
 
+  it('shows owner-controlled manual receipt verification separately from Cashfree automation', () => {
+    const items = getIntegrationReadiness({});
+    const manual = items.find(item => item.id === 'manual-payments');
+    const online = items.find(item => item.id === 'payments');
+    expect(manual?.state).toBe('manual_only');
+    expect(manual?.summary).toContain('not a bank API callback');
+    expect(online?.state).toBe('blocked');
+  });
+
   it('reports Google native Lead Form receiver key separately from Google Ads reporting API access', () => {
     const missing = getIntegrationReadiness({}).find(item => item.id === 'google-lead-forms');
     expect(missing?.state).toBe('needs_configuration');

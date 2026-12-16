@@ -107,6 +107,14 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
       nextStep: 'Complete the missing Preview-only Cashfree sandbox settings, create a test pending-payment booking, and verify order, webhook signature, idempotency and reconciliation. Do not enable these sandbox gates in Production.'
     },
     {
+      id: 'manual-payments',
+      name: 'Manual payment entry and owner verification',
+      state: 'manual_only',
+      summary: 'The CRM lead drawer records UPI, bank transfer and cash receipts as PENDING_VERIFICATION. Only an authenticated Owner can mark a receipt VERIFIED or REJECTED. Verified totals are included in the Agent Control Room; this is staff verification, not a bank API callback.',
+      missing: [],
+      nextStep: 'Record each customer receipt against the correct CRM lead, check the bank/cash evidence, then verify it as Owner. Never mark a customer booking paid from a screenshot or CRM WON status alone.'
+    },
+    {
       id: 'roas',
       name: 'Google and Meta Ads spend / ROAS',
       state: adsConfigured ? 'manual_only' : 'needs_configuration',

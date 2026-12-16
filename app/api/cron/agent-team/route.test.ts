@@ -43,14 +43,14 @@ describe('GET /api/cron/agent-team', () => {
       agents: Array.from({ length: 7 }, (_, i) => ({ id: String(i) })),
       priorityTasks: [{ id: 'first' }, { id: 'second' }],
       summary: 'aggregate snapshot',
-      metrics: { bookingFunnel: { paymentVerificationIntegrated: false } }
+      metrics: { bookingFunnel: { paymentVerificationIntegrated: true } }
     });
     const response = await GET(request('daily-test-secret'));
     expect(response.status).toBe(200);
     expect(runAgentTeamMock).toHaveBeenCalledTimes(1);
     expect(runAgentTeamMock).toHaveBeenCalledWith('daily-scheduled-agent-team');
     const body = await response.json();
-    expect(body).toMatchObject({ ok: true, agents: 7, priorityTasks: 2, paymentVerificationIntegrated: false });
+    expect(body).toMatchObject({ ok: true, agents: 7, priorityTasks: 2, paymentVerificationIntegrated: true });
     expect(JSON.stringify(body)).not.toContain('daily-test-secret');
   });
 
