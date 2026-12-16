@@ -103,7 +103,7 @@ export function normalizeGoogleLead(body: unknown): NormalizedGoogleLead | null 
   const fullName = first(rows, ['FULL_NAME']);
   const firstName = first(rows, ['FIRST_NAME']);
   const lastName = first(rows, ['LAST_NAME']);
-  const name = fullName ?? [firstName, lastName].filter(Boolean).join(' ') || undefined;
+  const name = fullName ?? ([firstName, lastName].filter(Boolean).join(' ') || undefined);
   const email = first(rows, ['EMAIL', 'WORK_EMAIL']);
   const phone = first(rows, ['PHONE_NUMBER', 'WORK_PHONE']);
   const destination = first(rows, ['DESTINATION_CITY', 'DESTINATION_COUNTRY', 'PREFERRED_LOCATION'], /destination|preferred (?:travel )?location|where.*travel/i);
