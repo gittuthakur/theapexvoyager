@@ -76,10 +76,14 @@ function ReportView({ report }: { report: AgentTeamReport }) {
   const expiredRates = Object.values(report.metrics.suppliers.activeRates ?? {}).reduce((sum, row) => sum + row.expired, 0);
   const bookingFunnel = report.metrics.bookingFunnel ?? {
     requestsTotal: 0, requestsByStatus: {}, requestsByType: {}, financialRecords: 0,
-    paymentStatusCounts: {}, fulfilmentStatusCounts: {}, paymentVerificationIntegrated: false as const
+    paymentStatusCounts: {}, fulfilmentStatusCounts: {}, paymentVerificationIntegrated: true as const,
+    manualPayments: { recordsTotal: 0, verifiedRecords: 0, pendingVerificationRecords: 0, rejectedRecords: 0, verifiedAmountMinorUnits: 0, pendingAmountMinorUnits: 0 }
   };
   const quotationFunnel = report.metrics.quotationFunnel ?? { total: 0, linkedLeadsWithQuotes: 0, staleOpenQuotes: 0 };
   const capturedStatusRecords = bookingFunnel.paymentStatusCounts.CAPTURED ?? 0;
+  const verifiedManualReceipts = (bookingFunnel.manualPayments?.verifiedAmountMinorUnits ?? 0) / 100;
+  const pendingManualReceipts = (bookingFunnel.manualPayments?.pendingAmountMinorUnits ?? 0) / 100;
+  const formatRupees = (value: number) => '₹' + value.toLocaleString('en-IN', { maximumFractionDigits: 2 });
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-apex-200 bg-apex-50 p-4">
@@ -102,7 +106,9 @@ function ReportView({ report }: { report: AgentTeamReport }) {
           ['Open quotes idle 3+ days', quotationFunnel.staleOpenQuotes],
           ['Booking requests', bookingFunnel.requestsTotal],
           ['Booking model records', bookingFunnel.financialRecords],
-          ['Records marked CAPTURED', capturedStatusRecords],
+          ['Records marked CAPTURED (online)', capturedStatusRecords],
+          ['Owner-verified manual receipts', formatRupees(verifiedManualReceipts)],
+          ['Pending manual receipt verification', formatRupees(pendingManualReceipts)],
           ['Active suppliers', report.metrics.suppliers.activeSuppliers],
           ['Active / expired rates', `${activeRates} / ${expiredRates}`]
         ].map(([label, value]) => (
@@ -115,7 +121,7 @@ function ReportView({ report }: { report: AgentTeamReport }) {
 
       <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         <p className="font-semibold">Payment and marketing measurement boundary</p>
-        <p className="mt-1 leading-6">Payment verification is not integrated in this portal yet. A booking request, quotation converted to a request, CRM WON stage, or a stored CAPTURED label is not independently verified revenue. Google/Meta ad spend is also not connected here, so ROAS is unavailable. Do not use these counts as evidence to increase ad spend or confirm customer payments.</p>
+        <p className="mt-1 leading-6">Manual payment entries are counted only after the Owner verifies the receipt against bank/cash records. This is a staff attestation, not a bank API callback. Cashfree online collection remains Sandbox-only until live KYC, credentials, webhook and booking reconciliation pass. A booking request, quotation or CRM WON label alone is not verified revenue. Google/Meta ad spend is not imported, so ROAS is unavailable.</p>
       </section>
 
       <section className="space-y-3">
