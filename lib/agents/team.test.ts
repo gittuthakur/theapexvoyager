@@ -64,7 +64,7 @@ describe('buildAgentTeamReport', () => {
     expect(sales?.findings.some(finding => finding.id === 'stale-quotes')).toBe(true);
     expect(ops?.findings.some(finding => finding.id === 'booking-requests-not-payment')).toBe(true);
     expect(marketing?.findings.some(finding => finding.id === 'roas-not-measurable')).toBe(true);
-    expect(developer?.findings.some(finding => finding.id === 'qa-payment-integration-blocker')).toBe(true);
+    expect(developer?.findings.some(finding => finding.id === 'qa-online-payment-sandbox')).toBe(true);
   });
 
   it('reports owner-verified manual receipts separately from sandbox online payments', () => {
