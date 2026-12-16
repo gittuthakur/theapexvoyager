@@ -222,24 +222,20 @@ No application source from the uploaded ZIP has been merged, pushed or deployed.
 
 ## 6. Verified status at this audit
 
-- GitHub main commit: `c360faca26cf4b3439ca71834387833521661fa7`.
-- Latest GitHub Actions push run for this commit: Lead analysis tests — success (run 491, 17 Dec 2026 UTC). The Vercel Production check for the commit also reports success.
-- Vercel Production deployment and `staging` Preview deployment for this commit are both `READY`.
-- Comparing this commit with the previous application audit (`33db7dc`) shows only documentation and the guarded branch-cleanup script changed; no application source files changed after the previous application audit. This does not prove every provider integration passed.
-- Source files and feature documentation in this index were read from main.
-- No secret value was read or copied into this document.
+- GitHub `main` and `staging` are identical at commit `6b4c4e9de3a39f45aaa29e9091cd9c996cd702a9`; the only long-lived remote branches are `main`, `staging` and `wip/hbx`.
+- There are zero open Pull Requests.
+- Latest Vercel Production deployment for `main` commit `6b4c4e9` is **READY** on the canonical project `theapexvoyager-oc46`.
+- The latest `staging` Preview deployment currently listed is still at the prior `5021222` commit and is READY; a Preview deployment for `6b4c4e9` has not been verified yet. Do not use the older Preview deployment as proof that the newest documentation commit is deployed to Preview.
+- GitHub Actions Lead analysis tests workflow run `#498` for commit `6b4c4e9` was still in progress at the latest check; do not report the test run as passed until its conclusion is successful.
+- Vercel Production build logs show compilation and TypeScript checks completed and 44 static pages were generated on earlier documentation-only deployments. The newest Production deployment is READY; build output also emitted a warning that a filesystem scan in `services/pricing/journeyCostingStore.service.ts` causes broad output tracing. This warning predates the workspace-documentation changes and should be reviewed separately for bundle size, without weakening access controls.
+- The current documentation-only changes did not modify application source files. No feature code from the uploaded local ZIP was merged, pushed or deployed.
 - No real WhatsApp business message, Cashfree live payment, Google Ads spend reconciliation, or supplier confirmation was performed as part of this audit.
 
-## 7. Next work, in priority order
+## 6A. Final source consolidation decision
 
-1. Review and consolidate the preserved local website worktrees. Back up unique changes first; do not discard .env.local, QA evidence, local data or unmerged commits. Merge only after tests and a file-level review.
-2. Keep the separate Waypoint CRM SaaS repository and its local database isolated. Complete its own security review before any pilot or deployment.
-3. Confirm the stable staging Preview deployment is Ready before provider tests; keep WhatsApp test credentials scoped to staging and Cashfree return URLs pointed at the staging hostname.
-4. Complete WhatsApp Production owner credentials and Meta setup, then test the complete message-to-CRM-to-owner-handoff flow before enabling auto-replies.
-5. Finish Cashfree sandbox validation; keep live payment collection blocked until KYC, business payment policy, reconciliation and a separate production approval are complete.
-6. Validate Google/Meta lead capture and conversion actions; implement spend-to-verified-booking reconciliation before claiming ROAS.
-7. Review wip/hbx separately against current main; never merge its entire stale branch in one step.
+The uploaded source-review ZIP was partial: it contained only the website root and the CRM root, not the 18 additional website worktrees or the CRM child worktree. The website root is 158 commits behind current main; several local files already match main exactly, while other local variants are stale or unique. The CRM snapshot also contains older variants of files already developed further on its remote main.
 
+**Decision:** do not merge or overwrite the 229 website working-tree entries or the 9 CRM working-tree entries wholesale. First capture all registered worktrees with the revised read-only worktree-aware capture script, then rebase/review unique diffs in small feature groups and run tests before a PR. Keep the private Git bundles and local data untouched.
 ## Related implementation notes
 
 - docs/whatsapp-cloud-ai.md
