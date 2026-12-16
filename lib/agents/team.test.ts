@@ -12,7 +12,7 @@ const metrics: AgentMetrics = {
   },
   quotations: { draft: 3, ready_for_review: 1, shared: 2, viewed: 0, accepted: 0, rejected: 0, expired: 0, converted: 0 },
   quotationFunnel: { total: 6, linkedLeadsWithQuotes: 4, staleOpenQuotes: 2 },
-  bookingFunnel: { requestsTotal: 2, requestsByStatus: { new: 2 }, requestsByType: { journey: 2 }, financialRecords: 0, paymentStatusCounts: {}, fulfilmentStatusCounts: {}, paymentVerificationIntegrated: false },
+  bookingFunnel: { requestsTotal: 2, requestsByStatus: { new: 2 }, requestsByType: { journey: 2 }, financialRecords: 0, paymentStatusCounts: {}, fulfilmentStatusCounts: {}, paymentVerificationIntegrated: true, manualPayments: { recordsTotal: 3, verifiedRecords: 1, pendingVerificationRecords: 1, rejectedRecords: 1, verifiedAmountMinorUnits: 125050, pendingAmountMinorUnits: 50000 } },
   suppliers: {
     activeSuppliers: 3, inactiveSuppliers: 1, archivedSuppliers: 0, suppliersByType: { hotel: 2, taxi: 1 },
     activeRates: { hotel: { total: 4, expired: 1 }, transport: { total: 2, expired: 0 } },
@@ -45,7 +45,7 @@ describe('buildAgentTeamReport', () => {
       leadQuality: { submittedEnquiries: 0, missingDestination: 0, missingTravelDates: 0, missingBudget: 0, missingPickupLocation: 0, missingTravellerCount: 0, withoutCampaignAttribution: 0, withoutFollowUp: 0 },
       quotations: {},
       quotationFunnel: { total: 0, linkedLeadsWithQuotes: 0, staleOpenQuotes: 0 },
-      bookingFunnel: { requestsTotal: 0, requestsByStatus: {}, requestsByType: {}, financialRecords: 0, paymentStatusCounts: {}, fulfilmentStatusCounts: {}, paymentVerificationIntegrated: false },
+      bookingFunnel: { requestsTotal: 0, requestsByStatus: {}, requestsByType: {}, financialRecords: 0, paymentStatusCounts: {}, fulfilmentStatusCounts: {}, paymentVerificationIntegrated: true, manualPayments: { recordsTotal: 0, verifiedRecords: 0, pendingVerificationRecords: 0, rejectedRecords: 0, verifiedAmountMinorUnits: 0, pendingAmountMinorUnits: 0 } },
       suppliers: { activeSuppliers: 0, inactiveSuppliers: 0, archivedSuppliers: 0, suppliersByType: {}, activeRates: {}, historical: { archivedRates: 0, ratesOfArchivedSuppliers: 0, ratesOfInactiveSuppliers: 0 }, availabilityByStatus: {}, historicalAvailabilityRecords: 0 }
     };
     const report = buildAgentTeamReport(empty);
@@ -65,6 +65,16 @@ describe('buildAgentTeamReport', () => {
     expect(ops?.findings.some(finding => finding.id === 'booking-requests-not-payment')).toBe(true);
     expect(marketing?.findings.some(finding => finding.id === 'roas-not-measurable')).toBe(true);
     expect(developer?.findings.some(finding => finding.id === 'qa-payment-integration-blocker')).toBe(true);
+  });
+
+  it('reports owner-verified manual receipts separately from sandbox online payments', () => {
+    const report = buildAgentTeamReport(metrics);
+    expect(report.metrics.bookingFunnel.manualPayments).toMatchObject({
+      recordsTotal: 3, verifiedRecords: 1, pendingVerificationRecords: 1, rejectedRecords: 1,
+      verifiedAmountMinorUnits: 125050, pendingAmountMinorUnits: 50000
+    });
+    expect(report.summary).toContain('₹1,250.5 owner-verified manual receipts');
+    expect(report.summary).toContain('sandbox-gated');
   });
 
   it('labels the developer role as approval-gated', () => {
