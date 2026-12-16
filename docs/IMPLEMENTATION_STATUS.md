@@ -206,6 +206,20 @@ Important local blockers:
 - The private CRM repository root has 9 local changes and ignored `.env.local` / `.local` database state. Its `crm-unified-lead-foundation` worktree contains 10 local changes and belongs only to the CRM repository.
 - Exactly two repository roots is the target, not the current local result. Local consolidation remains pending backup and source-level review.
 
+## 5C. Uploaded source-review ZIP findings (17 Dec 2026)
+
+The uploaded ZIP was integrity-checked and found to contain only the primary website checkout and the CRM repository root. It did **not** contain the 18 additional website worktrees or the CRM `crm-unified-lead-foundation` worktree. The capture therefore does not authorize or enable final local consolidation.
+
+The local website checkout snapshot is based on `7cbb9a2`, which is 158 commits behind current `main`. Its 229 working-tree status entries are not 229 ready-to-merge commits. Several captured files already match current main byte-for-byte (including quotation API, supplier service and supplier management route/dashboard files); other local variants are older or differ. Current main's dependency manifest is newer than the local snapshot. Do not apply the old local package manifest/lockfile or wholesale copy the 229 changes over main.
+
+The local homepage composition and HBX/Meta CAPI candidates need a separate source-level rebase and tests. The captured Meta CAPI route is marked internal-only and inert until configured; no provider should be enabled from its presence alone.
+
+The captured CRM root contains nine modified tracked files that differ from current CRM main. Current CRM main already includes the lead sorting feature family. Do not overwrite remote CRM files with the older local root snapshot. The separate CRM child worktree was not in the ZIP.
+
+Three accidentally captured files named `t --porcelain`, `tatus` and `tatus --short` contain Git worktree/status output, not application source. Exclude them from all merges.
+
+No application source from the uploaded ZIP has been merged, pushed or deployed. See [Local Workspace Cleanup](LOCAL_WORKSPACE_CLEANUP.md) for the detailed inventory and safe review order. A revised capture tool must enumerate `git worktree list --porcelain` for both repository roots before the remaining code can be reviewed.
+
 ## 6. Verified status at this audit
 
 - GitHub main commit: `c360faca26cf4b3439ca71834387833521661fa7`.
