@@ -92,6 +92,7 @@ interface AssistantAnswer {
   packages: WhatsAppOfferedPackage[];
   handoff: boolean;
   leadPatch: Record<string, unknown>;
+  prefill: { travellers?: number; month?: string };
 }
 
 async function askAssistant(history: WhatsAppConversationDocument['history']): Promise<AssistantAnswer> {
@@ -101,7 +102,8 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
       text: 'Namaste! The Apex Voyager se sampark karne ke liye dhanyavaad. Aap Himachal, Spiti, Kinnaur, Manali, Kashmir ya Uttarakhand mein kahan jana chahte hain? Saath mein travel month aur travellers ki sankhya bata dein.',
       packages: [],
       handoff: false,
-      leadPatch: {}
+      leadPatch: {},
+      prefill: {}
     };
   }
   const rawMessages: ChatMessage[] = history.slice(-HISTORY_LIMIT).map((item) => ({ role: item.role, content: item.role === 'user' ? item.content.slice(0, 500) : item.content }));
@@ -111,7 +113,8 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
       text: 'Kripya apni destination, travel month aur kitne log travel karenge, yeh bata dein. Main uske hisaab se published journeys dikhata hoon.',
       packages: [],
       handoff: false,
-      leadPatch: {}
+      leadPatch: {},
+      prefill: {}
     };
   }
   const result = await runAssistantTurn(parsed.messages, {
@@ -126,7 +129,8 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
       text: 'Dhanyavaad! Main aapki enquiry save kar raha hoon. Hamari team aapse details confirm karne ke liye baat karegi.',
       packages: [],
       handoff: true,
-      leadPatch: {}
+      leadPatch: {},
+      prefill: {}
     };
   }
   const offered: WhatsAppOfferedPackage[] = result.body.cards.map((card) => ({
@@ -157,6 +161,10 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
       destination: result.body.prefill.destination,
       budget: result.body.prefill.budget,
       duration: result.body.prefill.nights
+    },
+    prefill: {
+      travellers: result.body.prefill.travellers,
+      month: result.body.prefill.month
     }
   };
 }
