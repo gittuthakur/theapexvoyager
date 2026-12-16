@@ -42,7 +42,7 @@ Do not paste tokens, app secrets, webhook verify tokens or customer phone number
 - The bot never shares a quote, price, discount, supplier rate, availability promise, booking confirmation or payment confirmation.
 - It does not send follow-up templates outside the 24-hour service window. If the window has expired, the conversation stays in CRM for a human to resume when the customer messages again or when an approved template is configured separately.
 - Vercel Hobby schedules have a 15-minute jitter window. A 2-hour / 8-hour reminder can therefore arrive up to about 15 minutes after its target time; this is not an exact minute-level scheduler.
-- The follow-up schedule calls \`/api/cron/whatsapp-followups\` every 15 minutes in Asia/Kolkata and is protected by \`CRON_SECRET\`.
+- The follow-up schedule calls \`/api/cron/whatsapp-followups\` every 30 minutes in Asia/Kolkata and is protected by \`CRON_SECRET\`.
 
 ## Not included in this phase
 
