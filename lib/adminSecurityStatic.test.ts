@@ -98,6 +98,7 @@ describe('server component guard', () => {
     expect(enabled.filter(f => /adminGuard/.test(read(`app/${f}`)) || /getAdminFromCookies/.test(read(`app/${f}`))).sort()).toEqual([
       'api/internal/agents/readiness/route.ts',
       'api/internal/agents/route.ts',
+      'api/internal/leads/[id]/payments/route.ts',
       'api/internal/leads/[id]/route.ts',
       'api/internal/leads/ai-backfill/route.ts',
       'api/internal/leads/route.ts',
