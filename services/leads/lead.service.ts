@@ -1,5 +1,6 @@
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { FirstPartyAttribution } from '@/lib/attributionEvidence';
+import type { GoogleLeadProvenance } from '@/lib/googleLeads';
 import { connectDB } from '@/lib/mongodb';
 import { Lead, type LeadDocument } from '@/models/Lead';
 import { escapeRegExp } from '@/lib/regex';
@@ -71,6 +72,7 @@ export function serializeLead(doc: LeadDocument, now = new Date()): InternalLead
     quotedAmount: doc.quotedAmount, finalAmount: doc.finalAmount, assignedTo: doc.assignedTo,
     duplicateOf: doc.duplicateOf ? String(doc.duplicateOf) : undefined,
     meta: doc.meta ? toMetaView(doc.meta) : undefined,
+    google: doc.google ? { ...doc.google, submittedAt: doc.google.submittedAt ? new Date(doc.google.submittedAt).toISOString() : undefined, customAnswers: (doc.google.customAnswers ?? []).map(a => ({ ...a })) } : undefined,
     bookingReference: bookingReferenceOf(doc),
     firstPartyAttribution: doc.firstPartyAttribution,
     aiAnalysis: toAiAnalysisView(doc.aiAnalysis),
@@ -112,7 +114,7 @@ export async function createLead(input: LeadInput, actor = 'website', opts: { sk
 
   const { attribution, ...fields } = input;
   const a = attribution ?? {};
-  const base = input.captureKind === 'MANUAL' ? 'manual' : (input.captureKind === 'WHATSAPP_CLICK' || input.captureKind === 'WHATSAPP_CHAT') ? 'whatsapp' : input.captureKind === 'META_LEAD_AD' ? 'meta' : 'website';
+  const base = input.captureKind === 'MANUAL' ? 'manual' : (input.captureKind === 'WHATSAPP_CLICK' || input.captureKind === 'WHATSAPP_CHAT') ? 'whatsapp' : input.captureKind === 'META_LEAD_AD' ? 'meta' : input.captureKind === 'GOOGLE_LEAD_AD' ? 'google' : 'website';
   const events: LeadEvent[] = [event('CREATED', actor, { text: `Captured via ${input.captureKind}` })];
   if (duplicate) events.push(event('DUPLICATE_OF', 'system', { text: `Repeat enquiry within 24h of lead ${String(duplicate._id)}` }));
 
@@ -143,8 +145,8 @@ export async function createLead(input: LeadInput, actor = 'website', opts: { sk
 }
 
 /** Validate an untrusted payload and create the lead. */
-export async function captureLead(raw: unknown, actor = 'website', options: { allowMeta?: boolean; skipDuplicateCheck?: boolean; skipAiAnalysis?: boolean } = {}) {
-  const parsed = validateLeadInput(raw, { allowMeta: options.allowMeta });
+export async function captureLead(raw: unknown, actor = 'website', options: { allowMeta?: boolean; allowGoogle?: boolean; skipDuplicateCheck?: boolean; skipAiAnalysis?: boolean } = {}) {
+  const parsed = validateLeadInput(raw, { allowMeta: options.allowMeta, allowGoogle: options.allowGoogle });
   if (!parsed.ok) return fail(parsed.error);
   return createLead(parsed.value, actor, { skipDuplicateCheck: options.skipDuplicateCheck, skipAiAnalysis: options.skipAiAnalysis });
 }
