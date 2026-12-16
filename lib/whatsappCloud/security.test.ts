@@ -31,7 +31,7 @@ describe('WhatsApp webhook security', () => {
             metadata: { phone_number_id: '123456789012345' },
             contacts: [{ wa_id: '919876543210', profile: { name: 'Apex Customer' } }],
             messages: [
-              { id: 'wamid.text', from: '919876543210', timestamp: '1797370000', type: 'text', text: { body: '  Need Spiti trip  ' } },
+              { id: 'wamid.text', from: '919876543210', timestamp: '1797370000', type: 'text', text: { body: '  Need Spiti trip  ' }, referral: { source_id: '120226305854810726', source_type: 'ad', source_url: 'https://fb.me/3cr4Wqqkv', headline: 'Spiti Summer', body: 'Plan a Himalayan trip', media_type: 'image', image_url: 'https://scontent.fbcdn.net/temp.jpg', ctwa_clid: 'Click_Id_123456789' } },
               { id: 'wamid.button', from: '919876543210', type: 'interactive', interactive: { button_reply: { id: '1', title: 'Option 1' } } }
             ],
             statuses: [{ id: 'wamid.sent', status: 'delivered' }]
@@ -40,7 +40,7 @@ describe('WhatsApp webhook security', () => {
       }]
     };
     expect(extractWhatsAppMessages(payload)).toEqual([
-      { id: 'wamid.text', from: '919876543210', timestamp: '1797370000', type: 'text', text: 'Need Spiti trip', profileName: 'Apex Customer', phoneNumberId: '123456789012345' },
+      { id: 'wamid.text', from: '919876543210', timestamp: '1797370000', type: 'text', text: 'Need Spiti trip', profileName: 'Apex Customer', phoneNumberId: '123456789012345', referral: { sourceId: '120226305854810726', sourceType: 'ad', sourceUrl: 'https://fb.me/3cr4Wqqkv', headline: 'Spiti Summer', body: 'Plan a Himalayan trip', mediaType: 'image', ctwaClid: 'Click_Id_123456789' } },
       { id: 'wamid.button', from: '919876543210', timestamp: undefined, type: 'interactive', text: 'Option 1', profileName: 'Apex Customer', phoneNumberId: '123456789012345' }
     ]);
   });

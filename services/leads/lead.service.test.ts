@@ -237,6 +237,29 @@ describe('internal serializer', () => {
       expect('bookingReference' in out).toBe(false);
     }
   });
+  it('serializes only the sanitized Click-to-WhatsApp referral on internal lead detail', () => {
+    const base = { _id: ID, name: 'n', captureKind: 'WHATSAPP_CHAT', leadType: 'GENERAL', priority: 'NORMAL', status: 'NEW', source: 'whatsapp', events: [], createdAt: new Date(), updatedAt: new Date() };
+    const out = svc.serializeLead({
+      ...base,
+      whatsappReferral: {
+        sourceId: '120226305854810726',
+        sourceType: 'ad',
+        sourceUrl: 'https://fb.me/3cr4Wqqkv',
+        headline: 'Spiti Summer',
+        body: 'Plan a Himalayan trip',
+        mediaType: 'image',
+        ctwaClid: 'Click_Id_123456789'
+      }
+    } as never);
+    expect(out.whatsappReferral).toMatchObject({
+      sourceId: '120226305854810726',
+      sourceType: 'ad',
+      sourceUrl: 'https://fb.me/3cr4Wqqkv',
+      headline: 'Spiti Summer',
+      ctwaClid: 'Click_Id_123456789'
+    });
+  });
+
   it('does not leak the raw legacyRef', () => {
     const base = { _id: ID, name: 'n', captureKind: 'FORM_SUBMITTED', leadType: 'GENERAL', priority: 'NORMAL', status: 'NEW', source: 'website', events: [], createdAt: new Date(), updatedAt: new Date() };
     expect(JSON.stringify(svc.serializeLead({ ...base, legacyRef: { model: 'Inquiry', id: 'secret-internal-id' } } as never))).not.toContain('secret-internal-id');

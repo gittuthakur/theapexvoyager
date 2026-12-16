@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { sanitizeWhatsAppReferral, type WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 
 export const MAX_WHATSAPP_WEBHOOK_BYTES = 256_000;
 
@@ -49,6 +50,7 @@ export interface WhatsAppInboundMessage {
   text: string;
   profileName?: string;
   phoneNumberId: string;
+  referral?: WhatsAppReferral;
 }
 
 function safeText(value: unknown): string | undefined {
@@ -107,7 +109,8 @@ export function extractWhatsAppMessages(payload: unknown): WhatsAppInboundMessag
           type,
           text,
           profileName: names.get(from),
-          phoneNumberId
+          phoneNumberId,
+          referral: sanitizeWhatsAppReferral(message.referral)
         });
       }
     }
