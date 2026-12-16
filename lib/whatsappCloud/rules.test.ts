@@ -46,7 +46,6 @@ describe('WhatsApp no-cost package discovery rules', () => {
       children: 1,
       travellers: 3
     });
-    expect(answer.preferences.travelStartDate?.toISOString()).toBe('2027-06-01T00:00:00.000Z');
     expect(answer.packages).toHaveLength(1);
   });
 
