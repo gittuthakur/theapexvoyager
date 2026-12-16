@@ -222,13 +222,13 @@ No application source from the uploaded ZIP has been merged, pushed or deployed.
 
 ## 6. Verified status at this audit
 
-- GitHub `main` and `staging` are identical at commit `6b4c4e9de3a39f45aaa29e9091cd9c996cd702a9`; the only long-lived remote branches are `main`, `staging` and `wip/hbx`.
+- GitHub `main` and `staging` are identical at commit `a5868e58a777415c63632da1dcd5c948aa305f2d`; the only long-lived remote branches are `main`, `staging` and `wip/hbx`.
 - There are zero open Pull Requests.
-- Latest Vercel Production deployment for `main` commit `6b4c4e9` is **READY** on the canonical project `theapexvoyager-oc46`.
-- The latest `staging` Preview deployment currently listed is still at the prior `5021222` commit and is READY; a Preview deployment for `6b4c4e9` has not been verified yet. Do not use the older Preview deployment as proof that the newest documentation commit is deployed to Preview.
-- GitHub Actions Lead analysis tests workflow run `#498` for commit `6b4c4e9` was still in progress at the latest check; do not report the test run as passed until its conclusion is successful.
-- Vercel Production build logs show compilation and TypeScript checks completed and 44 static pages were generated on earlier documentation-only deployments. The newest Production deployment is READY; build output also emitted a warning that a filesystem scan in `services/pricing/journeyCostingStore.service.ts` causes broad output tracing. This warning predates the workspace-documentation changes and should be reviewed separately for bundle size, without weakening access controls.
-- The current documentation-only changes did not modify application source files. No feature code from the uploaded local ZIP was merged, pushed or deployed.
+- The latest verified Vercel Production deployment is **READY** at commit `6b4c4e9`. The current `a5868e5` and preceding `6b4c4e9` commits only update operational documentation; no application source files changed. A deployment for the newest documentation commit has not been verified.
+- The latest `staging` Preview deployment currently listed is at the prior `5021222` commit and is READY; Preview deployment for the current `a5868e5` commit has not been verified. Do not use the older Preview deployment as proof that the newest documentation commit is deployed to Preview.
+- GitHub Actions Lead analysis tests workflow run `#499` for commit `a5868e5` was still in progress at the latest check; do not report the test run as passed until its conclusion is successful.
+- The latest verified Production build logs for commit `6b4c4e9` show Next.js compilation and TypeScript checks completed and 44 static pages were generated. The deployment reached READY. Build output also emitted a warning that a filesystem scan in `services/pricing/journeyCostingStore.service.ts` causes broad output tracing. This warning predates the workspace-documentation changes and should be reviewed separately for bundle size, without weakening access controls.
+- The current documentation-only commits did not modify application source files. No feature code from the uploaded local ZIP was merged, pushed or deployed.
 - No real WhatsApp business message, Cashfree live payment, Google Ads spend reconciliation, or supplier confirmation was performed as part of this audit.
 
 ## 6A. Final source consolidation decision
@@ -236,6 +236,7 @@ No application source from the uploaded ZIP has been merged, pushed or deployed.
 The uploaded source-review ZIP was partial: it contained only the website root and the CRM root, not the 18 additional website worktrees or the CRM child worktree. The website root is 158 commits behind current main; several local files already match main exactly, while other local variants are stale or unique. The CRM snapshot also contains older variants of files already developed further on its remote main.
 
 **Decision:** do not merge or overwrite the 229 website working-tree entries or the 9 CRM working-tree entries wholesale. First capture all registered worktrees with the revised read-only worktree-aware capture script, then rebase/review unique diffs in small feature groups and run tests before a PR. Keep the private Git bundles and local data untouched.
+
 ## Related implementation notes
 
 - docs/whatsapp-cloud-ai.md
