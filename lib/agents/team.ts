@@ -59,7 +59,15 @@ export interface AgentMetrics {
     financialRecords: number;
     paymentStatusCounts: Record<string, number>;
     fulfilmentStatusCounts: Record<string, number>;
-    paymentVerificationIntegrated: false;
+    paymentVerificationIntegrated: boolean;
+    manualPayments: {
+      recordsTotal: number;
+      verifiedRecords: number;
+      pendingVerificationRecords: number;
+      rejectedRecords: number;
+      verifiedAmountMinorUnits: number;
+      pendingAmountMinorUnits: number;
+    };
   };
   suppliers: {
     activeSuppliers: number;
@@ -207,7 +215,7 @@ function buildFindings(metrics: AgentMetrics): AgentOutput[] {
   }
 
   const engineeringFindings: AgentFinding[] = [];
-  engineeringFindings.push(makeFinding('developer_qa', 'qa-payment-integration-blocker', 'Payment verification workflow abhi implement nahi hai', 'Booking creation feature gate se disabled hai; payment order creation/webhook se CAPTURED status update ka application flow available nahi hai.', 'Engineering scope: provider selection, webhook signature verification, idempotent payment events, captured amount ledger, refund reconciliation and booking-to-lead attribution. Owner decision required before implementation: payment provider and FULL vs ADVANCE policy.', 'high'));
+  engineeringFindings.push(makeFinding('developer_qa', 'qa-online-payment-sandbox', 'Online payment gateway abhi sandbox tak limited hai', `${metrics.bookingFunnel.manualPayments.verifiedRecords} manual payment entries owner-verified hain; live Cashfree collection abhi enabled nahi hai.`, 'Manual receipt records are visible in CRM and remain pending until an owner verifies them. Keep online collection disabled until Cashfree live KYC/credentials, webhook and full booking reconciliation pass.', 'high', '/internal/payments/cashfree'));
   if (quality.submittedEnquiries > 0 && quality.withoutCampaignAttribution > 0) {
     engineeringFindings.push(makeFinding('developer_qa', 'qa-attribution-test', 'Attribution regression test add karein', `${quality.withoutCampaignAttribution} form enquiries lack a campaign tag.`, 'Engineering task: test landing-page UTM persistence through website form, Meta webhook mapping and CRM display before changing ad budget.', 'high'));
   }
@@ -247,6 +255,7 @@ export function buildAgentTeamReport(metrics: AgentMetrics, generatedAt = new Da
     .slice(0, 12);
   const overdue = metrics.leadSummary.overdue;
   const unassigned = metrics.leadSummary.unassigned;
-  const summary = `${metrics.leadSummary.total} CRM leads reviewed · ${overdue} overdue follow-ups · ${unassigned} unassigned active leads · ${metrics.bookingFunnel.requestsTotal} booking requests · payment verification not integrated · ${metrics.suppliers.activeSuppliers} active suppliers. Findings are advisory; no business records were changed.`;
+  const verifiedManual = (metrics.bookingFunnel.manualPayments.verifiedAmountMinorUnits / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const summary = `${metrics.leadSummary.total} CRM leads reviewed · ${overdue} overdue follow-ups · ${unassigned} unassigned active leads · ${metrics.bookingFunnel.requestsTotal} booking requests · ₹${verifiedManual} owner-verified manual receipts · ${metrics.suppliers.activeSuppliers} active suppliers. Online payment gateway collection remains sandbox-gated; Ads spend/ROAS is not integrated. Findings are advisory; no business records were changed.`;
   return { version: 2, generatedAt: generatedAt.toISOString(), summary, metrics, agents, priorityTasks };
 }
