@@ -2,6 +2,7 @@ import mongoose, { Schema, type Document } from 'mongoose';
 import type { FirstPartyAttribution } from '@/lib/attributionEvidence';
 import type { MetaProvenance } from '@/lib/metaProvenance';
 import type { GoogleLeadProvenance } from '@/lib/googleLeads';
+import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { ANALYSIS_STATUSES, MISSING_FIELDS, QUALIFICATIONS } from '@/lib/leadAgent/types';
 import { CAPTURE_KINDS, LEAD_PRIORITIES, LEAD_SOURCES, LEAD_STATUSES, LEAD_TYPES, type CaptureKind, type LeadEvent, type LeadPriority, type LeadSource, type LeadStatus, type LeadType } from '@/lib/leads';
 
@@ -59,6 +60,7 @@ export interface LeadDocument extends Document {
   bookingReference?: string;
   meta?: MetaProvenance;
   google?: GoogleLeadProvenance;
+  whatsappReferral?: WhatsAppReferral;
   /** Apex AI Lead Agent state + result. Advisory only: nothing in it ever changes status, amounts, booking reference or supplier data. INTERNAL: lock/attempt fields never leave the server. */
   aiAnalysis?: AiAnalysisStored;
   events: LeadEvent[];
@@ -169,6 +171,17 @@ const LeadSchema = new Schema<LeadDocument>(
         gclid: { type: String, maxlength: 256 }, leadStage: { type: String, maxlength: 80 }, submittedAt: Date,
         leadSource: { type: String, enum: ['LEAD_FORM', 'CONVERSATIONAL_AGENT'] }, isTest: { type: Boolean, default: false },
         customAnswers: [new Schema({ columnId: { type: String, maxlength: 120 }, columnName: { type: String, maxlength: 120 }, value: { type: String, maxlength: 500 } }, { _id: false })]
+      }, { _id: false })
+    },
+    whatsappReferral: {
+      type: new Schema({
+        sourceId: { type: String, maxlength: 32 },
+        sourceType: { type: String, enum: ['ad', 'post'] },
+        sourceUrl: { type: String, maxlength: 500 },
+        headline: { type: String, maxlength: 200 },
+        body: { type: String, maxlength: 500 },
+        mediaType: { type: String, enum: ['image', 'video'] },
+        ctwaClid: { type: String, maxlength: 512 }
       }, { _id: false })
     },
     aiAnalysis: { type: AiAnalysisSchema, default: undefined },
