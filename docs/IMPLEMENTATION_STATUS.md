@@ -30,91 +30,24 @@ Do not merge wip/hbx wholesale: it is two commits ahead but 151 commits behind m
 
 ### Branch cleanup audit
 
-At the first audit there were 76 branches (including main). After creating staging, the repository has 77 branches. Seventy-one old branches matched the head commit of their latest merged PR; two additional closed PRs were explicitly marked as superseded. The old feat/whatsapp-ai-assistant ref was also reviewed: its only post-merge commit (987e759, sanitized webhook outcome logging) is present in main, so its branch ref is now redundant:
-- PR #69, feat/crm-manual-payment-tracking, superseded by merged PR #75.
-- PR #70, feat/whatsapp-ai-sales-agent, superseded by merged PR #76.
+**Remote cleanup: COMPLETE (17 Dec 2026).** A live GitHub branch check now returns exactly three branches:
+- `main` — Production source.
+- `staging` — stable Preview / integration.
+- `wip/hbx` — isolated HBX work in progress.
 
-These 74 branch refs are cleanup candidates, not feature work to merge again:
+All 74 stale remote feature/fix branch refs from the prior audit have been deleted. There are zero open Pull Requests. Do not recreate old feature branches; continue work from `staging` and use short-lived branches/PRs only when needed.
 
-ai-lead-agent-phase1
-ai-lead-agent-privacy-hardening
-c3-b1-photo-provenance
-c3-b2-0-photo-read-safety
-c3-b2-1-photo-shadow
-c4-b1-region-api-guard
-c4-b2-1-budget-core
-c4-b2-2a-mongo-budget-store
-c4-b2-2b-mongo-contract-tests
-c4-b2-2b2-test-timeout-fix
-c4-b2-3-shadow-integration
-d1-credited-photo-gallery
-d1-fresh-photo-fetch
-d1-google-maps-attribution
-d1-photo-attribution-data
-d2-social-image-safety
-feat/agent-automation-readiness
-feat/agent-command-center-team
-feat/agent-team-business-intelligence-automation
-feat/ai-lead-triage-queue
-feat/apex-agent-team-foundation
-feat/apex-lead-agent-rules-mode
-feat/cashfree-sandbox-payment-gateway
-feat/compliant-place-photo-display
-feat/crm-booking-reference-display
-feat/crm-duplicate-lead-navigation
-feat/crm-lead-assignment-visibility
-feat/crm-manual-payment-tracking
-feat/crm-manual-payment-tracking-current
-feat/crm-unassigned-overdue-queues
-feat/google-ads-lead-conversion
-feat/google-ads-lead-webhook
-feat/manual-payment-reporting
-feat/meta-click-to-whatsapp-attribution
-feat/whatsapp-ai-sales-agent
-feat/whatsapp-ai-assistant
-feat/whatsapp-no-cost-sales-rules
-fix/legacy-photo-route-display-time-guard
-fix/parse-traveller-counts-for-ai-and-quote
-fix/quote-traveller-mismatch-guard
-fix/whatsapp-chat-history-validation
-fix/whatsapp-handoff-state
-fix-a-destinations-google-cost
-fix-b-photo-exclusions
-fix-bookings-route-export
-opt-photo-payload-400
-p5-disable-stay-prefetch
-p5-stays-load-more
-perf/lead-agent-rules-cron-batch
-phase-b-port-07c7532
-photo-cost-protection-p1
-photo-fallback-stage1
-photo-proxy-diagnostics
-pr-a/ai-travel-assistant
-pr-b/ad-tracking-gating
-review/c4-b2-3-preview-photo-mock
-search-accuracy-p1
-search-accuracy-p2-hotfix
-search-accuracy-p2
-search-accuracy-p3-impl
-search-p4-stays
-search-p5-stage1
-search-p5-stage2
-search-p5-stage3a
-search-p5-stage3b
-search-p5-stage3e
-search-p5-stage3h
-search-p5-stage4
-search-phase-a
-search-phase-b2
-stays-photo-preserve
-stays-s1-discovery-ux
-transport-t1-supplier-readiness
-ui-navbar-responsive-fix
+**Local worktree cleanup: PARTIALLY COMPLETE.** The owner ran the guarded `cleanup-verified-local-worktrees-v2.ps1 -Execute` on the Windows workstation. Its result report records 48 verified merged worktrees removed and 48 corresponding exact local branch refs removed. One removed worktree was nested under `theapexvoyager/.tmp`, so 47 removals were immediate child folders and one was nested. The script explicitly left the main website checkout, `wip/hbx`, dirty/local-data/unmerged worktrees and the separate `travel-crm-saas` repository untouched.
 
-Retain for now: main, staging and wip/hbx. All 17 branch-specific Preview environment variables previously tied to feat/whatsapp-ai-assistant, feat/cashfree-sandbox-payment-gateway and feat/compliant-place-photo-display have been retargeted to staging. This includes the isolated WhatsApp test credentials, Cashfree sandbox flags and old feature-branch APP_BASE_URL. WHATSAPP_AI_MODE was set to off on staging. The Production WhatsApp auto-reply gate remains false. The redundant feat/whatsapp-ai-assistant ref is now included in the cleanup list.
+The pre-cleanup readiness report categorized the remaining website worktrees as:
+- 13 entries with uncommitted changes (including the main website checkout and two nested attribution worktrees).
+- 2 clean worktrees retained because they contain local `.env.local` data.
+- 3 clean worktrees retained because their commits are not ancestors of `origin/main`.
+- 1 isolated `wip/hbx` worktree.
 
-**Execution status:** staging has been created and all branch-specific Preview variables have been moved to it. The GitHub connector used for this audit does not expose branch deletion, so the 74 refs have NOT yet been deleted. A guarded cleanup script is committed at scripts/maintenance/cleanup-stale-branches.ps1. From the repository root in PowerShell, first run `pwsh -File .\\scripts\\maintenance\\cleanup-stale-branches.ps1` for a dry run. After reviewing the displayed branches, run `pwsh -File .\\scripts\\maintenance\\cleanup-stale-branches.ps1 -Execute` and type the exact confirmation phrase. The script checks live branch heads against the audited SHAs, skips any branch with an open PR or a changed head, and protects main, staging and wip/hbx. You can also inspect the live list at https://github.com/gittuthakur/theapexvoyager/branches.
+The separate CRM SaaS repository and its `crm-unified-lead-foundation` worktree were not part of the website cleanup and remain separate. Do not delete any retained worktree or local data until its unique changes have been reviewed, backed up, and either merged or deliberately archived.
 
+The cleanup result is recorded locally in `worktree-cleanup-results.csv`; the readiness inventory is `worktree-readiness.csv`. These workstation reports are not committed and may contain local paths.
 ## 2. Architecture map
 
 | Area | Main implementation locations |
@@ -254,6 +187,15 @@ Environment variables were inspected by metadata only; secret values were not de
 
 Do not change a Preview-only test token into a Production token. Add the verified business WhatsApp token, Production Phone Number ID and App Secret to Production separately. In Vercel, a variable with gitBranch must target Preview; remove the branch selector only when creating/editing a genuine environment-wide variable, not by turning test credentials into Production values.
 
+## 5A. Local workstation cleanup status
+
+- 48 of 48 verified clean, merged worktrees were removed by the owner-run guarded PowerShell script; each associated local branch ref was deleted only at its audited exact commit.
+- The removal script skipped protected worktrees and did not touch the separate CRM SaaS repository.
+- Local workspace is **not yet consolidated to two folders**. Remaining work includes preserving/reviewing uncommitted website worktrees, local-only environment/QA data, three unmerged historical worktrees, the isolated HBX worktree, and the separate CRM SaaS repo/worktree.
+- The main website working copy has uncommitted changes and a local `.env.local`; do not overwrite, reset, clean or reclone it.
+- The separate CRM repo has local changes and an ignored `.local` database/credentials directory; do not reset, move or delete its folder. The `crm-unified-lead-foundation` worktree points to that separate CRM repository, not the website repository.
+- The cleanup is a local workstation operation, not an application-source change. Remote branch count has been independently rechecked as exactly 3: `main`, `staging`, `wip/hbx`.
+
 ## 6. Verified status at this audit
 
 - GitHub main commit: `c360faca26cf4b3439ca71834387833521661fa7`.
@@ -266,9 +208,9 @@ Do not change a Preview-only test token into a Production token. Add the verifie
 
 ## 7. Next work, in priority order
 
-1. Finish branch housekeeping: keep main, staging and isolated wip/hbx; delete the 74 stale branch refs listed above in GitHub. Branch-specific Preview credentials have been retargeted to staging. Confirm the staging Preview deployment is Ready before using it for provider tests.
-2. Confirm the stable staging Preview deployment and keep WhatsApp Preview test configuration scoped to staging; update Cashfree sandbox return URL to the staging hostname if sandbox testing is resumed.
-3. Run the guarded branch cleanup script after its dry-run list has been reviewed; this reduces the repository to main, staging and wip/hbx.
+1. Review and consolidate the preserved local website worktrees. Back up unique changes first; do not discard .env.local, QA evidence, local data or unmerged commits. Merge only after tests and a file-level review.
+2. Keep the separate Waypoint CRM SaaS repository and its local database isolated. Complete its own security review before any pilot or deployment.
+3. Confirm the stable staging Preview deployment is Ready before provider tests; keep WhatsApp test credentials scoped to staging and Cashfree return URLs pointed at the staging hostname.
 4. Complete WhatsApp Production owner credentials and Meta setup, then test the complete message-to-CRM-to-owner-handoff flow before enabling auto-replies.
 5. Finish Cashfree sandbox validation; keep live payment collection blocked until KYC, business payment policy, reconciliation and a separate production approval are complete.
 6. Validate Google/Meta lead capture and conversion actions; implement spend-to-verified-booking reconciliation before claiming ROAS.
