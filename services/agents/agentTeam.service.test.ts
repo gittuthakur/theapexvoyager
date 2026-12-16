@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   quotationDistinct: vi.fn(),
   quotationCount: vi.fn(),
   bookingAggregate: vi.fn(),
+  manualPaymentAggregate: vi.fn(),
   bookingRequestAggregate: vi.fn(),
   agentRunCreate: vi.fn(),
   supplierOverview: vi.fn()
@@ -18,6 +19,7 @@ vi.mock('@/models/Lead', () => ({ Lead: { aggregate: mocks.leadAggregate, countD
 vi.mock('@/models/Quotation', () => ({ Quotation: { aggregate: mocks.quotationAggregate, distinct: mocks.quotationDistinct, countDocuments: mocks.quotationCount } }));
 vi.mock('@/models/Booking', () => ({ Booking: { aggregate: mocks.bookingAggregate } }));
 vi.mock('@/models/BookingRequest', () => ({ BookingRequest: { aggregate: mocks.bookingRequestAggregate } }));
+vi.mock('@/models/ManualLeadPayment', () => ({ ManualLeadPayment: { aggregate: mocks.manualPaymentAggregate } }));
 vi.mock('@/models/AgentRun', () => ({ AgentRun: { create: mocks.agentRunCreate } }));
 vi.mock('@/services/supplier/supplier.service', () => ({ supplierOverview: mocks.supplierOverview }));
 
@@ -65,6 +67,10 @@ function prepareMetrics() {
   mocks.bookingAggregate
     .mockResolvedValueOnce([{ _id: 'NOT_INITIATED', count: 1 }, { _id: 'CAPTURED', count: 1 }])
     .mockResolvedValueOnce([{ _id: 'NOT_STARTED', count: 2 }]);
+  mocks.manualPaymentAggregate.mockResolvedValue([
+    { _id: 'VERIFIED', records: 1, amountMinorUnits: 125050 },
+    { _id: 'PENDING_VERIFICATION', records: 2, amountMinorUnits: 50000 }
+  ]);
   mocks.supplierOverview.mockResolvedValue(supplierStats);
   mocks.agentRunCreate.mockResolvedValue({ _id: 'agent-run-id' });
 }
@@ -91,9 +97,25 @@ describe('collectAgentMetrics', () => {
       financialRecords: 2,
       paymentStatusCounts: { NOT_INITIATED: 1, CAPTURED: 1 },
       fulfilmentStatusCounts: { NOT_STARTED: 2 },
-      paymentVerificationIntegrated: false
+      paymentVerificationIntegrated: true,
+      manualPayments: { recordsTotal: 3, verifiedRecords: 1, pendingVerificationRecords: 2, rejectedRecords: 0, verifiedAmountMinorUnits: 125050, pendingAmountMinorUnits: 50000 }
     });
     expect(metrics.suppliers).toEqual(supplierStats);
+  });
+
+  it('aggregates manual receipts separately by verification status and never treats pending receipts as collected revenue', async () => {
+    const metrics = await collectAgentMetrics();
+    expect(metrics.bookingFunnel.manualPayments).toEqual({
+      recordsTotal: 3,
+      verifiedRecords: 1,
+      pendingVerificationRecords: 2,
+      rejectedRecords: 0,
+      verifiedAmountMinorUnits: 125050,
+      pendingAmountMinorUnits: 50000
+    });
+    expect(mocks.manualPaymentAggregate).toHaveBeenCalledWith([
+      { $group: { _id: '$status', records: { $sum: 1 }, amountMinorUnits: { $sum: '$amountMinorUnits' } } }
+    ]);
   });
 
   it('does not fetch or return customer names, contact data, quote payloads or supplier costs', async () => {
@@ -108,7 +130,7 @@ describe('runAgentTeam', () => {
     const report = await runAgentTeam('owner@example.com', new Date('2026-12-12T05:00:00.000Z'));
     expect(report.version).toBe(2);
     expect(report.agents).toHaveLength(7);
-    expect(report.metrics.bookingFunnel.paymentVerificationIntegrated).toBe(false);
+    expect(report.metrics.bookingFunnel.paymentVerificationIntegrated).toBe(true);
     expect(mocks.agentRunCreate).toHaveBeenCalledTimes(1);
     expect(mocks.agentRunCreate.mock.calls[0][0]).toMatchObject({
       actor: 'owner@example.com',
