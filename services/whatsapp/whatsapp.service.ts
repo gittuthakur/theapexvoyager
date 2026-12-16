@@ -73,7 +73,7 @@ async function ensureLead(conversation: WhatsAppConversationDocument, waId: stri
 }
 
 async function syncLead(leadId: string, patch: Record<string, unknown>, eventText: string, actor = 'whatsapp-ai', type: 'WHATSAPP_ASSISTANT' | 'WHATSAPP_MESSAGE' = 'WHATSAPP_ASSISTANT'): Promise<void> {
-  const allowed = new Set(['destination', 'journeySlug', 'leadType', 'status', 'adults', 'children', 'travelStartDate', 'budget', 'duration']);
+  const allowed = new Set(['destination', 'journeySlug', 'leadType', 'status', 'adults', 'children', 'budget', 'duration']);
   const safePatch = Object.fromEntries(Object.entries(patch).filter(([key, value]) => allowed.has(key) && value !== undefined && value !== null));
   await connectDB();
   await Lead.updateOne(
@@ -112,8 +112,7 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     leadPatch: {
       destination: result.preferences.destination,
       adults: result.preferences.adults,
-      children: result.preferences.children,
-      travelStartDate: result.preferences.travelStartDate
+      children: result.preferences.children
     },
     prefill: {
       travellers: result.preferences.travellers,
