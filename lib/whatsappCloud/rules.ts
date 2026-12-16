@@ -101,9 +101,9 @@ function countMatch(text: string, pattern: RegExp): number | undefined {
 }
 
 function findTravellers(text: string): Pick<WhatsAppRulePreferences, 'adults' | 'children' | 'travellers'> {
-  const adults = countMatch(text, /\b(\d{1,3})\s*(?:adults?|grown[- ]?ups?|bade\s+log|वयस्क)\b/i);
-  let children = countMatch(text, /\b(\d{1,3})\s*(?:children|child|kids?|bachche|bachchon|बच्चे|बच्चों)\b/i);
-  if (children === undefined && /\b(?:no|zero|without)\s+(?:children|kids?)\b|बच्चे\s+नहीं/i.test(text)) children = 0;
+  const adults = countMatch(text, /(\d{1,3})\s*(?:adults?|grown[- ]?ups?|bade\s+log)/i);
+  let children = countMatch(text, /(\d{1,3})\s*(?:children|child|kids?|bachche|bachchon)/i);
+  if (children === undefined && /\b(?:no|zero|without)\s+(?:children|kids?)\b|bachche\s+nahi/i.test(text)) children = 0;
   const total = countMatch(text, /\b(\d{1,3})\s*(?:travellers?|travelers?|persons?|people|pax|log)\b/i);
   return { adults, children, travellers: adults !== undefined && children !== undefined ? adults + children : total };
 }
@@ -130,7 +130,7 @@ export function buildWhatsAppRuleAnswer(
 
   const missing: string[] = [];
   if (!destination) missing.push('destination (jaise Spiti, Kinnaur, Manali ya Kashmir)');
-  if (!date.monthYear) missing.push(date.monthOnly ? date.monthOnly + ' ' + new Date().getFullYear() + ' ya agle saal ka year' : 'travel month aur year');
+  if (!date.monthYear) missing.push(date.monthOnly ? date.monthOnly + ' ka year bhi bata dein (jaise ' + date.monthOnly + ' 2027)' : 'travel month aur year');
   if (traveller.adults === undefined || traveller.children === undefined) missing.push('kitne adults aur kitne children (0 bhi bata sakte hain)');
   if (missing.length) {
     return {
