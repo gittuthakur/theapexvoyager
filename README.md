@@ -28,3 +28,7 @@ This is a Next.js / TypeScript application. Install dependencies with `npm ci`, 
 - `npm run build` — production build
 
 Use the non-secret `.env.example` as the configuration reference. Never commit real credentials or customer data.
+
+## Local workspace cleanup
+
+See [Local Workspace Cleanup](docs/LOCAL_WORKSPACE_CLEANUP.md) for the verified inventory of remaining worktrees, protected local data, and the safe consolidation plan. Remote branch cleanup and 48 local worktree removals are complete; local consolidation to two repository roots remains subject to backup and source review.
