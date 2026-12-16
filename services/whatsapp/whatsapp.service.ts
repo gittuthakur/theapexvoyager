@@ -107,7 +107,8 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     };
   }
   const rawMessages: ChatMessage[] = history.slice(-HISTORY_LIMIT).map((item) => ({ role: item.role, content: item.role === 'user' ? item.content.slice(0, 500) : item.content }));
-  const parsed = parseChatRequest(rawMessages);
+  // parseChatRequest validates the API body shape, so pass the conversation as { messages }.
+  const parsed = parseChatRequest({ messages: rawMessages });
   if (!parsed.ok) {
     return {
       text: 'Kripya apni destination, travel month aur kitne log travel karenge, yeh bata dein. Main uske hisaab se published journeys dikhata hoon.',
