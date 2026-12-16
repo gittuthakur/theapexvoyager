@@ -28,7 +28,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const body = await readInternalJson(request);
     if (Object.keys(body).some(key => !CREATE_FIELDS.includes(key))) return internalJson({ error: 'Invalid payment fields' }, 400);
-    const result = await createManualLeadPayment((await params).id, body, auth.identity.email);
+    const result = await createManualLeadPayment((await params).id, {
+      amountRupees: body.amountRupees,
+      method: body.method,
+      paymentDate: body.paymentDate,
+      reference: body.reference,
+      note: body.note
+    }, auth.identity.email);
     return result.ok ? internalJson({ payment: result.value }, 201) : internalJson({ error: result.error }, result.status);
   } catch {
     return internalJson({ error: 'Unable to record payment' }, 400);
