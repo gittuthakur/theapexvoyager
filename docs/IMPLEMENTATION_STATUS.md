@@ -196,6 +196,16 @@ Do not change a Preview-only test token into a Production token. Add the verifie
 - The separate CRM repo has local changes and an ignored `.local` database/credentials directory; do not reset, move or delete its folder. The `crm-unified-lead-foundation` worktree points to that separate CRM repository, not the website repository.
 - The cleanup is a local workstation operation, not an application-source change. Remote branch count has been independently rechecked as exactly 3: `main`, `staging`, `wip/hbx`.
 
+## 5B. Detailed local workspace inventory
+
+The post-cleanup folder-by-folder inventory is maintained in [docs/LOCAL_WORKSPACE_CLEANUP.md](LOCAL_WORKSPACE_CLEANUP.md). It records all 18 retained website worktrees, the separate CRM worktree, local-only data markers, dirty file counts and the safe handling sequence.
+
+Important local blockers:
+- The primary website checkout is still at local commit `7cbb9a2`, has 229 changed/untracked files and a local `.env.local`. GitHub main is at `b8f0fc0`; local main is behind the remote. Do not pull/reset/clean/reclone until those changes are backed up and reconciled.
+- The 76-file `integration-worktree`, 29-file `homepage-redesign`, 16-file `search-accuracy-p3`, 8-file CRM UI release, 7-file AI assistant, 76-file integrations and other local diffs have not been merged from the workstation. Their source content is not available from remote GitHub refs after stale branches were removed.
+- The private CRM repository root has 9 local changes and ignored `.env.local` / `.local` database state. Its `crm-unified-lead-foundation` worktree contains 10 local changes and belongs only to the CRM repository.
+- Exactly two repository roots is the target, not the current local result. Local consolidation remains pending backup and source-level review.
+
 ## 6. Verified status at this audit
 
 - GitHub main commit: `c360faca26cf4b3439ca71834387833521661fa7`.
