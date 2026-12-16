@@ -22,21 +22,32 @@ describe('getIntegrationReadiness', () => {
     expect(JSON.stringify(items)).not.toContain('not-a-real-secret');
   });
 
-  it('keeps payment collection blocked until provider credentials, policy and feature gate are configured', () => {
+  it('keeps live payment collection blocked and recognises only the implemented Cashfree sandbox settings', () => {
     const base = {
-      PAYMENT_PROVIDER: 'razorpay',
-      RAZORPAY_KEY_ID: 'key_test',
-      RAZORPAY_KEY_SECRET: 'secret_test',
-      RAZORPAY_WEBHOOK_SECRET: 'hook_test',
-      PAYMENT_MODE_POLICY: 'FULL'
+      CASHFREE_ENVIRONMENT: 'sandbox',
+      CASHFREE_SANDBOX_ENABLED: 'true',
+      CASHFREE_CLIENT_ID: 'sandbox-client',
+      CASHFREE_CLIENT_SECRET: 'sandbox-secret',
+      BOOKING_QUOTE_SECRET: 'test-quote-secret'
     };
-    const items = getIntegrationReadiness(base);
-    const payments = items.find(item => item.id === 'payments');
-    expect(payments?.state).toBe('blocked');
-    expect(payments?.missing).toContain('JOURNEY_BOOKING_CREATION_ENABLED (owner-approved feature gate)');
-    const enabled = getIntegrationReadiness({ ...base, JOURNEY_BOOKING_CREATION_ENABLED: 'true' }).find(item => item.id === 'payments');
-    expect(enabled?.state).toBe('manual_only');
-    expect(enabled?.summary).toContain('still need a tested provider implementation');
+    const blocked = getIntegrationReadiness(base).find(item => item.id === 'payments');
+    expect(blocked?.state).toBe('blocked');
+    expect(blocked?.missing).toContain('JOURNEY_BOOKING_CREATION_ENABLED=true (Preview sandbox only)');
+    const ready = getIntegrationReadiness({ ...base, JOURNEY_BOOKING_CREATION_ENABLED: 'true' }).find(item => item.id === 'payments');
+    expect(ready?.state).toBe('manual_only');
+    expect(ready?.summary).toContain('test flow only');
+  });
+
+  it('uses the actual WhatsApp Cloud environment variable names and never equates token presence with successful delivery', () => {
+    const configured = getIntegrationReadiness({
+      WHATSAPP_CLOUD_API_TOKEN: 'test-token',
+      WHATSAPP_PHONE_NUMBER_ID: '1234567890',
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: 'verify-token',
+      WHATSAPP_META_APP_SECRET: 'app-secret',
+      WHATSAPP_AUTOREPLY_ENABLED: 'true'
+    }).find(item => item.id === 'whatsapp');
+    expect(configured?.state).toBe('manual_only');
+    expect(configured?.summary).toContain('HTTP 401');
   });
 
   it('does not mistake a Meta Page lead token for Marketing API ad-account access', () => {
