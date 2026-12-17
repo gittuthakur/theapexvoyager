@@ -10,6 +10,7 @@ import { Area, Badge, Card, Grid, Pick, Text } from '../quotations/builder/forms
 import { blankRate, RateForm, rateToInput } from './RateForm';
 import { fromApi, SupplierFields, toApi, type SupplierDraft } from './SupplierForm';
 import { api, AVAIL_TONE, availLabel, dt, errorText, inr, STATUS_TONE, typeLabel } from './supplierClient';
+import { SupplierRequestComposer } from './SupplierRequestComposer';
 
 const TABS = [['profile', 'Profile'], ['rates', 'Rates'], ['availability', 'Availability'], ['history', 'History']] as const;
 type Tab = (typeof TABS)[number][0];
@@ -93,6 +94,13 @@ export default function SupplierDetail({ id }: { id: string }) {
         <p className="mt-1 break-words text-sm text-slate-700">{(() => { const r = data.rates.find((x: any) => x.id === a.rateId); return r ? rateTitle(r, s) : 'Archived rate'; })()}</p>
         <p className="mt-1 text-xs text-slate-600">Last checked {dt(a.lastCheckedAt)}{a.lastCheckedBy ? ` by ${a.lastCheckedBy}` : ''}{a.confirmationReference ? ` · confirmation ${a.confirmationReference}` : ''}{a.holdUntil ? ` · hold until ${a.holdUntil}` : ''}</p>
         {a.supplierResponse ? <p className="mt-1 break-words text-sm text-slate-800">Supplier response: “{a.supplierResponse}”</p> : null}
+        {(() => {
+          const linkedRate = data.rates.find((r: any) => r.id === a.rateId);
+          const canEnquire = !!AVAILABILITY_TRANSITIONS[a.status as AvailabilityState]?.includes('inquiry_sent');
+          return linkedRate && s.status === 'active' && canEnquire
+            ? <SupplierRequestComposer supplier={s} rate={linkedRate} availability={a} onSent={() => void load()} />
+            : null;
+        })()}
         <Transition supplierId={id} a={a} onDone={() => void load()} />
         {a.history.length ? <details className="mt-3 text-sm"><summary className="min-h-11 cursor-pointer py-2 font-semibold text-apex-700">History ({a.history.length})</summary><ul className="mt-1 space-y-1 text-xs text-slate-700">{a.history.map((h: any, i: number) => <li key={i}>{dt(h.at)} · {availLabel(h.from)} → {availLabel(h.to)} · {h.by}{h.supplierResponse ? ` · “${h.supplierResponse}”` : ''}</li>)}</ul></details> : null}
       </li>)}</ul>
