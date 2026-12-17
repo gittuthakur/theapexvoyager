@@ -60,7 +60,7 @@ export async function applySupplierLinks(data: QuotationData): Promise<Result<Qu
       if (!f) { errors.push(`${label}: the linked property no longer exists`); continue; }
       out.hotels[x.i] = { ...out.hotels[x.i], ...f };
     } else {
-      const f = deriveTransportFields(r.rl, r.sl, x.link.estimatedKm ?? null);
+      const f = deriveTransportFields(r.rl, r.sl, x.link.estimatedKm ?? null, r.avail, window, today);
       if (!f || f.error) { errors.push(`${label}: ${f?.error ?? 'invalid supplier rate'}`); continue; }
       const { error: _e, ...fields } = f; void _e;
       out.transport[x.i] = { ...out.transport[x.i], ...fields };
@@ -83,9 +83,14 @@ export async function supplierLinkReadiness(data: QuotationData): Promise<string
     const ev = evaluateRate({ ...r.rl, status: r.rate.status }, { from: x.link.windowFrom, to: x.link.windowTo }, today, r.supplier.status);
     if (!ev.eligible) errors.push(`${label}: supplier rate is not current (${ev.reasons.map(k => REASON_TEXT[k].toLowerCase()).join('; ')})`);
     if (effectiveAvailability(r.avail, today).status === 'unavailable') errors.push(`${label}: the supplier reported this unavailable`);
+    const window = { from: x.link.windowFrom, to: x.link.windowTo };
     if (x.kind === 'hotel') {
       const line = data.hotels[x.i];
-      const derived = deriveHotelFields(r.rl, r.sl, r.avail, { from: x.link.windowFrom, to: x.link.windowTo }, today);
+      const derived = deriveHotelFields(r.rl, r.sl, r.avail, window, today);
+      if (derived && derived.availability !== line.availability) errors.push(`${label}: availability changed since the draft was saved — save the draft again`);
+    } else {
+      const line = data.transport[x.i];
+      const derived = deriveTransportFields(r.rl, r.sl, x.link.estimatedKm ?? null, r.avail, window, today);
       if (derived && derived.availability !== line.availability) errors.push(`${label}: availability changed since the draft was saved — save the draft again`);
     }
   }
