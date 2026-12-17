@@ -18,6 +18,7 @@ interface Props {
  */
 export function SupplierRequestComposer({ supplier, rate, availability, onSent }: Props) {
   const [messageState, setMessageState] = useState('');
+  const [messagePrepared, setMessagePrepared] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const request = buildSupplierAvailabilityRequest({ supplier, rate, availability });
@@ -28,6 +29,7 @@ export function SupplierRequestComposer({ supplier, rate, availability, onSent }
     setError('');
     try {
       await navigator.clipboard.writeText(request.message);
+      setMessagePrepared(true);
       setMessageState('Message copied. Send it to the supplier, then record the enquiry below.');
     } catch {
       setError('Clipboard access is unavailable. Select and copy the message manually.');
@@ -65,9 +67,9 @@ export function SupplierRequestComposer({ supplier, rate, availability, onSent }
       />
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" className="min-h-11" onClick={() => void copy()}>Copy message</Button>
-        {whatsappUrl ? <a className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50" href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => setMessageState('WhatsApp compose opened. Review and send the message yourself.')}>Open WhatsApp</a> : null}
-        {emailUrl ? <a className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50" href={emailUrl} onClick={() => setMessageState('Email compose opened. Review and send the message yourself.')}>Open email</a> : null}
-        <Button size="sm" className="min-h-11" disabled={busy} onClick={() => void markSent()}>{busy ? 'Recording…' : 'I sent this enquiry'}</Button>
+        {whatsappUrl ? <a className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50" href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => { setMessagePrepared(true); setMessageState('WhatsApp compose opened. Review and send the message yourself.'); }}>Open WhatsApp</a> : null}
+        {emailUrl ? <a className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50" href={emailUrl} onClick={() => { setMessagePrepared(true); setMessageState('Email compose opened. Review and send the message yourself.'); }}>Open email</a> : null}
+        <Button size="sm" className="min-h-11" disabled={busy || !messagePrepared} onClick={() => void markSent()}>{busy ? 'Recording…' : 'I sent this enquiry'}</Button>
       </div>
       {messageState ? <p role="status" className="mt-2 text-sm text-slate-700">{messageState}</p> : null}
       {error ? <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p> : null}
