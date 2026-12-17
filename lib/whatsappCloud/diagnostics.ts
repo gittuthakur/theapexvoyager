@@ -30,9 +30,10 @@ export async function checkWhatsAppCloudConnection(options: { env?: Readonly<Rec
 
 export interface WhatsAppWabaSubscriptionResult {
   ok: boolean;
-  code: 'SUBSCRIBED' | 'NOT_CONFIGURED' | 'PHONE_NUMBER_MISMATCH' | 'META_AUTH_REJECTED' | 'META_PERMISSION_REJECTED' | 'META_API_REJECTED' | 'SUBSCRIPTION_REJECTED' | 'NETWORK_ERROR' | 'INVALID_RESPONSE';
+  code: 'SUBSCRIBED' | 'NOT_CONFIGURED' | 'INVALID_CONFIGURATION' | 'PHONE_NUMBER_MISMATCH' | 'META_AUTH_REJECTED' | 'META_PERMISSION_REJECTED' | 'META_API_REJECTED' | 'SUBSCRIPTION_REJECTED' | 'NETWORK_ERROR' | 'INVALID_RESPONSE';
   httpStatus?: number;
   message: string;
+  configFields?: { accessToken: 'missing' | 'invalid_format' | 'valid_format'; phoneNumberId: 'missing' | 'invalid_format' | 'valid_format'; wabaId: 'missing' | 'invalid_format' | 'valid_format' };
 }
 
 /**
@@ -47,12 +48,27 @@ export async function subscribeWhatsAppWebhookApp(options: {
 } = {}): Promise<WhatsAppWabaSubscriptionResult> {
   const env = options.env ?? process.env;
   const config = readWhatsAppCloudConfig(env);
-  const wabaId = env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim();
-  if (!config.accessToken || !config.phoneNumberId || !wabaId || !/^\d{5,30}$/.test(wabaId)) {
+  const rawToken = env.WHATSAPP_CLOUD_API_TOKEN?.trim() ?? '';
+  const rawPhoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '';
+  const rawWabaId = env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim() ?? '';
+  const wabaId = rawWabaId;
+  const configFields = {
+    accessToken: !rawToken ? 'missing' as const : config.accessToken ? 'valid_format' as const : 'invalid_format' as const,
+    phoneNumberId: !rawPhoneNumberId ? 'missing' as const : config.phoneNumberId ? 'valid_format' as const : 'invalid_format' as const,
+    wabaId: !rawWabaId ? 'missing' as const : /^\\d{5,30}$/.test(rawWabaId) ? 'valid_format' as const : 'invalid_format' as const
+  };
+  const invalidFields = Object.entries(configFields)
+    .filter(([, state]) => state !== 'valid_format')
+    .map(([key, state]) => {
+      const label = key === 'accessToken' ? 'WHATSAPP_CLOUD_API_TOKEN' : key === 'phoneNumberId' ? 'WHATSAPP_PHONE_NUMBER_ID' : 'WHATSAPP_BUSINESS_ACCOUNT_ID';
+      return label + (state === 'missing' ? ' is missing' : ' is present but has an invalid format');
+    });
+  if (invalidFields.length > 0) {
     return {
       ok: false,
-      code: 'NOT_CONFIGURED',
-      message: 'WhatsApp Cloud token, phone-number ID or Production Messaging Account/WABA ID is missing or invalid.'
+      code: 'INVALID_CONFIGURATION',
+      configFields,
+      message: 'Production WhatsApp configuration preflight failed: ' + invalidFields.join('; ') + '. No request was sent to Meta. Secret values are not displayed.'
     };
   }
 
