@@ -19,7 +19,7 @@ describe('getIntegrationReadiness', () => {
     expect(byId.email.state).toBe('configured');
     expect(byId.whatsapp.state).toBe('needs_configuration');
     expect(byId.supplier.state).toBe('manual_only');
-    expect(byId.supplier.summary).toContain('sent manually');
+    expect(byId.supplier.summary).toContain('send them manually');
     expect(JSON.stringify(items)).not.toContain('not-a-real-secret');
   });
 
