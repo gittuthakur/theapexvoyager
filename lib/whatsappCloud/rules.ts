@@ -139,6 +139,8 @@ export function buildWhatsAppRuleAnswer(
     };
   }
 
+  // The earlier missing-field branch returns to the customer; keep this guard explicit for TypeScript and fail closed.
+  if (!destination) return { text: 'Aap kis destination par jana chahte hain?', packages: [], handoff: false, preferences };
   const criteria: SearchCriteria = { destination, travellers: traveller.travellers, month: date.monthYear };
   const destinationPackages = eligiblePackages.filter(pkg => packageMatchesDestination(pkg, destination));
   const matches = searchJourneys(destinationPackages, criteria, 3);
