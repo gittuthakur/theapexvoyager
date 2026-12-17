@@ -31,7 +31,7 @@ export function StepTransport({ data, update }: StepProps) {
         <Num id={`v-allow-${i}`} disabled={locked} label="Driver allowance (₹/day)" value={t.driverAllowancePerDay} onChange={v => set(i, { driverAllowancePerDay: v ?? 0 })} />
         <Num id={`v-toll-${i}`} label="Parking / toll total (₹)" value={t.parkingTollTotal} onChange={v => set(i, { parkingTollTotal: v ?? 0 })} />
         <Text id={`v-ref-${i}`} disabled={locked} label={SUPPLIER_INVENTORY_ONLY_VEHICLES.includes(t.vehicleCategory) || t.availability === 'confirmed_by_supplier' ? 'Supplier reference *' : 'Supplier reference'} value={t.supplierReference} maxLength={100} onChange={v => set(i, { supplierReference: v })} />
-        <Pick id={`v-availability-${i}`} disabled={locked} label="Availability" value={t.availability} onChange={v => set(i, { availability: v })} options={AVAILABILITY_STATUSES.map(s => [s, s === 'confirmed_by_supplier' ? 'Confirmed by supplier' : 'Not confirmed'] as const)} />
+        <Pick id={`v-availability-${i}`} disabled={locked} label="Availability" value={t.availability ?? 'not_confirmed'} onChange={v => set(i, { availability: v })} options={AVAILABILITY_STATUSES.map(s => [s, s === 'confirmed_by_supplier' ? 'Confirmed by supplier' : 'Not confirmed'] as const)} />
         {lineMode ? <Num id={`v-cp-${i}`} label="Customer selling price, whole line (₹)" nullable value={t.customerPrice} onChange={v => set(i, { customerPrice: v })} /> : null}
       </Grid>
       <p className="mt-3 text-sm text-slate-700">Line supplier cost: <strong>{inr(transportLineCostPaise(t) / 100)}</strong></p>
