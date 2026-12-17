@@ -39,6 +39,16 @@ describe('customer view privacy', () => {
     expect(v.itinerary[1].distance).toContain('90 km');
     expect(v.stays[0].availabilityNote).toBe('Availability to be confirmed');
   });
+  it('shows transport availability in customer-safe preview and PDF without supplier data', () => {
+    const { d, pricing } = privacyFixture();
+    d.transport[0].availability = 'confirmed_by_supplier';
+    const v = buildCustomerView({ quotationNumber: 'Q', revision: 1, issueDate: '2030-01-02', data: d, pricing });
+    expect(v.transport[0].availabilityNote).toBe('Availability confirmed by supplier at the time of quotation');
+    const text = renderQuotationPdf(v).toString('latin1');
+    expect(text).toContain('Availability confirmed by supplier at the time of quotation');
+    expect(JSON.stringify(v)).not.toContain('SECRET-SUPPLIER-ROW');
+    expect(text).not.toContain('SECRET-SUPPLIER-ROW');
+  });
   it('fails closed when an internal-looking key reaches a view', () => {
     expect(() => assertCustomerSafe({ ok: { supplierCost: 1 } })).toThrow(/Internal field/);
     expect(() => assertCustomerSafe({ a: [{ margin: 1 }] })).toThrow();
