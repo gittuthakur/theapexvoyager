@@ -75,10 +75,10 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
       name: 'WhatsApp Business messaging',
       state: whatsappMissing.length === 0 ? 'manual_only' : 'needs_configuration',
       summary: whatsappMissing.length === 0
-        ? 'Cloud API settings are present, but the latest recorded Production webhook runs received HTTP 401 from Meta on outbound sends. The token must pass the owner-only read-only connection check before replies can be considered operational.'
+        ? 'WhatsApp Cloud settings are saved, but their formats and current Meta acceptance have not yet been confirmed. Use the owner-only diagnostics below; they reveal field status only and never expose token values.'
         : 'WhatsApp Cloud API settings are incomplete in this deployment. Meta Lead Ads Page tokens are not interchangeable with WhatsApp Cloud API tokens.',
       missing: whatsappMissing,
-      nextStep: 'Use the correct WhatsApp Cloud API token and phone-number ID, then run the read-only connection check in this panel. A successful lookup proves token access only; one owner-approved test message is still needed to verify outbound messaging permission.'
+      nextStep: 'Run the read-only connection check for Meta token acceptance, then use the guarded WABA subscription action. A successful subscription still requires a fresh owner-approved WhatsApp test message to confirm webhook delivery and auto-reply.'
     },
     {
       id: 'quotations',
