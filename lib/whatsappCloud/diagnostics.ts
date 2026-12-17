@@ -55,7 +55,7 @@ export async function subscribeWhatsAppWebhookApp(options: {
   const configFields = {
     accessToken: !rawToken ? 'missing' as const : config.accessToken ? 'valid_format' as const : 'invalid_format' as const,
     phoneNumberId: !rawPhoneNumberId ? 'missing' as const : config.phoneNumberId ? 'valid_format' as const : 'invalid_format' as const,
-    wabaId: !rawWabaId ? 'missing' as const : /^\\d{5,30}$/.test(rawWabaId) ? 'valid_format' as const : 'invalid_format' as const
+    wabaId: !rawWabaId ? 'missing' as const : /^\d{5,30}$/.test(rawWabaId) ? 'valid_format' as const : 'invalid_format' as const
   };
   const invalidFields = Object.entries(configFields)
     .filter(([, state]) => state !== 'valid_format')
