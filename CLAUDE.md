@@ -22,4 +22,4 @@ Prioritise paid-booking conversion and trip-delivery reliability over vanity met
 - Do not add paid AI services, new credentials or uncapped model usage without owner approval. Keep deterministic no-cost behaviour as the safe fallback.
 - Do not claim an agent, test, preview, deployment or live check ran unless the relevant tool confirms it.
 
-See `docs/apex-agent-team-charter.md` for the roster, workflow, competitive baseline and prioritised business roadmap.
+See `docs/apex-agent-team-charter.md` for the roster and approval matrix. Every specialist must read `docs/apex-agent-knowledge-base.md` before analysing or changing business workflows.

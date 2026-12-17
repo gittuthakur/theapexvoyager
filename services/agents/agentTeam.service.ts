@@ -9,7 +9,7 @@ import { AgentRun } from '@/models/AgentRun';
 import { supplierOverview } from '@/services/supplier/supplier.service';
 import { buildAgentTeamReport, type AgentMetrics, type AgentTeamReport } from '@/lib/agents/team';
 
-const FORM_CAPTURE_KINDS = ['FORM_SUBMITTED', 'META_LEAD_AD'] as const;
+const CUSTOMER_ENQUIRY_CAPTURE_KINDS = ['FORM_SUBMITTED', 'META_LEAD_AD', 'GOOGLE_LEAD_AD', 'WHATSAPP_CHAT'] as const;
 
 function istDayBounds(today: string) {
   const start = new Date(`${today}T00:00:00+05:30`);
@@ -35,7 +35,7 @@ export async function collectAgentMetrics(now = new Date()): Promise<AgentMetric
     Lead.countDocuments({ status: 'NEW', $or: [{ lastContactedAt: { $exists: false } }, { lastContactedAt: null }] }),
     Lead.countDocuments({ ...active, $or: [{ nextFollowUpAt: { $exists: false } }, { nextFollowUpAt: null }] }),
     Lead.aggregate([
-      { $match: { captureKind: { $in: [...FORM_CAPTURE_KINDS] }, status: { $ne: 'SPAM' } } },
+      { $match: { captureKind: { $in: [...CUSTOMER_ENQUIRY_CAPTURE_KINDS] }, status: { $ne: 'SPAM' } } },
       { $group: {
         _id: null,
         submittedEnquiries: { $sum: 1 },

@@ -43,7 +43,7 @@ export function isLeadAgentReady(config: LeadAgentConfig): config is LeadAgentCo
   return config.mode === 'on' && Boolean(config.apiKey) && typeof config.requestLimit === 'number' && config.requestLimit > 0;
 }
 
-/** Automatic analysis applies to real form submissions from the website and Meta Lead Ads only (never WhatsApp clicks or manual entries). */
+/** Automatic analysis covers website/Meta/Google form captures and actual WhatsApp conversations; clicks and manual entries are excluded. */
 export function isAutoAnalysable(captureKind: string): boolean {
-  return captureKind === 'FORM_SUBMITTED' || captureKind === 'META_LEAD_AD';
+  return ['FORM_SUBMITTED', 'META_LEAD_AD', 'GOOGLE_LEAD_AD', 'WHATSAPP_CHAT'].includes(captureKind);
 }
