@@ -43,7 +43,7 @@ function joinUserHistory(history: readonly { role: string; content: string }[]):
 
 function findDestination(text: string, packages: readonly TravelPackage[]): string | undefined {
   const haystack = normalise(text);
-  const candidates = DESTINATION_ALIASES.flatMap(item => item.aliases.map(alias => ({
+  const candidates: Array<{ destination: string; alias: string }> = DESTINATION_ALIASES.flatMap(item => item.aliases.map(alias => ({
     destination: item.destination,
     alias: normalise(alias)
   })));
