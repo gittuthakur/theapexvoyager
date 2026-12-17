@@ -9,7 +9,7 @@ describe('getIntegrationReadiness', () => {
     expect(byId.whatsapp.state).toBe('needs_configuration');
     expect(byId.payments.state).toBe('blocked');
     expect(byId.roas.state).toBe('needs_configuration');
-    expect(byId.supplier.state).toBe('not_implemented');
+    expect(byId.supplier.state).toBe('manual_only');
     expect(byId.developer.state).toBe('not_implemented');
   });
 
@@ -18,7 +18,8 @@ describe('getIntegrationReadiness', () => {
     const byId = Object.fromEntries(items.map(item => [item.id, item]));
     expect(byId.email.state).toBe('configured');
     expect(byId.whatsapp.state).toBe('needs_configuration');
-    expect(byId.supplier.state).toBe('not_implemented');
+    expect(byId.supplier.state).toBe('manual_only');
+    expect(byId.supplier.summary).toContain('sent manually');
     expect(JSON.stringify(items)).not.toContain('not-a-real-secret');
   });
 
