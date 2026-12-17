@@ -73,9 +73,26 @@ export function deriveHotelFields(rate: RateRecordLike, supplier: SupplierLike, 
   return { source: 'verified_supplier', propertyName: property.name, destination: rate.destination, roomCategory: rate.hotel.roomCategory, mealPlan: rate.hotel.mealPlan, supplierRatePerRoomNight: rate.hotel.netRatePerRoomNight, availability: confirmed ? 'confirmed_by_supplier' : 'not_confirmed', supplierReference: supplierRef(supplier, rate) };
 }
 
-export function deriveTransportFields(rate: RateRecordLike, supplier: SupplierLike, estimatedKm: number | null): Pick<TransportLine, 'vehicleCategory' | 'rateBasis' | 'supplierRate' | 'extraKmRate' | 'driverAllowancePerDay' | 'supplierReference'> & { error?: string } | null {
+export function deriveTransportFields(
+  rate: RateRecordLike,
+  supplier: SupplierLike,
+  estimatedKm: number | null,
+  availability: AvailabilityLike | null = null,
+  window?: Window,
+  today = new Date().toISOString().slice(0, 10)
+): Pick<TransportLine, 'vehicleCategory' | 'rateBasis' | 'supplierRate' | 'extraKmRate' | 'driverAllowancePerDay' | 'supplierReference' | 'availability'> & { error?: string } | null {
   const t = rate.transport; if (!t) return null;
-  const base = { vehicleCategory: t.quoteCategory, extraKmRate: t.extraKmRate, driverAllowancePerDay: t.driverAllowancePerDay, supplierReference: supplierRef(supplier, rate) };
+  const confirmed = !!window
+    && effectiveAvailability(availability, today).status === 'confirmed'
+    && covers(availability, window)
+    && !!availability?.confirmationReference;
+  const base = {
+    vehicleCategory: t.quoteCategory,
+    extraKmRate: t.extraKmRate,
+    driverAllowancePerDay: t.driverAllowancePerDay,
+    supplierReference: supplierRef(supplier, rate),
+    availability: confirmed ? 'confirmed_by_supplier' as const : 'not_confirmed' as const
+  };
   if (t.rateBasis === 'per_day') return { ...base, rateBasis: 'per_day', supplierRate: t.ratePerDay ?? 0 };
   if (t.rateBasis === 'fixed_route') return { ...base, rateBasis: 'fixed', supplierRate: t.fixedRouteAmount ?? 0 };
   if (!estimatedKm || estimatedKm <= 0) return { ...base, rateBasis: 'fixed', supplierRate: 0, error: 'A per-km rate needs an estimated distance' };
