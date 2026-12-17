@@ -7,7 +7,8 @@ const fixture = () => ({
     contactPerson: 'Amit',
     phone: '+91 98765 43210',
     email: 'reservations@example.com',
-    internalNotes: 'DO NOT SHARE INTERNAL NOTE'
+    internalNotes: 'DO NOT SHARE INTERNAL NOTE',
+    properties: [{ id: 'p1', name: 'Snow Peak Manali' }]
   },
   rate: {
     kind: 'hotel' as const,
