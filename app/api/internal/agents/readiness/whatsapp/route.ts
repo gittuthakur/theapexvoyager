@@ -4,7 +4,7 @@ import { checkWhatsAppCloudConnection, subscribeWhatsAppWebhookApp } from '@/lib
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 15;
-/** Owner-only, read-only Meta token/phone-number check. This endpoint never sends a WhatsApp message. */
+/** Owner-only Meta diagnostics. The default action is read-only; the explicit subscribe action changes only the app's WABA webhook subscription and never sends a WhatsApp message. */
 export async function POST(request: Request) {
   const auth = await requireAdmin(request);
   if ('response' in auth) return auth.response;
