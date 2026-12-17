@@ -1,6 +1,7 @@
 import { searchJourneys } from '@/lib/assistant/search';
 import type { SearchCriteria } from '@/lib/assistant/schema';
 import type { TravelPackage } from '@/types/package';
+import { APEX_DESTINATION_ALIASES } from '@/lib/leadAgent/knowledge';
 
 export interface WhatsAppRulePreferences {
   destination?: string;
@@ -32,18 +33,7 @@ const MONTHS: Record<string, string> = {
   december: 'December', dec: 'December'
 };
 
-const DESTINATION_ALIASES: Array<{ destination: string; aliases: string[] }> = [
-  { destination: 'Spiti Valley', aliases: ['spiti valley', 'spiti'] },
-  { destination: 'Kinnaur', aliases: ['kinnaur', 'sangla', 'kalpa'] },
-  { destination: 'Manali', aliases: ['manali', 'kullu'] },
-  { destination: 'Shimla', aliases: ['shimla'] },
-  { destination: 'Tirthan Valley', aliases: ['tirthan valley', 'tirthan', 'jibhi'] },
-  { destination: 'Dharamshala', aliases: ['dharamshala', 'mcleodganj', 'mcleod ganj'] },
-  { destination: 'Dalhousie', aliases: ['dalhousie', 'khajjiar'] },
-  { destination: 'Kashmir', aliases: ['jammu and kashmir', 'jammu & kashmir', 'kashmir', 'srinagar', 'gulmarg', 'pahalgam'] },
-  { destination: 'Uttarakhand', aliases: ['uttarakhand', 'rishikesh', 'mussoorie', 'nainital'] },
-  { destination: 'Himachal Pradesh', aliases: ['himachal pradesh', 'himachal'] }
-];
+const DESTINATION_ALIASES = APEX_DESTINATION_ALIASES;
 
 const normalise = (value: string) => value.toLocaleLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -82,9 +72,6 @@ function findMonth(text: string): { monthYear?: string; monthOnly?: string } {
   if (match) {
     const monthName = MONTHS[(monthFirst ? match[1] : match[2]).toLowerCase()];
     const year = Number(monthFirst ? match[2] : match[1]);
-    const monthNumber = Object.values(MONTHS).indexOf(monthName) >= 0
-      ? ['January','February','March','April','May','June','July','August','September','October','November','December'].indexOf(monthName) + 1
-      : 1;
     return { monthYear: monthName + ' ' + year };
   }
   const monthOnly = new RegExp('\\b(' + monthAlternation + ')\\b', 'i').exec(text);
@@ -130,8 +117,10 @@ export function buildWhatsAppRuleAnswer(
   if (!date.monthYear) missing.push(date.monthOnly ? date.monthOnly + ' ka year bhi bata dein (jaise ' + date.monthOnly + ' 2027)' : 'travel month aur year');
   if (traveller.adults === undefined || traveller.children === undefined) missing.push('kitne adults aur kitne children (0 bhi bata sakte hain)');
   if (missing.length) {
+    // Ask only the next one or two useful questions instead of overwhelming a new enquiry.
+    const nextQuestions = missing.slice(0, 2);
     return {
-      text: 'Bilkul! Aapki trip plan karne ke liye bas ' + missing.join('; ') + ' bata dein. Hum sirf published packages hi suggest karenge.',
+      text: 'Bilkul! Aapki trip plan karne ke liye bas ' + nextQuestions.join('; ') + ' bata dein. Hum sirf published packages hi suggest karenge.',
       packages: [],
       handoff: false,
       preferences

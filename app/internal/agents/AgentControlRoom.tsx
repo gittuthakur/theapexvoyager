@@ -152,6 +152,8 @@ interface IntegrationReadiness {
 function IntegrationReadinessPanel() {
   const [items, setItems] = useState<IntegrationReadiness[] | null>(null);
   const [error, setError] = useState('');
+  const [checkingWhatsApp, setCheckingWhatsApp] = useState(false);
+  const [whatsAppCheck, setWhatsAppCheck] = useState<{ ok: boolean; code: string; httpStatus?: number; message: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -160,6 +162,18 @@ function IntegrationReadinessPanel() {
       .catch(e => { if (active) setError(e instanceof Error ? e.message : 'Unable to load integration status'); });
     return () => { active = false; };
   }, []);
+
+  async function checkWhatsAppConnection() {
+    if (checkingWhatsApp) return;
+    setCheckingWhatsApp(true);
+    setWhatsAppCheck(null);
+    try {
+      const result = await request<{ ok: boolean; code: string; httpStatus?: number; message: string }>('/api/internal/agents/readiness/whatsapp', { method: 'POST' });
+      setWhatsAppCheck(result);
+    } catch (e) {
+      setWhatsAppCheck({ ok: false, code: 'CHECK_FAILED', message: e instanceof Error ? e.message : 'WhatsApp connection check failed.' });
+    } finally { setCheckingWhatsApp(false); }
+  }
 
   const stateLabel: Record<IntegrationReadiness['state'], string> = {
     configured: 'Configured',
@@ -192,6 +206,10 @@ function IntegrationReadinessPanel() {
               <span className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${stateTone[item.state]}`}>{stateLabel[item.state]}</span>
             </div>
             <p className="mt-2 text-sm leading-6 text-slate-600">{item.summary}</p>
+            {item.id === 'whatsapp' ? <div className="mt-3 space-y-2">
+              <Button type="button" size="sm" variant="secondary" disabled={checkingWhatsApp} onClick={() => void checkWhatsAppConnection()}>{checkingWhatsApp ? 'Checking Meta connection…' : 'Check WhatsApp connection (no message sent)'}</Button>
+              {whatsAppCheck ? <p role="status" className={`rounded-lg border p-2 text-xs leading-5 ${whatsAppCheck.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800'}`}>{whatsAppCheck.message}{whatsAppCheck.httpStatus ? ` (HTTP ${whatsAppCheck.httpStatus})` : ''}</p> : null}
+            </div> : null}
             {item.missing.length > 0 ? <div className="mt-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Missing settings</p>
               <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-600">{item.missing.map(key => <li key={key} className="break-all font-mono">{key}</li>)}</ul>

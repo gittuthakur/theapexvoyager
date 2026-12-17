@@ -34,7 +34,23 @@ describe('WhatsApp no-cost package discovery rules', () => {
     expect(answer.packages).toEqual([]);
     expect(answer.text).toContain('destination');
     expect(answer.text).toContain('travel month aur year');
+    expect(answer.text).not.toContain('adults aur kitne children');
+    expect(answer.text).toContain('destination');
+    expect(answer.text).toContain('travel month aur year');
+  });
+
+  it('asks for the traveller breakdown after destination and month/year are known', () => {
+    const answer = buildWhatsAppRuleAnswer(user('Spiti Valley', 'June 2027'), [pkg()]);
     expect(answer.text).toContain('adults aur kitne children');
+    expect(answer.text).not.toContain('destination');
+    expect(answer.text).not.toContain('travel month aur year');
+  });
+
+  it('uses the shared Apex destination knowledge for local aliases', () => {
+    const answer = buildWhatsAppRuleAnswer(user('Jibhi', 'June 2027', '2 adults and 0 children'), [pkg()]);
+    expect(answer.preferences.destination).toBe('Tirthan Valley');
+    expect(answer.handoff).toBe(true);
+    expect(answer.text).toContain('Tirthan Valley');
   });
 
   it('collects destination, month/year, adults and children across separate messages', () => {

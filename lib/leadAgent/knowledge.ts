@@ -1,5 +1,18 @@
 /** Curated business context for Apex agents; prompt training, not fine-tuning or live inventory. */
 export const APEX_AGENT_KNOWLEDGE_VERSION = 2;
+export const APEX_DESTINATION_ALIASES = [
+  { destination: 'Spiti Valley', aliases: ['spiti valley', 'spiti'] },
+  { destination: 'Kinnaur', aliases: ['kinnaur', 'sangla', 'kalpa'] },
+  { destination: 'Manali', aliases: ['manali', 'kullu'] },
+  { destination: 'Shimla', aliases: ['shimla'] },
+  { destination: 'Tirthan Valley', aliases: ['tirthan valley', 'tirthan', 'jibhi'] },
+  { destination: 'Dharamshala', aliases: ['dharamshala', 'mcleodganj', 'mcleod ganj'] },
+  { destination: 'Dalhousie', aliases: ['dalhousie', 'khajjiar'] },
+  { destination: 'Kashmir', aliases: ['jammu and kashmir', 'jammu & kashmir', 'kashmir', 'srinagar', 'gulmarg', 'pahalgam'] },
+  { destination: 'Uttarakhand', aliases: ['uttarakhand', 'rishikesh', 'mussoorie', 'nainital'] },
+  { destination: 'Himachal Pradesh', aliases: ['himachal pradesh', 'himachal'] }
+] as const;
+
 export const APEX_AGENT_DOMAIN_CONTEXT = [
   'BUSINESS: The Apex Voyager India is a Himalayan trip-planning and travel enquiry business focused on Himachal Pradesh, Jammu & Kashmir and Uttarakhand.',
   'CUSTOMER JOURNEY: discover a destination or published journey -> clarify dates, group, nights, pickup city and budget -> match a published journey or route a custom request -> human travel expert checks itinerary and suppliers -> owner-approved quotation -> follow-up -> booking and verified payment.',
