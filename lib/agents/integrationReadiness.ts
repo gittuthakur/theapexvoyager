@@ -91,10 +91,10 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
     {
       id: 'supplier',
       name: 'Supplier availability and confirmation',
-      state: 'not_implemented',
-      summary: 'Supplier contacts, rate records and event history exist. A dispatch, supplier response link, and confirmed-availability workflow are not implemented.',
-      missing: [],
-      nextStep: 'Build supplier-specific requests and signed response links after an outbound channel is configured; record confirmation only from an authenticated supplier response.'
+      state: 'manual_only',
+      summary: 'Supplier contacts, rate records and availability history exist. Owners can prepare supplier-specific WhatsApp/email enquiries, send them manually, and record the actual response in the authenticated internal workflow. No message is dispatched automatically and no supplier response link exists.',
+      missing: ['Manual owner action to send each enquiry', 'Supplier response must be recorded by an authenticated owner'],
+      nextStep: 'Use the internal enquiry composer, send the request manually through the supplier contact channel, then record the supplier\'s exact response and confirmation reference. Keep availability unconfirmed until that response is recorded; add authenticated supplier response links only in a separately reviewed phase.'
     },
     {
       id: 'payments',
