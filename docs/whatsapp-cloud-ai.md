@@ -22,7 +22,7 @@ The following must be present in the environment serving the webhook:
 - `MONGODB_URI`: connection to the correct database.
 - `CRON_SECRET`: protects the follow-up scheduler endpoint.
 
-`WHATSAPP_GRAPH_API_VERSION` is optional; the client uses its safe default when omitted. `WHATSAPP_META_APP_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID` and `WHATSAPP_DIAGNOSTIC_SECRET` are only needed for the optional WABA subscription diagnostic, not for ordinary inbound webhook processing.
+`WHATSAPP_GRAPH_API_VERSION` is optional; the client uses its safe default when omitted. `WHATSAPP_BUSINESS_ACCOUNT_ID` is needed only by the owner-triggered WABA subscription control in Agent Control Room, not for ordinary inbound webhook processing. In Meta's 2026 WAME interface, the Messaging Account ID retains the legacy WABA ID. `WHATSAPP_META_APP_ID` and `WHATSAPP_DIAGNOSTIC_SECRET` remain for the separate Preview-only diagnostic.
 
 The customer-response rules do not require `OPENAI_API_KEY`, `WHATSAPP_AI_MODE`, or AI token budgets. The website's separate AI assistant remains unaffected.
 
@@ -33,10 +33,11 @@ Never paste tokens, App Secrets, verify tokens or customer phone numbers into ch
 1. In Meta Developers, configure WhatsApp for the correct business app, account and phone number.
 2. Set Callback URL to `https://www.theapexvoyager.in/api/webhooks/whatsapp`.
 3. Enter exactly the same value as `WHATSAPP_WEBHOOK_VERIFY_TOKEN`.
-4. Subscribe the app to the `messages` webhook field and the correct WABA.
-5. Confirm the business phone's Phone Number ID matches `WHATSAPP_PHONE_NUMBER_ID`.
-6. From a personal WhatsApp account, send a test message and verify the webhook, CRM lead, automated response, package options, selection and owner handoff.
-7. Verify STOP and follow-up behaviour before enabling the production send switch.
+4. Subscribe the app to the `messages` webhook field in Meta Developers.
+5. In the Owner Agent Control Room, use **Verify phone and subscribe app to WABA**. It first verifies that the configured Production Phone Number ID belongs to the configured Messaging Account/WABA, then calls Meta's `/{WABA-ID}/subscribed_apps` endpoint. It sends no WhatsApp message.
+6. Confirm the business phone's Phone Number ID matches `WHATSAPP_PHONE_NUMBER_ID`.
+7. From a personal WhatsApp account, send a test message and verify the webhook, CRM lead, automated response, package options, selection and owner handoff.
+8. Verify STOP and follow-up behaviour before enabling the production send switch.
 
 A present token is not proof that Meta accepts it. A real outbound message must return successfully before this integration is called live. The previously tested Preview token returned HTTP 401; replace it with a currently valid WhatsApp Cloud API token before sending further tests.
 
