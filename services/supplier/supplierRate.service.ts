@@ -211,7 +211,7 @@ export async function buildImportLine(p: { rateId: string; from: string; nights?
     const f = deriveHotelFields(rl, sl, avail, window, today); if (!f) return fail('The rate references a property that no longer exists', 409);
     return { ok: true, value: { kind: 'hotel', warnings, line: { id: newLineId(), ...f, rooms: p.rooms ?? 1, nights: len, customerPrice: null, supplierLink: link } } };
   }
-  const f = deriveTransportFields(rl, sl, p.estimatedKm ?? null);
+  const f = deriveTransportFields(rl, sl, p.estimatedKm ?? null, avail, window, today);
   if (!f || f.error) return fail(f?.error ?? 'Invalid transport rate', 422);
   const { error: _unused, ...fields } = f; void _unused;
   return { ok: true, value: { kind: 'transport', warnings, line: { id: newLineId(), ...fields, vehicleCount: p.vehicles ?? 1, days: len, route: rate.transport?.route ?? '', extraKm: 0, parkingTollTotal: rate.transport?.tollParkingPerTrip ?? 0, customerPrice: null, supplierLink: { ...link, ...(p.estimatedKm ? { estimatedKm: p.estimatedKm } : {}) } } } };
