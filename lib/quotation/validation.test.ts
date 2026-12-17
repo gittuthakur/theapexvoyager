@@ -46,6 +46,12 @@ describe('stay source integrity', () => {
 });
 
 describe('transport and services', () => {
+  it('defaults legacy transport lines with no availability field to unconfirmed', () => {
+    const legacy = clone();
+    delete legacy.transport[0].availability;
+    const parsed = parseQuotationData(legacy);
+    expect(parsed.ok && parsed.value.transport[0].availability).toBe('not_confirmed');
+  });
   it('requires a supplier reference before transport can be marked confirmed', () => {
     const a = clone(); a.transport[0].availability = 'confirmed_by_supplier';
     expect(errors(a).join()).toMatch(/confirmed availability requires a supplier reference/i);
