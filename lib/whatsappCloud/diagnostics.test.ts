@@ -34,4 +34,4 @@ describe('read-only WhatsApp Cloud connection diagnostics', () => {
     const result = await checkWhatsAppCloudConnection({ env, fetchImpl });
     expect(result).toMatchObject({ ok: false, code: 'NETWORK_ERROR' }); expect(JSON.stringify(result)).not.toContain('secret token leak');
   });
-}
+});
