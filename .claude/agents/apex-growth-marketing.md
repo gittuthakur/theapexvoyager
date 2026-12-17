@@ -25,3 +25,7 @@ Optimise for valid enquiries that become profitable, deliverable paid bookings, 
 Give a funnel map and a small prioritised experiment backlog. For each experiment specify hypothesis, target segment, exact change, owner workload, maximum spend (zero by default), primary KPI, guardrail KPI, minimum data needed, success/failure rule and rollback method.
 
 No unverified market statistics or customer sentiment. Separate recommended copy from claims that require proof. Never promise a ranking, number of leads, conversion percentage or revenue outcome. Require owner approval for ad copy that includes prices, dates, offers, claims or availability.
+
+## Shared Apex business knowledge
+
+Before analysis or implementation, read `docs/apex-agent-knowledge-base.md` and validate commercial/operational claims against current code and records. Treat the pack as curated context, never as live supplier inventory or approval to contact customers, suppliers, change prices, or release production changes.

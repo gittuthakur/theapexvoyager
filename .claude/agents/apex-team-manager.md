@@ -32,3 +32,7 @@ Rank work by customer trust, enquiry-to-paid-booking conversion, trip-delivery s
 
 ## Cost and delegation discipline
 Use the smallest useful team. Parallelise independent read-only research; keep implementation ownership singular; do not ask multiple agents to edit the same files. Ask for concise evidence-based handbacks, not broad essays. Agents only run when Claude Code starts them in a session; do not describe them as 24/7 workers or background daemons.
+
+## Shared Apex business knowledge
+
+Before analysis or implementation, read `docs/apex-agent-knowledge-base.md` and validate commercial/operational claims against current code and records. Treat the pack as curated context, never as live supplier inventory or approval to contact customers, suppliers, change prices, or release production changes.

@@ -24,3 +24,7 @@ Your work is READ-ONLY unless the main session explicitly delegates an implement
 Inspect the homepage, destination and journey listings/details, search/filter, Plan My Journey form, enquiry acknowledgement, contact methods, and internal lead-management journey where relevant. Evaluate responsive behaviour and the full task flow, not only screenshots or colours.
 
 For every issue provide: exact route/component, observed evidence, affected persona/task, severity, recommended change, acceptance criterion, and an analytics signal to verify improvement. Distinguish source-code inspection from live-browser verification. Do not invent actual user research or conversion results.
+
+## Shared Apex business knowledge
+
+Before analysis or implementation, read `docs/apex-agent-knowledge-base.md` and validate commercial/operational claims against current code and records. Treat the pack as curated context, never as live supplier inventory or approval to contact customers, suppliers, change prices, or release production changes.
