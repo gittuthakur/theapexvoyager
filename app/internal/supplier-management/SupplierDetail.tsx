@@ -103,7 +103,7 @@ export default function SupplierDetail({ id }: { id: string }) {
             ? <SupplierRequestComposer supplier={s} rate={linkedRate} availability={a} onSent={() => void load()} />
             : null;
         })()}
-        <Transition supplierId={id} a={a} onDone={() => void load()} />
+        <Transition key={`${a.id}-${a.status}`} supplierId={id} a={a} onDone={() => void load()} />
         {a.history.length ? <details className="mt-3 text-sm"><summary className="min-h-11 cursor-pointer py-2 font-semibold text-apex-700">History ({a.history.length})</summary><ul className="mt-1 space-y-1 text-xs text-slate-700">{a.history.map((h: any, i: number) => <li key={i}>{dt(h.at)} · {availLabel(h.from)} → {availLabel(h.to)} · {h.by}{h.supplierResponse ? ` · “${h.supplierResponse}”` : ''}</li>)}</ul></details> : null}
       </li>)}</ul>
     </div> : null}
