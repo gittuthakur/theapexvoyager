@@ -31,6 +31,8 @@ describe('initialAiAnalysis / automation eligibility', () => {
   it('creates PENDING for eligible Meta/website forms in rules or AI mode, never WhatsApp clicks or manual entries', () => {
     expect(svc.initialAiAnalysis('FORM_SUBMITTED', NOW, cfg)).toMatchObject({ status: 'PENDING', attempts: 0, trigger: 'auto' });
     expect(svc.initialAiAnalysis('META_LEAD_AD', NOW, cfg)?.status).toBe('PENDING');
+    expect(svc.initialAiAnalysis('GOOGLE_LEAD_AD', NOW, rulesCfg)?.status).toBe('PENDING');
+    expect(svc.initialAiAnalysis('WHATSAPP_CHAT', NOW, rulesCfg)?.status).toBe('PENDING');
     expect(svc.initialAiAnalysis('FORM_SUBMITTED', NOW, rulesCfg)).toMatchObject({ status: 'PENDING', attempts: 0, trigger: 'auto' });
     expect(svc.initialAiAnalysis('WHATSAPP_CLICK', NOW, cfg)).toBeUndefined();
     expect(svc.initialAiAnalysis('MANUAL', NOW, cfg)).toBeUndefined();
@@ -83,7 +85,7 @@ describe('runLeadAnalysis - idempotency and retry', () => {
     const [filter, update] = last(m.updateOne.mock.calls);
     expect(filter['aiAnalysis.lockToken']).toBe(m.findOneAndUpdate.mock.calls[0][1].$set['aiAnalysis.lockToken']);
     expect(update.$set['aiAnalysis.status']).toBe('COMPLETED');
-    expect(update.$set['aiAnalysis.result']).toMatchObject({ qualification: expect.any(String), version: 1 });
+    expect(update.$set['aiAnalysis.result']).toMatchObject({ qualification: expect.any(String), version: 2 });
     expect(b.recordLeadAgentTokens).toHaveBeenCalledWith(100, NOW);
     expect(m.findOneAndUpdate.mock.calls[0][2]).toMatchObject({ timestamps: false });
   });
@@ -164,7 +166,7 @@ describe('historical backlog', () => {
     m.find.mockReturnValue(chain);
     m.countDocuments.mockResolvedValue(0);
     const out = await svc.backfillUnanalysedLeadAnalyses({ config: rulesCfg, now: NOW });
-    expect(m.find.mock.calls[0][0]).toMatchObject({ status: { $ne: 'SPAM' }, captureKind: { $in: ['FORM_SUBMITTED', 'META_LEAD_AD'] }, 'aiAnalysis.status': { $exists: false } });
+    expect(m.find.mock.calls[0][0]).toMatchObject({ status: { $ne: 'SPAM' }, captureKind: { $in: ['FORM_SUBMITTED', 'META_LEAD_AD', 'GOOGLE_LEAD_AD'] }, 'aiAnalysis.status': { $exists: false } });
     expect(chain.limit).toHaveBeenCalledWith(25);
     expect(out).toEqual({ enabled: true, processed: 2, completed: 2, skipped: 0, remaining: 0 });
     expect(b.reserveLeadAgentRequest).not.toHaveBeenCalled();

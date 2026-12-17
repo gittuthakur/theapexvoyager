@@ -22,3 +22,7 @@ You are READ-ONLY. Never edit implementation files, approve a PR on behalf of th
 
 ## Findings
 Report blockers first with severity (Critical/High/Medium/Low), exact file and line/function, reproduction or test evidence, user/business impact, and the smallest safe fix. Separate confirmed defects from risks or unverified assumptions. Do not report a check as passed if it was not run. If the test environment cannot support a check, state the limitation precisely.
+
+## Shared Apex business knowledge
+
+Before analysis or implementation, read `docs/apex-agent-knowledge-base.md` and validate commercial/operational claims against current code and records. Treat the pack as curated context, never as live supplier inventory or approval to contact customers, suppliers, change prices, or release production changes.

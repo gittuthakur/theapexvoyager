@@ -42,7 +42,7 @@ const fail = (error: string, status: 400 | 404 | 409 | 429 | 502 | 503): { ok: f
 export type RunOutcome = 'completed' | 'failed' | 'skipped' | 'budget' | 'disabled';
 export interface RunOptions { config?: LeadAgentConfig; fetchImpl?: FetchLike; now?: Date }
 
-/** The state a brand-new Meta/website lead is created with, or undefined when the agent is off / the capture is not eligible. */
+/** The state a brand-new website, Meta, Google or WhatsApp conversation lead is created with, or undefined when off / ineligible. */
 export function initialAiAnalysis(captureKind: string, now: Date = new Date(), config: LeadAgentConfig = readLeadAgentConfig()): AiAnalysisStored | undefined {
   if (!isAutoAnalysable(captureKind) || !isLeadAgentEnabled(config)) return undefined;
   return { status: 'PENDING', trigger: 'auto', attempts: 0, nextAttemptAt: now, requestedAt: now };
@@ -55,10 +55,11 @@ export function scheduleAutoAnalysis(leadId: string): void {
   } catch { /* not inside a request scope (scripts/tests): the sweep picks it up */ }
 }
 
-const UNANALYSED_CAPTURE_KINDS = ['FORM_SUBMITTED', 'META_LEAD_AD'] as const;
+const AUTO_CAPTURE_KINDS = ['FORM_SUBMITTED', 'META_LEAD_AD', 'GOOGLE_LEAD_AD', 'WHATSAPP_CHAT'] as const;
+const BACKFILL_CAPTURE_KINDS = ['FORM_SUBMITTED', 'META_LEAD_AD', 'GOOGLE_LEAD_AD'] as const;
 const unanalysedLeadFilter = {
   status: { $ne: 'SPAM' },
-  captureKind: { $in: [...UNANALYSED_CAPTURE_KINDS] },
+  captureKind: { $in: [...BACKFILL_CAPTURE_KINDS] },
   'aiAnalysis.status': { $exists: false }
 };
 
@@ -66,7 +67,7 @@ const dueFilters = (now: Date) => [
   { 'aiAnalysis.status': 'PENDING', 'aiAnalysis.nextAttemptAt': { $lte: now } },
   { 'aiAnalysis.status': 'FAILED', 'aiAnalysis.attempts': { $lt: MAX_AUTO_ATTEMPTS }, 'aiAnalysis.nextAttemptAt': { $lte: now } },
   { 'aiAnalysis.status': 'PROCESSING', 'aiAnalysis.lockedUntil': { $lt: now } },
-  { 'aiAnalysis.status': { $exists: false }, captureKind: { $in: [...UNANALYSED_CAPTURE_KINDS] } }
+  { 'aiAnalysis.status': { $exists: false }, captureKind: { $in: [...AUTO_CAPTURE_KINDS] } }
 ];
 
 interface Claim { doc: LeadDocument; token: string }
@@ -167,10 +168,10 @@ export async function sweepLeadAnalyses(opts: RunOptions & { limit?: number; bud
 }
 
 /**
- * Owner-triggered, zero-cost backlog pass for previously captured form leads.
+ * Owner-triggered, zero-cost backlog pass for previously captured website/Meta/Google form leads.
  * It deliberately requires rules mode: existing customer rows are scored locally and no
- * customer content is sent to an external provider. Manual and WhatsApp-click records
- * are excluded because they are not verified form enquiries.
+ * customer content is sent to an external provider. WhatsApp chats are analysed only on new inbound capture;
+ * historical chats are not included in this explicit form backfill.
  */
 export async function backfillUnanalysedLeadAnalyses(opts: { config?: LeadAgentConfig; limit?: number; now?: Date } = {}): Promise<{
   enabled: boolean; processed: number; completed: number; skipped: number; remaining: number;

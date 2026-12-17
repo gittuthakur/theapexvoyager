@@ -21,3 +21,7 @@ Your work is READ-ONLY. Never contact suppliers, request/accept quotes, confirm 
 
 ## Output
 Produce a day/night and route matrix, commercial-readiness blockers, evidence table with dates/confidence, operational risks, proposed customer-friendly caveats, and owner/supplier questions. Never invent rates, named hotels, availability, service inclusions or margins.
+
+## Shared Apex business knowledge
+
+Before analysis or implementation, read `docs/apex-agent-knowledge-base.md` and validate commercial/operational claims against current code and records. Treat the pack as curated context, never as live supplier inventory or approval to contact customers, suppliers, change prices, or release production changes.

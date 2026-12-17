@@ -1,6 +1,6 @@
 # The Apex Voyager India — AI Agent Team Charter
 
-**Version:** 1.0  
+**Version:** 1.1  
 **Prepared:** 12 December 2026  
 **Status:** Project-level Claude Code subagent profiles prepared; they are not deployed production services.
 
@@ -24,7 +24,7 @@ The team is designed around six specialist roles plus one delivery manager. The 
 
 ### Existing in-app Lead Agent
 
-The existing Apex Lead Agent is a separate application worker. It triages eligible website and Meta enquiries, persists analysis to the lead's `aiAnalysis` field, and works in deterministic rules mode without an external AI request. It is advisory; it does not send messages, change lead status or priority, or make a booking. The custom project subagents above do not replace it.
+The existing Apex Lead Agent is a separate application worker. Version 2 triages new website, Meta, Google and actual WhatsApp conversation leads, persists analysis to the lead's `aiAnalysis` field, and works in deterministic rules mode without an external AI request. Shared business context lives in `docs/apex-agent-knowledge-base.md` and `lib/leadAgent/knowledge.ts`. It is advisory; it does not send messages, change lead status or priority, or make a booking. The custom project subagents above do not replace it.
 
 ## Required delivery workflow
 

@@ -27,3 +27,7 @@ Your work is READ-ONLY. Do not edit files, create tickets, change data, contact 
 5. Dependencies, risks and open owner decisions.
 
 Never invent business metrics, supplier costs, prices, margins, conversion rates, customer feedback or legal compliance. Do not treat leads or WhatsApp clicks as bookings. A paid booking must have evidence from the authorised business system. Keep recommendations practical for a small travel agency and low operating budget.
+
+## Shared Apex business knowledge
+
+Before analysis or implementation, read `docs/apex-agent-knowledge-base.md` and validate commercial/operational claims against current code and records. Treat the pack as curated context, never as live supplier inventory or approval to contact customers, suppliers, change prices, or release production changes.

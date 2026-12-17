@@ -57,6 +57,18 @@ const nightsBetween = (start?: string, end?: string): number | undefined => {
 
 const slugLabel = (slug?: string) => (slug ? sanitizeText(slug.replace(/[-_]+/g, ' '), undefined, 120) : undefined);
 
+function sourceChannelForLead(lead: LeadFacts): AiLeadInput['sourceChannel'] {
+  const source = lead.source?.trim().toLowerCase();
+  if (lead.captureKind === 'WHATSAPP_CHAT' || source === 'whatsapp') return 'whatsapp';
+  if (lead.captureKind === 'GOOGLE_LEAD_AD' || source === 'google') return 'google';
+  if (source === 'instagram') return 'instagram';
+  if (lead.captureKind === 'META_LEAD_AD' || source === 'meta') return 'meta';
+  if (source === 'referral') return 'referral';
+  if (source === 'direct') return 'direct';
+  if (source === 'other') return 'other';
+  return 'website';
+}
+
 /**
  * The single, allowlisted bridge from a Lead to the AI provider. Customer-written message text, exact pickup locations, names,
  * phone numbers, emails, Meta ids, attribution URLs and legacy refs never reach the model. Only presence flags are sent for free-text fields.
@@ -66,7 +78,7 @@ export function buildAiLeadInput(lead: LeadFacts, now: Date = new Date()): AiLea
   const travelEnd = dateOnly(lead.travelEndDate);
   const parsedTravellers = parseTravellerCounts(lead.message);
   const out: AiLeadInput = {
-    sourceChannel: lead.captureKind === 'META_LEAD_AD' || lead.source === 'meta' ? 'meta' : 'website',
+    sourceChannel: sourceChannelForLead(lead),
     leadType: lead.leadType,
     destination: sanitizeText(lead.destination, lead.name, 200),
     package: slugLabel(lead.journeySlug) ?? sanitizeText(lead.propertyRef, lead.name, 120),

@@ -8,14 +8,32 @@ export const maxDuration = 60;
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
+function getAppSecretSource(): 'WHATSAPP_META_APP_SECRET' | 'META_APP_SECRET' | 'missing' {
+  if (process.env.WHATSAPP_META_APP_SECRET?.trim()) return 'WHATSAPP_META_APP_SECRET';
+  if (process.env.META_APP_SECRET?.trim()) return 'META_APP_SECRET';
+  return 'missing';
+}
+
 export async function GET(request: Request) {
   const config = readWhatsAppCloudConfig();
-  if (!isWhatsAppWebhookConfigured(config)) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
+  if (!isWhatsAppWebhookConfigured(config)) {
+    console.error('[whatsapp-cloud] webhook verification unavailable', {
+      verifyTokenConfigured: Boolean(config.webhookVerifyToken),
+      appSecretConfigured: Boolean(config.appSecret),
+      appSecretSource: getAppSecretSource()
+    });
+    return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
+  }
   const url = new URL(request.url);
   const mode = url.searchParams.get('hub.mode');
   const token = url.searchParams.get('hub.verify_token');
   const challenge = url.searchParams.get('hub.challenge');
   if (mode !== 'subscribe' || token !== config.webhookVerifyToken || !challenge) {
+    console.warn('[whatsapp-cloud] webhook verification rejected', {
+      modeValid: mode === 'subscribe',
+      tokenMatched: token === config.webhookVerifyToken,
+      challengePresent: Boolean(challenge)
+    });
     return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE });
   }
   return new Response(challenge, { status: 200, headers: { ...NO_STORE, 'Content-Type': 'text/plain; charset=utf-8' } });
@@ -23,26 +41,63 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const config = readWhatsAppCloudConfig();
-  if (!isWhatsAppWebhookConfigured(config)) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
+  const requestId = request.headers.get('x-vercel-id') ?? undefined;
+  if (!isWhatsAppWebhookConfigured(config)) {
+    console.error('[whatsapp-cloud] inbound webhook not configured', {
+      verifyTokenConfigured: Boolean(config.webhookVerifyToken),
+      appSecretConfigured: Boolean(config.appSecret),
+      appSecretSource: getAppSecretSource(),
+      requestId
+    });
+    return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
+  }
   const raw = await readBoundedRawBody(request);
-  if (raw === null) return NextResponse.json({ error: 'Payload too large or unreadable' }, { status: 413, headers: NO_STORE });
-  if (!verifyWhatsAppSignature(raw, request.headers.get('x-hub-signature-256'), config.appSecret!)) {
+  if (raw === null) {
+    console.error('[whatsapp-cloud] inbound webhook body rejected', { reason: 'unreadable_or_too_large', requestId });
+    return NextResponse.json({ error: 'Payload too large or unreadable' }, { status: 413, headers: NO_STORE });
+  }
+  const signature = request.headers.get('x-hub-signature-256');
+  if (!verifyWhatsAppSignature(raw, signature, config.appSecret!)) {
+    const signatureFormatValid = Boolean(signature && /^sha256=[a-f0-9]{64}$/i.test(signature));
+    console.error('[whatsapp-cloud] inbound webhook signature rejected', {
+      reason: !signature ? 'missing' : signatureFormatValid ? 'mismatch' : 'malformed',
+      signatureHeaderPresent: Boolean(signature),
+      appSecretSource: getAppSecretSource(),
+      bodyBytes: raw.byteLength,
+      requestId
+    });
     return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE });
   }
+  console.info('[whatsapp-cloud] inbound webhook signature accepted', {
+    appSecretSource: getAppSecretSource(),
+    bodyBytes: raw.byteLength,
+    requestId
+  });
   let payload: unknown;
   try {
     const rawText = new TextDecoder('utf-8', { fatal: true }).decode(raw);
     payload = JSON.parse(rawText);
   } catch {
+    console.error('[whatsapp-cloud] inbound webhook payload invalid', { requestId });
     return NextResponse.json({ error: 'Invalid payload' }, { status: 400, headers: NO_STORE });
   }
   const messages = extractWhatsAppMessages(payload);
   if (!isWhatsAppSendingReady(config)) {
-    console.info('[whatsapp-cloud] inbound webhook received while auto-replies are disabled');
+    console.info('[whatsapp-cloud] inbound webhook received while auto-replies are disabled', {
+      extractedMessages: messages.length,
+      requestId
+    });
     return NextResponse.json({ received: true, processed: 0, disabled: true }, { headers: NO_STORE });
   }
   const matchingMessages = messages.filter((message) => message.phoneNumberId === config.phoneNumberId);
-  console.info('[whatsapp-cloud] inbound webhook batch', { extractedMessages: messages.length, matchingPhoneNumber: matchingMessages.length });
+  console.info('[whatsapp-cloud] inbound webhook batch', {
+    extractedMessages: messages.length,
+    matchingPhoneNumber: matchingMessages.length,
+    requestId
+  });
+  if (messages.length > 0 && matchingMessages.length === 0) {
+    console.error('[whatsapp-cloud] inbound webhook phone number did not match production configuration', { requestId });
+  }
   let processed = 0;
   let duplicates = 0;
   try {
@@ -54,9 +109,9 @@ export async function POST(request: Request) {
   } catch (error) {
     const errorName = error instanceof Error ? error.name : 'UnknownError';
     const errorCode = error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code).slice(0, 40) : undefined;
-    console.error('[whatsapp-cloud] webhook batch failed', { errorName, errorCode });
+    console.error('[whatsapp-cloud] webhook batch failed', { errorName, errorCode, requestId });
     return NextResponse.json({ received: false, retry: true }, { status: 503, headers: NO_STORE });
   }
-  console.info('[whatsapp-cloud] inbound webhook processed', { processed, duplicates });
+  console.info('[whatsapp-cloud] inbound webhook processed', { processed, duplicates, requestId });
   return NextResponse.json({ received: true, processed, duplicates }, { headers: NO_STORE });
 }

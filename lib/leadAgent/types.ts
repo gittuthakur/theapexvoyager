@@ -1,5 +1,5 @@
 /** Apex AI Lead Agent - shared vocabulary. Pure (no DB, no React, no network). */
-export const AI_ANALYSIS_VERSION = 1;
+export const AI_ANALYSIS_VERSION = 2;
 
 export const QUALIFICATIONS = ['HOT', 'WARM', 'COLD', 'NEEDS_INFO'] as const;
 export type Qualification = (typeof QUALIFICATIONS)[number];
@@ -27,8 +27,10 @@ export type IntentSignal = 'strong' | 'moderate' | 'weak' | 'unclear';
  * The ONLY lead data that may ever be sent to the AI provider. Deliberately has no name, phone, WhatsApp number, email,
  * Meta lead/page/form/ad id, attribution URL, customer-authored text or exact pickup address. Presence flags only are sent for free-text fields.
  */
+export type LeadAgentSourceChannel = 'website' | 'meta' | 'instagram' | 'whatsapp' | 'google' | 'referral' | 'direct' | 'other';
+
 export interface AiLeadInput {
-  sourceChannel: 'website' | 'meta';
+  sourceChannel: LeadAgentSourceChannel;
   leadType: string;
   destination?: string;
   package?: string;

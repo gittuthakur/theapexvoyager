@@ -127,7 +127,7 @@ describe('never invent dates, prices, availability or confirmations', () => {
     const r = buildResult(full, goodModel, NOW);
     expect(r.usedFallbackText).toBe(false);
     expect(r.replyDraft.startsWith('Hi [Customer name]')).toBe(true);
-    expect(r.version).toBe(1);
+    expect(r.version).toBe(2);
     expect(r.analysedAt).toBe(NOW.toISOString());
   });
   it('a reply draft that does not use the name placeholder is not trusted', () => {
@@ -148,6 +148,22 @@ describe('PII redaction and the provider payload', () => {
     const t = sanitizeText(lead.message, lead.name)!;
     for (const bad of ['Priya', 'Sharma', '98765', 'priya.sharma', '@priya_s', 'https://', 'ABCDE1234F']) expect(t).not.toContain(bad);
     expect(t).toContain('quiet trip');
+  });
+  it('maps new inbound channels without putting customer text or identity into the model payload', () => {
+    const whatsapp = buildAiLeadInput({ ...lead, captureKind: 'WHATSAPP_CHAT', source: 'whatsapp' }, NOW);
+    expect(whatsapp.sourceChannel).toBe('whatsapp');
+    const google = buildAiLeadInput({ ...lead, captureKind: 'GOOGLE_LEAD_AD', source: 'google' }, NOW);
+    expect(google.sourceChannel).toBe('google');
+    const instagram = buildAiLeadInput({ ...lead, captureKind: 'META_LEAD_AD', source: 'instagram' }, NOW);
+    expect(instagram.sourceChannel).toBe('instagram');
+    for (const input of [whatsapp, google, instagram]) {
+      const json = JSON.stringify(input);
+      expect(json).not.toContain('Priya');
+      expect(json).not.toContain('98765');
+      expect(json).not.toContain('example.com');
+      expect(json).not.toContain('Orchard');
+      expect(json).not.toContain('quiet trip');
+    }
   });
   it('builds the AI input from an allowlist: no identity, contact or Meta fields exist in it', () => {
     const json = JSON.stringify(buildAiLeadInput(lead, NOW));
@@ -229,6 +245,8 @@ describe('configuration and cost control', () => {
     expect(readLeadAgentConfig({ OPENAI_API_KEY: 'bad key with spaces' }).apiKey).toBeUndefined();
     expect(isAutoAnalysable('FORM_SUBMITTED')).toBe(true);
     expect(isAutoAnalysable('META_LEAD_AD')).toBe(true);
+    expect(isAutoAnalysable('GOOGLE_LEAD_AD')).toBe(true);
+    expect(isAutoAnalysable('WHATSAPP_CHAT')).toBe(true);
     expect(isAutoAnalysable('WHATSAPP_CLICK')).toBe(false);
     expect(isAutoAnalysable('MANUAL')).toBe(false);
   });

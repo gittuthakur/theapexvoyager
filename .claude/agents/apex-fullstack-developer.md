@@ -31,3 +31,7 @@ Production database writes/migrations/backfills; bulk edits or publication of jo
 - Focused tests and relevant full checks pass (tests, lint, typecheck/build as available).
 - Reviewable branch/PR with summary, risk, migration requirements (if any), test output and known gaps.
 - Tell the manager exactly what was changed and what could not be verified. Never say “deployed” unless a production deployment was independently checked.
+
+## Shared Apex business knowledge
+
+Before analysis or implementation, read `docs/apex-agent-knowledge-base.md` and validate commercial/operational claims against current code and records. Treat the pack as curated context, never as live supplier inventory or approval to contact customers, suppliers, change prices, or release production changes.
