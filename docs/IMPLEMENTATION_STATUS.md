@@ -144,9 +144,10 @@ Locations: models/ManualLeadPayment.ts, services/payments/manualLeadPayment.serv
 **Code status: quotation builder and supplier/rate data exist; end-to-end automatic quote/supplier confirmation is NOT implemented.**
 
 - The quotation builder / customer-safe PDF and email preparation exists; pricing, discount approval and quote dispatch still require Owner review.
-- Supplier records, rate data and activity history exist.
-- A supplier dispatch workflow, authenticated supplier response link and automatic availability confirmation are not implemented.
-- Do not mark supplier availability as confirmed from a stored estimate or unauthenticated response.
+- Supplier records, versioned rate data, availability windows and append-only activity history exist.
+- Owner-controlled availability enquiry composition is implemented: the supplier page prepares a destination/service/date-specific WhatsApp or email draft, supports copy/open, and records `inquiry_sent` only after the Owner explicitly confirms the message was sent.
+- The composer does not send messages, expose internal net rates/notes/customer PII, or mark availability as confirmed. Supplier responses and confirmation references are still entered manually by an authenticated Owner.
+- Signed supplier response links, automatic dispatch, verified inbound supplier replies and automatic availability confirmation remain unimplemented. Do not mark a service confirmed from a stored estimate or unauthenticated response.
 
 ### AI agents and business reporting
 
