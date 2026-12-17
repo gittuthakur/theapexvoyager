@@ -19,7 +19,7 @@ export interface CustomerQuotationView {
   stops: Array<{ name: string; arrivalDate: string; departureDate: string }>;
   itinerary: Array<{ dayNumber: number; date: string; destination: string; startLocation: string; route: string; distance: string; activities: string[]; stay: string; meals: string; transport: string; description: string }>;
   stays: Array<{ property: string; destination: string; roomCategory: string; rooms: number; nights: number; meals: string; availabilityNote: string }>;
-  transport: Array<{ vehicle: string; count: number; days: number; route: string }>;
+  transport: Array<{ vehicle: string; count: number; days: number; route: string; availabilityNote: string }>;
   services: string[];
   inclusions: string[];
   exclusions: string[];
@@ -70,7 +70,7 @@ export function buildCustomerView(input: { quotationNumber: string; revision: nu
       activities: [...d.activities], stay: hotelNames.get(d.hotelLineId) ?? '', meals: d.mealPlan === 'none' ? '' : MEAL_LABEL[d.mealPlan], transport: d.transportDetails, description: d.description
     })),
     stays: data.hotels.map(h => ({ property: h.propertyName, destination: h.destination, roomCategory: h.roomCategory, rooms: h.rooms, nights: h.nights, meals: MEAL_LABEL[h.mealPlan], availabilityNote: h.availability === 'confirmed_by_supplier' ? 'Availability confirmed by supplier at the time of quotation' : 'Availability to be confirmed' })),
-    transport: data.transport.map(t => ({ vehicle: t.vehicleCategory, count: t.vehicleCount, days: t.days, route: t.route })),
+    transport: data.transport.map(t => ({ vehicle: t.vehicleCategory, count: t.vehicleCount, days: t.days, route: t.route, availabilityNote: t.availability === 'confirmed_by_supplier' ? 'Availability confirmed by supplier at the time of quotation' : 'Availability to be confirmed' })),
     services: data.services.filter(s => s.customerVisible).map(s => s.label),
     inclusions: [...data.customerContent.inclusions],
     exclusions: [...data.customerContent.exclusions],
