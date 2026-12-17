@@ -35,8 +35,6 @@ describe('WhatsApp no-cost package discovery rules', () => {
     expect(answer.text).toContain('destination');
     expect(answer.text).toContain('travel month aur year');
     expect(answer.text).not.toContain('adults aur kitne children');
-    expect(answer.text).toContain('destination');
-    expect(answer.text).toContain('travel month aur year');
   });
 
   it('asks for the traveller breakdown after destination and month/year are known', () => {
@@ -51,6 +49,18 @@ describe('WhatsApp no-cost package discovery rules', () => {
     expect(answer.preferences.destination).toBe('Tirthan Valley');
     expect(answer.handoff).toBe(true);
     expect(answer.text).toContain('Tirthan Valley');
+  });
+
+  it('offers a published Tirthan itinerary when the destination-specific alias exists', () => {
+    const tirthan = pkg({
+      slug: 'tirthan-escape',
+      name: 'Jibhi Tirthan Escape',
+      destination: 'Tirthan Valley, Himachal Pradesh',
+      destinationSlugs: ['tirthan-valley', 'jibhi']
+    });
+    const answer = buildWhatsAppRuleAnswer(user('Jibhi', 'June 2027', '2 adults and 0 children'), [tirthan]);
+    expect(answer.handoff).toBe(false);
+    expect(answer.packages.map(item => item.slug)).toEqual(['tirthan-escape']);
   });
 
   it('collects destination, month/year, adults and children across separate messages', () => {
