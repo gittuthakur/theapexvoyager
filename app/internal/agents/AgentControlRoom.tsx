@@ -154,6 +154,8 @@ function IntegrationReadinessPanel() {
   const [error, setError] = useState('');
   const [checkingWhatsApp, setCheckingWhatsApp] = useState(false);
   const [whatsAppCheck, setWhatsAppCheck] = useState<{ ok: boolean; code: string; httpStatus?: number; message: string } | null>(null);
+  const [subscribingWhatsApp, setSubscribingWhatsApp] = useState(false);
+  const [whatsAppSubscription, setWhatsAppSubscription] = useState<{ ok: boolean; code: string; httpStatus?: number; message: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -173,6 +175,20 @@ function IntegrationReadinessPanel() {
     } catch (e) {
       setWhatsAppCheck({ ok: false, code: 'CHECK_FAILED', message: e instanceof Error ? e.message : 'WhatsApp connection check failed.' });
     } finally { setCheckingWhatsApp(false); }
+  }
+
+  async function subscribeWhatsAppApp() {
+    if (subscribingWhatsApp) return;
+    setSubscribingWhatsApp(true);
+    setWhatsAppSubscription(null);
+    try {
+      const result = await request<{ ok: boolean; code: string; httpStatus?: number; message: string }>('/api/internal/agents/readiness/whatsapp', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'subscribe' })
+      });
+      setWhatsAppSubscription(result);
+    } catch (e) {
+      setWhatsAppSubscription({ ok: false, code: 'SUBSCRIPTION_FAILED', message: e instanceof Error ? e.message : 'WhatsApp webhook subscription failed.' });
+    } finally { setSubscribingWhatsApp(false); }
   }
 
   const stateLabel: Record<IntegrationReadiness['state'], string> = {
@@ -208,6 +224,8 @@ function IntegrationReadinessPanel() {
             <p className="mt-2 text-sm leading-6 text-slate-600">{item.summary}</p>
             {item.id === 'whatsapp' ? <div className="mt-3 space-y-2">
               <Button type="button" size="sm" variant="secondary" disabled={checkingWhatsApp} onClick={() => void checkWhatsAppConnection()}>{checkingWhatsApp ? 'Checking Meta connection…' : 'Check WhatsApp connection (no message sent)'}</Button>
+              <Button type="button" size="sm" variant="secondary" disabled={subscribingWhatsApp || checkingWhatsApp} onClick={() => void subscribeWhatsAppApp()}>{subscribingWhatsApp ? 'Verifying phone & subscribing app…' : 'Verify phone and subscribe app to WABA'}</Button>
+              {whatsAppSubscription ? <p role="status" className={`rounded-lg border p-2 text-xs leading-5 ${whatsAppSubscription.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800'}`}>{whatsAppSubscription.message}{whatsAppSubscription.httpStatus ? ` (HTTP ${whatsAppSubscription.httpStatus})` : ''}</p> : null}
               {whatsAppCheck ? <p role="status" className={`rounded-lg border p-2 text-xs leading-5 ${whatsAppCheck.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800'}`}>{whatsAppCheck.message}{whatsAppCheck.httpStatus ? ` (HTTP ${whatsAppCheck.httpStatus})` : ''}</p> : null}
             </div> : null}
             {item.missing.length > 0 ? <div className="mt-3">
