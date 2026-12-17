@@ -41,6 +41,18 @@ function joinUserHistory(history: readonly { role: string; content: string }[]):
   return history.filter(item => item.role === 'user').map(item => item.content).join(' ').slice(-6000);
 }
 
+function packageMatchesDestination(pkg: TravelPackage, destination: string): boolean {
+  const aliases = DESTINATION_ALIASES.find(item => item.destination === destination)?.aliases ?? [destination];
+  const searchableText = normalise([
+    pkg.name,
+    pkg.destination,
+    ...(pkg.destinationSlugs ?? []),
+    ...(pkg.highlights ?? [])
+  ].join(' '));
+  // Every alias is destination-specific; do not let a generic word such as "Valley" match Spiti for a Jibhi enquiry.
+  return aliases.some(alias => searchableText.includes(normalise(alias)));
+}
+
 function findDestination(text: string, packages: readonly TravelPackage[]): string | undefined {
   const haystack = normalise(text);
   const candidates: Array<{ destination: string; alias: string }> = DESTINATION_ALIASES.flatMap(item => item.aliases.map(alias => ({
@@ -128,7 +140,8 @@ export function buildWhatsAppRuleAnswer(
   }
 
   const criteria: SearchCriteria = { destination, travellers: traveller.travellers, month: date.monthYear };
-  const matches = searchJourneys(eligiblePackages, criteria, 3);
+  const destinationPackages = eligiblePackages.filter(pkg => packageMatchesDestination(pkg, destination));
+  const matches = searchJourneys(destinationPackages, criteria, 3);
   if (!matches.length) {
     return {
       text: destination + ' ke liye abhi hamare published packages mein exact matching journey nahi mili. Main aapki custom-trip enquiry owner ko bhej raha hoon. Team itinerary, availability aur final price manually confirm karegi. Abhi koi booking ya payment confirm nahi hua hai.',
