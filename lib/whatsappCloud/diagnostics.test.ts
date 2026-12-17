@@ -63,7 +63,7 @@ describe('owner-triggered WhatsApp WABA webhook subscription', () => {
     const result = await subscribeWhatsAppWebhookApp({ env: wabaEnv, fetchImpl });
     expect(result.code).toBe('PHONE_NUMBER_MISMATCH');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(fetchImpl.mock.calls[0][1]).toMatchObject({ method: 'GET' });
+    expect((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1]).toMatchObject({ method: 'GET' });
   });
 
   it('reports missing WABA configuration without contacting Meta', async () => {
