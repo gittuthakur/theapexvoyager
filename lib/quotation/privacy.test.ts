@@ -109,6 +109,15 @@ describe('sharing helpers', () => {
     expect(whatsAppShareUrl(buildWhatsAppMessage(v))).not.toContain('9876543210');
     expect(formatInr(1234567)).toBe('Rs. 12,34,567');
   });
+  it('includes a safe count of confirmed versus pending hotel and transport services in the share text', () => {
+    const { d, pricing } = privacyFixture();
+    d.transport[0].availability = 'confirmed_by_supplier';
+    const v = buildCustomerView({ quotationNumber: 'Q', revision: 1, issueDate: '2030-01-02', data: d, pricing });
+    const text = buildWhatsAppMessage(v);
+    expect(text).toContain('Supplier availability: 1 of 2 hotel/transport service(s) were confirmed at quotation time; 1 remain to be confirmed.');
+    expect(text).not.toContain('SECRET-SUPPLIER-ROW');
+    expect(text).not.toContain('SUPREF-SECRET-77');
+  });
   it('email send uses the injected transport only (no real SMTP in tests) and attaches the PDF', async () => {
     const sent: unknown[] = [];
     await sendQuotationEmail({ from: 'x@example.com', mailer: { sendMail: async o => { sent.push(o); } } }, 'cust@example.com', view(), Buffer.from('%PDF'));
