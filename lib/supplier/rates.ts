@@ -121,7 +121,7 @@ export function compareRates(rates: RateRecordLike[], suppliers: Map<string, Sup
       if (f && ev.eligible) totalCost = hotelLineCostPaise({ rooms: ctx.rooms ?? 1, nights: ctx.nights ?? 1, supplierRatePerRoomNight: f.supplierRatePerRoomNight } as HotelLine) / 100;
     } else if (rate.transport) {
       label = `${rate.transport.categoryLabel}${rate.transport.vehicleModel ? ` · ${rate.transport.vehicleModel}` : ''} · ${rate.transport.seating} seats · ${rate.transport.rateBasis.replace('_', ' ')}${rate.transport.route ? ` · ${rate.transport.route}` : ''}`;
-      const f = deriveTransportFields(rate, supplier, ctx.estimatedKm ?? null);
+      const f = deriveTransportFields(rate, supplier, ctx.estimatedKm ?? null, avail, ctx.window, ctx.today);
       if (f?.error) warnings.push(f.error);
       else if (f && ev.eligible) totalCost = transportLineCostPaise({ vehicleCount: ctx.vehicles ?? 1, days: ctx.days ?? 1, rateBasis: f.rateBasis, supplierRate: f.supplierRate, extraKm: 0, extraKmRate: f.extraKmRate, driverAllowancePerDay: f.driverAllowancePerDay, parkingTollTotal: rate.transport.tollParkingPerTrip } as TransportLine) / 100;
     }
