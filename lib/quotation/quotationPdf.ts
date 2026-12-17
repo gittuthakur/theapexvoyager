@@ -62,7 +62,7 @@ export function renderQuotationPdf(view: CustomerQuotationView): Buffer {
   }
   if (view.transport.length) {
     pdf.heading('Transport');
-    for (const t of view.transport) pdf.bullet(`${t.count} x ${t.vehicle} for ${t.days} day${t.days === 1 ? '' : 's'}${t.route ? ` - ${t.route}` : ''}`);
+    for (const t of view.transport) { pdf.bullet(`${t.count} x ${t.vehicle} for ${t.days} day${t.days === 1 ? '' : 's'}${t.route ? ` - ${t.route}` : ''}`); pdf.paragraph(t.availabilityNote, { size: 9, color: [0.55, 0.4, 0.05], gap: 3 }); }
   }
   if (view.services.length) { pdf.heading('Additional services'); view.services.forEach(s => pdf.bullet(s)); }
   if (view.inclusions.length) { pdf.heading('Inclusions'); view.inclusions.forEach(s => pdf.bullet(s)); }

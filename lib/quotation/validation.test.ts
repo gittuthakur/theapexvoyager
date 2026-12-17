@@ -46,6 +46,21 @@ describe('stay source integrity', () => {
 });
 
 describe('transport and services', () => {
+  it('defaults legacy transport lines with no availability field to unconfirmed', () => {
+    const legacy = clone();
+    delete legacy.transport[0].availability;
+    const parsed = parseQuotationData(legacy);
+    expect(parsed.ok && parsed.value.transport[0].availability).toBe('not_confirmed');
+  });
+  it('requires a supplier reference before transport can be marked confirmed', () => {
+    const a = clone(); a.transport[0].availability = 'confirmed_by_supplier';
+    expect(errors(a).join()).toMatch(/confirmed availability requires a supplier reference/i);
+    const b = clone(); b.transport[0].availability = 'confirmed_by_supplier'; b.transport[0].supplierReference = 'CAB-REF-1';
+    expect(errors(b)).toEqual([]);
+    const c = clone(); c.transport[0].availability = 'not-available';
+    expect(errors(c).join()).toMatch(/transport 1 availability/i);
+  });
+
   it('self-drive and bike rental need real supplier inventory', () => {
     const a = clone(); a.transport[0].vehicleCategory = 'Bike rental'; expect(errors(a).join()).toMatch(/supplier inventory/);
     a.transport[0].supplierReference = 'INV-9'; expect(errors(a)).toEqual([]);

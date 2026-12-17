@@ -154,6 +154,15 @@ describe('transport derivation and comparison', () => {
     expect(deriveTransportFields(trate({ rateBasis: 'per_km', ratePerKm: 18.5 }), sup, 200)).toMatchObject({ rateBasis: 'fixed', supplierRate: 3700 });
     expect(deriveTransportFields(trate({ rateBasis: 'per_km', ratePerKm: 18 }), sup, null)?.error).toBeTruthy();
   });
+  it('derives transport availability only from a confirmed supplier record covering the full route window', () => {
+    const window = transportWindow('2030-05-10', 3);
+    expect(deriveTransportFields(trate(), sup, null, null, window, TODAY)?.availability).toBe('not_confirmed');
+    const confirmed = { id: 'cab-av-1', status: 'confirmed' as const, confirmationReference: 'CAB-CONF-1', windowFrom: '2030-05-10', windowTo: '2030-05-12', lastCheckedAt: new Date() };
+    expect(deriveTransportFields(trate(), sup, null, confirmed, window, TODAY)?.availability).toBe('confirmed_by_supplier');
+    expect(deriveTransportFields(trate(), sup, null, { ...confirmed, confirmationReference: '' }, window, TODAY)?.availability).toBe('not_confirmed');
+    expect(deriveTransportFields(trate(), sup, null, { ...confirmed, windowTo: '2030-05-11' }, window, TODAY)?.availability).toBe('not_confirmed');
+    expect(deriveTransportFields(trate(), sup, null, { ...confirmed, status: 'available' }, window, TODAY)?.availability).toBe('not_confirmed');
+  });
   it('compare: eligible first, cheapest first, ineligible listed with reasons and never priced', () => {
     const w = hotelWindow('2030-05-10', 2);
     const cheap = rate({ id: 'cheap', supplierId: 's1', hotel: { ...rate().hotel!, netRatePerRoomNight: 3000 } });

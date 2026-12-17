@@ -133,11 +133,13 @@ export function parseQuotationData(raw: unknown): Result<QuotationData> {
     const supplierReference = c.text(o.supplierReference, `${L} supplier reference`, 100);
     if (SUPPLIER_INVENTORY_ONLY_VEHICLES.includes(vehicleCategory) && !supplierReference) c.errors.push(`${L}: ${vehicleCategory} is only quotable from real supplier inventory — supplier reference required`);
     const supplierLink = parseLink(c, o.supplierLink, L);
+    let availability = c.oneOf(o.availability ?? 'not_confirmed', AVAILABILITY_STATUSES, `${L} availability`, 'not_confirmed');
+    if (availability === 'confirmed_by_supplier' && !supplierReference) { c.errors.push(`${L}: confirmed availability requires a supplier reference`); availability = 'not_confirmed'; }
     return {
       id: c.id(o.id), vehicleCategory, vehicleCount: c.int(o.vehicleCount, `${L} vehicles`, 1, 50), days: c.int(o.days, `${L} days`, 1, 60), route: c.text(o.route, `${L} route`, 300),
       rateBasis: c.oneOf(o.rateBasis ?? 'per_day', ['per_day', 'fixed'] as const, `${L} rate basis`, 'per_day'), supplierRate: c.num(o.supplierRate, `${L} rate`),
       extraKm: c.num(o.extraKm ?? 0, `${L} extra km`, 0, 100000), extraKmRate: c.num(o.extraKmRate ?? 0, `${L} extra km rate`), driverAllowancePerDay: c.num(o.driverAllowancePerDay ?? 0, `${L} driver allowance`),
-      parkingTollTotal: c.num(o.parkingTollTotal ?? 0, `${L} parking/toll`), customerPrice: c.nullableNum(o.customerPrice, `${L} customer price`), supplierReference, ...(supplierLink ? { supplierLink } : {})
+      parkingTollTotal: c.num(o.parkingTollTotal ?? 0, `${L} parking/toll`), customerPrice: c.nullableNum(o.customerPrice, `${L} customer price`), availability, supplierReference, ...(supplierLink ? { supplierLink } : {})
     };
   });
 

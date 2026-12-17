@@ -40,6 +40,14 @@ export function StepPreview({ q, revisions, dirty, busy, setBusy, onQuotation, o
     if (r.ok) { onQuotation(r.data.quotation); notify('ok', `Converted to booking ${r.data.quotation.booking?.reference ?? ''}`); } else notify('error', errorText(r));
   });
   const live = ['ready_for_review', 'shared', 'viewed'].includes(q.status) && status !== 'expired';
+  const hasLinkedSuppliers = [...(q.data?.hotels ?? []), ...(q.data?.transport ?? [])].some((line: any) => !!line.supplierLink);
+  const refreshSupplierStatus = () => run(async () => {
+    const saved = await saveFirst();
+    if (saved) {
+      notify('ok', 'Supplier rate and availability status refreshed from the linked supplier records.');
+      await loadView();
+    }
+  });
 
   return <div className="space-y-4">
     <Card title="Status and actions" action={<span className={`rounded-full px-3 py-1 text-xs font-semibold ${STATUS_TONE[status]}`}>{STATUS_LABEL[status]}</span>}>
@@ -48,6 +56,7 @@ export function StepPreview({ q, revisions, dirty, busy, setBusy, onQuotation, o
       {dirty ? <p role="status" className="mt-2 rounded bg-amber-100 p-2 text-sm text-amber-900">You have unsaved changes. Save before previewing or changing status.</p> : null}
       {q.pricingErrors?.length ? <ul role="alert" className="mt-2 list-disc space-y-1 pl-5 text-sm text-rose-800">{q.pricingErrors.map((e: string) => <li key={e}>{e}</li>)}</ul> : null}
       <div className="mt-4 flex flex-wrap gap-2">
+        {q.status === 'draft' && hasLinkedSuppliers ? <Button size="sm" variant="secondary" className="min-h-11" disabled={busy} onClick={refreshSupplierStatus}>Refresh supplier status</Button> : null}
         {q.status === 'draft' ? <Button size="sm" className="min-h-11" disabled={busy} onClick={() => setStatus('ready_for_review')}>Mark ready for review</Button> : null}
         {q.status === 'ready_for_review' ? <Button size="sm" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setStatus('draft')}>Back to draft to edit</Button> : null}
         {live && q.isLatestRevision && q.status === 'shared' ? <Button size="sm" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setStatus('viewed', 'Marked manually: customer confirmed they viewed it')}>Mark viewed</Button> : null}

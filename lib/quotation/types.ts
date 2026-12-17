@@ -110,6 +110,8 @@ export interface TransportLine {
   driverAllowancePerDay: number;
   parkingTollTotal: number;
   customerPrice: number | null;
+  /** Supplier confirmation is derived by the server for linked transport lines. */
+  availability: AvailabilityStatus;
   supplierReference: string;
   supplierLink?: SupplierLink;
 }

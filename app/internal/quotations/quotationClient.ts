@@ -15,7 +15,7 @@ export function blankQuotation(): QuotationData {
 
 export const blankDay = (): QuoteDay => ({ dayNumber: 1, date: '', startLocation: '', destination: '', route: '', distanceKm: null, durationText: '', distanceVerified: false, activities: [], hotelLineId: '', mealPlan: 'none', transportDetails: '', description: '', internalNotes: '' });
 export const blankHotel = (over: Partial<HotelLine> = {}): HotelLine => ({ id: newId(), source: 'manual_entry', propertyName: '', destination: '', roomCategory: '', rooms: 1, nights: 1, mealPlan: 'none', supplierRatePerRoomNight: 0, customerPrice: null, availability: 'not_confirmed', supplierReference: '', ...over });
-export const blankTransport = (): TransportLine => ({ id: newId(), vehicleCategory: 'SUV', vehicleCount: 1, days: 1, route: '', rateBasis: 'per_day', supplierRate: 0, extraKm: 0, extraKmRate: 0, driverAllowancePerDay: 0, parkingTollTotal: 0, customerPrice: null, supplierReference: '' });
+export const blankTransport = (): TransportLine => ({ id: newId(), vehicleCategory: 'SUV', vehicleCount: 1, days: 1, route: '', rateBasis: 'per_day', supplierRate: 0, extraKm: 0, extraKmRate: 0, driverAllowancePerDay: 0, parkingTollTotal: 0, customerPrice: null, availability: 'not_confirmed', supplierReference: '' });
 export const blankService = (): ServiceLine => ({ id: newId(), category: 'transfers', label: '', quantity: 1, unitCost: 0, customerPrice: null, approved: true, customerVisible: true });
 
 export interface ApiResult<T = any> { ok: boolean; status: number; data: T }

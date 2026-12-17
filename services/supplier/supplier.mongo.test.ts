@@ -16,7 +16,7 @@ const d = uri && safe ? describe : describe.skip;
 const ACTOR = 'mongo-test@example.test';
 
 d('supplier management against a real MongoDB', () => {
-  let S: typeof import('./supplier.service'); let R: typeof import('./supplierRate.service'); let Q: typeof import('@/services/quotation/quotation.service'); let M: Record<string, any>;
+  let S: typeof import('./supplier.service'); let R: typeof import('./supplierRate.service'); let Q: typeof import('@/services/quotation/quotation.service'); let L: typeof import('./quotationLink.service'); let M: Record<string, any>;
   const hotelIn = (name = 'Lodge') => ({ businessName: name, type: 'hotel', contactPerson: 'T', phone: '+91 98765 43210', email: 'a@example.test', address: '', operatingLocations: ['Manali'], serviceAreas: [], gst: null, documents: [], internalNotes: '', properties: [{ id: 'p1', name: 'Lodge One', destination: 'Manali', location: '', catalogueSlug: '', roomCategories: [{ name: 'Deluxe', maxOccupancy: 3 }] }] });
   const hotelRate = (over: Record<string, unknown> = {}) => ({ kind: 'hotel', destination: 'Manali', seasonLabel: 'Summer', validFrom: '2030-04-01', validTo: '2030-06-30', blackoutDates: [], supplierReference: 'QUOTE-1', notes: '', hotel: { propertyId: 'p1', roomCategory: 'Deluxe', occupancy: 'double', mealPlan: 'MAP', netRatePerRoomNight: 4000, sellingRatePerRoomNight: null }, transport: null, ...over });
   const mk = async (name: string, type = 'hotel') => { const r = await S.createSupplier(type === 'hotel' ? hotelIn(name) : { ...hotelIn(name), type, properties: [] }, ACTOR); if (!r.ok) throw new Error(JSON.stringify(r)); return r.value; };
@@ -25,7 +25,7 @@ d('supplier management against a real MongoDB', () => {
 
   beforeAll(async () => {
     await mongoose.connect(uri!);
-    S = await import('./supplier.service'); R = await import('./supplierRate.service'); Q = await import('@/services/quotation/quotation.service');
+    S = await import('./supplier.service'); R = await import('./supplierRate.service'); Q = await import('@/services/quotation/quotation.service'); L = await import('./quotationLink.service');
     M = { Supplier: (await import('@/models/Supplier')).Supplier, Rate: (await import('@/models/SupplierRate')).SupplierRate, Av: (await import('@/models/SupplierAvailability')).SupplierAvailability, Ev: (await import('@/models/SupplierEvent')).SupplierEvent, C: (await import('@/models/QuotationCounter')).QuotationCounter, Q: (await import('@/models/Quotation')).Quotation };
     await Promise.all(['Supplier', 'Rate', 'Av', 'Ev', 'C', 'Q'].map(k => M[k].init()));
   });
@@ -226,6 +226,45 @@ d('supplier management against a real MongoDB', () => {
       const archivedRate = await mkTRate((await mkTaxi('Cab Archived Rate')).id).then(async r => { await R.setRateStatus(r.supplierId, r.id, 'archived', ACTOR); return r; });
       const q2 = await tQuote(archivedRate.supplierId, archivedRate.id); if (!q2.ok) throw new Error(JSON.stringify(q2));   // existing-style link still saves (snapshot) ...
       expect(problems(await Q.transitionStatus(q2.value.id, 'ready_for_review', ACTOR)).join(' ')).toMatch(/not current|archived/i);     // ... but cannot become ready
+    });
+
+    it('transport availability is confirmed only by a full-window supplier confirmation and later cancellation blocks readiness', async () => {
+      const s = await mkTaxi('Cab Availability'); const rate = await mkTRate(s.id);
+      const e = await R.ensureAvailability(s.id, rate.id, { from: '2030-06-10', to: '2030-06-12' }); if (!e.ok) throw new Error(JSON.stringify(e));
+      const available = await R.transitionAvailability(s.id, e.value.id, e.value.recordVersion, { to: 'available', supplierResponse: 'Vehicle is free' }, ACTOR);
+      if (!available.ok) throw new Error(JSON.stringify(available));
+
+      const pending = await tQuote(s.id, rate.id, {}, { availabilityId: e.value.id });
+      if (!pending.ok) throw new Error(JSON.stringify(pending));
+      expect(pending.value.data.transport[0].availability).toBe('not_confirmed');
+
+      const confirmed = await R.transitionAvailability(s.id, e.value.id, available.value.recordVersion, {
+        to: 'confirmed', supplierResponse: 'Vehicle confirmed for all requested dates', confirmationReference: 'CAB-CONF-2030-0610'
+      }, ACTOR);
+      if (!confirmed.ok) throw new Error(JSON.stringify(confirmed));
+      const confirmedQuote = await tQuote(s.id, rate.id, {}, { availabilityId: confirmed.value.id });
+      if (!confirmedQuote.ok) throw new Error(JSON.stringify(confirmedQuote));
+      expect(confirmedQuote.value.data.transport[0].availability).toBe('confirmed_by_supplier');
+
+      // A second confirmed record that covers only part of the requested dates must not confirm the transport line.
+      const short = await R.ensureAvailability(s.id, rate.id, { from: '2030-06-10', to: '2030-06-11' }); if (!short.ok) throw new Error(JSON.stringify(short));
+      const shortAvailable = await R.transitionAvailability(s.id, short.value.id, short.value.recordVersion, { to: 'available', supplierResponse: 'Vehicle is free for two days' }, ACTOR);
+      if (!shortAvailable.ok) throw new Error(JSON.stringify(shortAvailable));
+      const shortConfirmed = await R.transitionAvailability(s.id, short.value.id, shortAvailable.value.recordVersion, {
+        to: 'confirmed', supplierResponse: 'Confirmed for the first two days only', confirmationReference: 'CAB-SHORT-2030-0610'
+      }, ACTOR);
+      if (!shortConfirmed.ok) throw new Error(JSON.stringify(shortConfirmed));
+      const partial = await tQuote(s.id, rate.id, {}, { availabilityId: shortConfirmed.value.id });
+      if (!partial.ok) throw new Error(JSON.stringify(partial));
+      expect(partial.value.data.transport[0].availability).toBe('not_confirmed');
+
+      // A supplier cancellation after quotation creation must invalidate the old confirmed snapshot before release.
+      const cancelled = await R.transitionAvailability(s.id, confirmed.value.id, confirmed.value.recordVersion, {
+        to: 'unavailable', supplierResponse: 'Vehicle reassigned by supplier'
+      }, ACTOR);
+      if (!cancelled.ok) throw new Error(JSON.stringify(cancelled));
+      const readiness = await L.supplierLinkReadiness(confirmedQuote.value.data);
+      expect(readiness.join(' ')).toMatch(/reported this unavailable|availability changed/i);
     });
 
     it('revisions preserve the original supplier-rate snapshot; later rate changes never rewrite them', async () => {

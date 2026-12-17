@@ -10,6 +10,7 @@ import { Area, Badge, Card, Grid, Pick, Text } from '../quotations/builder/forms
 import { blankRate, RateForm, rateToInput } from './RateForm';
 import { fromApi, SupplierFields, toApi, type SupplierDraft } from './SupplierForm';
 import { api, AVAIL_TONE, availLabel, dt, errorText, inr, STATUS_TONE, typeLabel } from './supplierClient';
+import { SupplierRequestComposer } from './SupplierRequestComposer';
 
 const TABS = [['profile', 'Profile'], ['rates', 'Rates'], ['availability', 'Availability'], ['history', 'History']] as const;
 type Tab = (typeof TABS)[number][0];
@@ -17,11 +18,13 @@ const rateTitle = (r: any, s: any) => (r.kind === 'hotel' ? `${s.properties?.fin
 const rateAmount = (r: any) => (r.kind === 'hotel' ? `${inr(r.hotel.netRatePerRoomNight)} / room / night` : r.transport.rateBasis === 'per_day' ? `${inr(r.transport.ratePerDay)} / day` : r.transport.rateBasis === 'per_km' ? `${inr(r.transport.ratePerKm)} / km` : `${inr(r.transport.fixedRouteAmount)} / route`);
 
 function Transition({ supplierId, a, onDone }: { supplierId: string; a: any; onDone: () => void }) {
-  const next = AVAILABILITY_TRANSITIONS[a.status as AvailabilityState];
-  const [to, setTo] = useState<string>(next[0]); const [resp, setResp] = useState(''); const [ref, setRef] = useState(''); const [hold, setHold] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const next = AVAILABILITY_TRANSITIONS[a.status as AvailabilityState] ?? [];
+  const options = next.filter(status => status !== 'inquiry_sent');
+  const [to, setTo] = useState<string>(options[0] ?? 'available'); const [resp, setResp] = useState(''); const [ref, setRef] = useState(''); const [hold, setHold] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  if (options.length === 0) return null;
   const go = async () => { setBusy(true); setError(''); const r = await api(`/api/internal/supplier-management/${supplierId}/availability/${a.id}`, { method: 'PATCH', body: JSON.stringify({ recordVersion: a.recordVersion, to, supplierResponse: resp, confirmationReference: ref, holdUntil: hold }) }); setBusy(false); if (r.ok) { setResp(''); setRef(''); setHold(''); onDone(); } else setError(errorText(r)); };
   return <div className="mt-3 rounded-lg bg-slate-50 p-3">
-    <Grid cols={3}><Pick id={`tr-to-${a.id}`} label="Change status to" value={to as 'confirmed'} onChange={setTo as (v: string) => void} options={next.map(s => [s, availLabel(s)] as const) as unknown as ReadonlyArray<readonly ['confirmed', string]>} />
+    <Grid cols={3}><Pick id={`tr-to-${a.id}`} label="Change status to" value={to as 'confirmed'} onChange={setTo as (v: string) => void} options={options.map(s => [s, availLabel(s)] as const) as unknown as ReadonlyArray<readonly ['confirmed', string]>} />
       {to === 'confirmed' ? <Text id={`tr-ref-${a.id}`} label="Confirmation reference *" value={ref} maxLength={100} onChange={setRef} /> : null}
       {to === 'temporarily_held' ? <Text id={`tr-hold-${a.id}`} label="Hold until *" type="date" value={hold} onChange={setHold} /> : null}</Grid>
     <div className="mt-3"><Area id={`tr-resp-${a.id}`} label={a.status === 'confirmed' ? 'Cancellation reason / supplier response *' : 'What the supplier said (their words)'} rows={2} value={resp} maxLength={1000} onChange={setResp} /></div>
@@ -93,7 +96,14 @@ export default function SupplierDetail({ id }: { id: string }) {
         <p className="mt-1 break-words text-sm text-slate-700">{(() => { const r = data.rates.find((x: any) => x.id === a.rateId); return r ? rateTitle(r, s) : 'Archived rate'; })()}</p>
         <p className="mt-1 text-xs text-slate-600">Last checked {dt(a.lastCheckedAt)}{a.lastCheckedBy ? ` by ${a.lastCheckedBy}` : ''}{a.confirmationReference ? ` · confirmation ${a.confirmationReference}` : ''}{a.holdUntil ? ` · hold until ${a.holdUntil}` : ''}</p>
         {a.supplierResponse ? <p className="mt-1 break-words text-sm text-slate-800">Supplier response: “{a.supplierResponse}”</p> : null}
-        <Transition supplierId={id} a={a} onDone={() => void load()} />
+        {(() => {
+          const linkedRate = data.rates.find((r: any) => r.id === a.rateId);
+          const canEnquire = !!AVAILABILITY_TRANSITIONS[a.status as AvailabilityState]?.includes('inquiry_sent');
+          return linkedRate && s.status === 'active' && canEnquire
+            ? <SupplierRequestComposer supplier={s} rate={linkedRate} availability={a} onSent={() => void load()} />
+            : null;
+        })()}
+        <Transition key={`${a.id}-${a.status}`} supplierId={id} a={a} onDone={() => void load()} />
         {a.history.length ? <details className="mt-3 text-sm"><summary className="min-h-11 cursor-pointer py-2 font-semibold text-apex-700">History ({a.history.length})</summary><ul className="mt-1 space-y-1 text-xs text-slate-700">{a.history.map((h: any, i: number) => <li key={i}>{dt(h.at)} · {availLabel(h.from)} → {availLabel(h.to)} · {h.by}{h.supplierResponse ? ` · “${h.supplierResponse}”` : ''}</li>)}</ul></details> : null}
       </li>)}</ul>
     </div> : null}

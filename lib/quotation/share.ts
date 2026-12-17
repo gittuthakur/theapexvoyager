@@ -8,6 +8,11 @@ const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 export function buildWhatsAppMessage(view: CustomerQuotationView): string {
   const p = view.price;
+  const supplierServices = [...view.stays, ...view.transport];
+  const confirmedServices = supplierServices.filter(s => s.availabilityNote.startsWith('Availability confirmed by supplier')).length;
+  const availabilitySummary = supplierServices.length
+    ? `Supplier availability: ${confirmedServices} of ${supplierServices.length} hotel/transport service(s) were confirmed at quotation time; ${supplierServices.length - confirmedServices} remain to be confirmed.`
+    : '';
   return [
     `Hello ${view.customer.name},`,
     '',
@@ -16,6 +21,7 @@ export function buildWhatsAppMessage(view: CustomerQuotationView): string {
     `Trip: ${view.trip.route}`,
     `Dates: ${fmt(view.trip.startDate)} to ${fmt(view.trip.endDate)} (${view.trip.nights}N/${view.trip.days}D)`,
     `Travellers: ${view.trip.adults} adult(s)${view.trip.children ? `, ${view.trip.children} child(ren)` : ''}`,
+    ...(availabilitySummary ? [availabilitySummary] : []),
     `${p.headlineLabel}: ${formatInr(p.headlineAmount, '₹')}`,
     `${p.taxNote}`,
     `Valid until: ${fmt(view.validUntil)}`,
