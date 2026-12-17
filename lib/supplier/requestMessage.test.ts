@@ -22,7 +22,6 @@ const fixture = () => ({
 describe('supplier availability request message', () => {
   it('includes only the service and date details needed for an enquiry', () => {
     const f = fixture();
-    f.supplier.properties = [{ id: 'p1', name: 'Snow Peak Manali' }];
     const result = buildSupplierAvailabilityRequest(f);
     expect(result.subject).toContain('Manali');
     expect(result.message).toContain('Amit');
