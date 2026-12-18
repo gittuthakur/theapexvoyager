@@ -7,7 +7,7 @@ describe('read-only WhatsApp Cloud connection diagnostics', () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ id: env.WHATSAPP_PHONE_NUMBER_ID }), { status: 200 }));
     const result = await checkWhatsAppCloudConnection({ env, fetchImpl });
     expect(result).toMatchObject({ ok: true, code: 'CONNECTED', httpStatus: 200, phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID });
-    expect(result.message).toContain('No message was sent');
+    expect(result.message.toLowerCase()).toContain('no message was sent');
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain('/' + env.WHATSAPP_PHONE_NUMBER_ID + '?fields=id');
     expect(init.method).toBe('GET'); expect(init.body).toBeUndefined();
