@@ -28,13 +28,13 @@ const row = {
 beforeEach(() => {
   mocks.requireAdmin.mockResolvedValue(owner);
   mocks.connectDB.mockResolvedValue(undefined);
-  mocks.find.mockReturnValue({
+  mocks.find.mockImplementation((filter: Record<string, unknown>) => ({
     sort: () => ({
       limit: () => ({
-        lean: async () => [row]
+        lean: async () => filter.routingStatus === 'PERSONAL' ? [] : [row]
       })
     })
-  });
+  }));
   mocks.updateOne.mockResolvedValue({ matchedCount: 1 });
 });
 
@@ -52,6 +52,7 @@ describe('owner-only WhatsApp review queue', () => {
       receivedAt: '2026-12-19T00:00:00.000Z',
       reason: 'intent_unclear'
     }]);
+    expect(body.personalContacts).toEqual([]);
     expect(mocks.requireAdmin).toHaveBeenCalledWith(expect.any(Request), ['OWNER']);
   });
 
@@ -63,6 +64,28 @@ describe('owner-only WhatsApp review queue', () => {
     expect(mocks.updateOne).toHaveBeenCalledWith(
       { waId: '919876543210', routingStatus: 'REVIEW', reviewedAt: { $exists: false } },
       expect.objectContaining({ $set: expect.objectContaining({ routingStatus: 'CUSTOMER', stage: 'DISCOVERY' }) })
+    );
+  });
+
+  it('lets the owner mark a reviewed contact as personal', async () => {
+    const response = await POST(new Request('https://example.test/api/internal/whatsapp-review', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ waId: '919876543210', action: 'personal' })
+    }));
+    expect(response.status).toBe(200);
+    expect(mocks.updateOne).toHaveBeenCalledWith(
+      { waId: '919876543210', routingStatus: 'REVIEW', reviewedAt: { $exists: false } },
+      expect.objectContaining({ $set: expect.objectContaining({ routingStatus: 'PERSONAL', stage: 'STOPPED' }) })
+    );
+  });
+
+  it('lets the owner unmark a personal contact', async () => {
+    const response = await POST(new Request('https://example.test/api/internal/whatsapp-review', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ waId: '919876543210', action: 'unmark_personal' })
+    }));
+    expect(response.status).toBe(200);
+    expect(mocks.updateOne).toHaveBeenCalledWith(
+      { waId: '919876543210', routingStatus: 'PERSONAL' },
+      expect.objectContaining({ $set: expect.objectContaining({ routingStatus: 'REVIEW', stage: 'HANDOFF' }) })
     );
   });
 
