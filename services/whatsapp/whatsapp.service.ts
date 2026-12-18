@@ -264,6 +264,32 @@ export async function processWhatsAppInbound(input: {
       return 'processed';
     }
 
+    // A bare greeting or ambiguous non-trip message is stored for owner review,
+    // but does not create a CRM lead, call the language model or send an auto-reply.
+    // Existing opted-in customer conversations remain conversational.
+    if (routing.route === 'REVIEW' || (routing.route === 'SMALL_TALK' && !conversation.leadId && conversation.routingStatus !== 'CUSTOMER')) {
+      if (isNewInbound) {
+        conversation.lastInboundAt = new Date();
+        conversation.lastInboundMessageId = input.id;
+        conversation.serviceWindowExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        addHistory(conversation, 'user', text);
+        if (conversation.leadId) {
+          await syncLead(conversation.leadId, {}, 'Customer message held for owner review: ' + text, 'whatsapp-customer', 'WHATSAPP_MESSAGE');
+        }
+      }
+      conversation.routingStatus = 'REVIEW';
+      conversation.routingReason = routing.reason;
+      conversation.reviewedAt = undefined;
+      // Preserve an existing customer's active stage; a new/unqualified contact
+      // remains in handoff until the owner approves it as a customer.
+      if (!conversation.leadId) conversation.stage = 'HANDOFF';
+      conversation.nextFollowUpAt = undefined;
+      await conversation.save();
+      await finishInbound(input.id, 'SENT');
+      console.info('[whatsapp-cloud] inbound message queued for owner review', { reason: routing.reason });
+      return 'reviewed';
+    }
+
     if (routing.route === 'SMALL_TALK') {
       // Existing customers may exchange a brief greeting or courtesy message,
       // but never receive the old package list merely because it exists in history.
@@ -292,32 +318,6 @@ export async function processWhatsAppInbound(input: {
       await deliver(conversation, input.from, reply);
       await finishInbound(input.id, 'SENT');
       return 'processed';
-    }
-
-    // A bare greeting or ambiguous non-trip message is stored for owner review,
-    // but does not create a CRM lead, call the language model or send an auto-reply.
-    // Existing opted-in customer conversations remain conversational.
-    if (routing.route === 'REVIEW' || (routing.route === 'SMALL_TALK' && !conversation.leadId && conversation.routingStatus !== 'CUSTOMER')) {
-      if (isNewInbound) {
-        conversation.lastInboundAt = new Date();
-        conversation.lastInboundMessageId = input.id;
-        conversation.serviceWindowExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-        addHistory(conversation, 'user', text);
-        if (conversation.leadId) {
-          await syncLead(conversation.leadId, {}, 'Customer message held for owner review: ' + text, 'whatsapp-customer', 'WHATSAPP_MESSAGE');
-        }
-      }
-      conversation.routingStatus = 'REVIEW';
-      conversation.routingReason = routing.reason;
-      conversation.reviewedAt = undefined;
-      // Preserve an existing customer's active stage; a new/unqualified contact
-      // remains in handoff until the owner approves it as a customer.
-      if (!conversation.leadId) conversation.stage = 'HANDOFF';
-      conversation.nextFollowUpAt = undefined;
-      await conversation.save();
-      await finishInbound(input.id, 'SENT');
-      console.info('[whatsapp-cloud] inbound message queued for owner review', { reason: routing.reason });
-      return 'reviewed';
     }
 
     if (routing.route === 'CUSTOMER') {
