@@ -67,10 +67,10 @@ export function classifyWhatsAppInbound(
     (KNOWN_DESTINATION.test(text) && (CUSTOMER_REQUEST.test(text) || /\?/.test(text) || /\b(?:details|itinerary|duration|options)\b/i.test(text))) ||
     (TRAVEL_CONTEXT.test(text) && CUSTOMER_REQUEST.test(text));
 
-  if (IDENTITY_QUESTION.test(text)) return { route: 'INFO', reason: 'identity_question' };
   if (SYSTEM_NOTIFICATION.some(pattern => pattern.test(text))) {
     return { route: 'SYSTEM', reason: 'transactional_or_security_notification' };
   }
+  if (IDENTITY_QUESTION.test(text)) return { route: 'INFO', reason: 'identity_question' };
   if (PROMOTIONAL.some(pattern => pattern.test(text)) && !hasCustomerTravelIntent) {
     return { route: 'PROMOTIONAL', reason: 'non_travel_marketing_content' };
   }
