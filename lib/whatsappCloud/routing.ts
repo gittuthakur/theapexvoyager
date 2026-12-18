@@ -5,6 +5,38 @@ export interface WhatsAppRoutingResult {
   reason: string;
 }
 
+/**
+ * Recognise short field answers only inside an already-approved active customer
+ * conversation. This must never be used to auto-approve an unknown contact.
+ */
+export function isWhatsAppTripFieldReply(
+  text: string,
+  stage: 'DISCOVERY' | 'OPTIONS_SENT' | 'HANDOFF' | 'PACKAGE_SELECTED' | 'STOPPED'
+): boolean {
+  const value = text.replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!value) return false;
+
+  if (stage === 'OPTIONS_SENT') {
+    return /^(?:(?:option|package|journey|number)\s*)?#?\s*[1-3](?:st|nd|rd)?\.?$/.test(value) ||
+      /^(?:first|first one|first option|second|second one|second option|third|third one|third option|pehla|pehli|doosra|dusra|doosri|teesra|teesri)$/.test(value);
+  }
+
+  if (stage !== 'DISCOVERY') return false;
+
+  const months = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|sept|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+20\d{2})?$/;
+  const isoDate = /^20\d{2}[-/]\d{1,2}(?:[-/]\d{1,2})?$/;
+  const dayMonth = /^\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|sept|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+20\d{2})?$/;
+  const numericParty = /^\d{1,3}(?:\s*(?:adults?|grown[- ]?ups?|children|child|kids?|travellers?|travelers?|people|persons?|pax|bade\s+log|bachche))?(?:\s*(?:and|,|&|plus)\s*\d{1,3}\s*(?:adults?|grown[- ]?ups?|children|child|kids?|bade\s+log|bachche))?$/;
+  const wordParty = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|do|teen|char|paanch)\s+(?:adults?|kids?|children|bade\s+log|bachche)(?:\s*(?:and|,|&|plus)\s*(?:zero|one|two|three|four|five|do|teen|char|paanch|\d{1,2})\s*(?:kids?|children|bachche))?$/;
+  const noChildren = /^(?:no|zero|without)\s+(?:children|kids?)$|^bachche\s+nahi(?:\s+hain)?$/;
+  const duration = /^\d{1,2}\s*(?:days?|nights?|din|raat)$/;
+  const singleCount = /^\d{1,2}$/;
+
+  return months.test(value) || isoDate.test(value) || dayMonth.test(value) ||
+    numericParty.test(value) || wordParty.test(value) || noChildren.test(value) ||
+    duration.test(value) || singleCount.test(value);
+}
+
 function normalisePhone(value: string): string {
   return value.replace(/\D/g, '');
 }
@@ -23,9 +55,10 @@ export function isPersonalWhatsAppContact(
   return contacts.includes(sender);
 }
 
-const TRAVEL_CONTEXT = /\b(?:trip|travel|tour|holiday|vacation|journey|itinerary|destination|package|hotel|homestay|cab|taxi|trek|trekking|honeymoon|family vacation)\b/i;
+const TRAVEL_CONTEXT = /\b(?:trip|travel|tour|holiday|vacation|journey|itinerary|destination|package|hotel|homestay|cab|taxi|trek|trekking|honeymoon|family vacation|ghoomna|ghumna|ghoomne|jana|jaana|sightseeing)\b/i;
 const KNOWN_DESTINATION = /\b(?:spiti|kinnaur|manali|shimla|himachal|kashmir|jibhi|tirthan|dalhousie|dharamshala|srinagar|gulmarg|pahalgam|uttarakhand|rishikesh|mussoorie|nainital)\b/i;
-const CUSTOMER_REQUEST = /\b(?:i(?:'m| am)? (?:looking|interested|planning|want|need)|we (?:are looking|want|need|plan)|please (?:suggest|share|send|help)|can you (?:suggest|share|help)|do you have|looking for|need details|plan my trip|book my|mujhe .{0,50}(?:chahiye|jana|ghoomna|plan)|hum .{0,50}(?:travel|jana|ghoomna|plan))\b/i;
+const CUSTOMER_REQUEST = /\b(?:i(?:'m| am)? (?:looking|interested|planning|want|need)|we (?:are looking|want|need|plan)|please (?:suggest|share|send|help)|can you (?:suggest|share|help)|do you have|looking for|need details|plan my trip|book my|mujhe .{0,50}(?:chahiye|jana|ghoomna|ghoomne|ghumna|plan)|hum .{0,50}(?:travel|jana|ghoomna|ghoomne|ghumna|plan)|(?:main|mai|mein) .{0,80}(?:ghoomna|ghoomne|ghumna|jana|jaana|travel|visit|plan))\b/i;
+const TRAVEL_FOLLOW_UP_QUESTION = /\b(?:what(?:'s| is| are)? included|what does .{0,30} include|inclusions?|exclusions?|itinerary|day[- ]wise|how many days|kitne (?:din|days|raat|nights)|duration|package details|package includes|hotel included|stay included|stay options|hotel category|pickup|pick up|drop(?:off)?|transport|cab|taxi|vehicle|route|sightseeing|activities|meal plan|breakfast|lunch|dinner|price|pricing|cost|fare|budget|advance|payment terms)\b/i;
 
 const SYSTEM_NOTIFICATION = [
   /\b(?:your )?(?:otp|one[- ]time password|verification code|login code)\b/i,
@@ -72,7 +105,8 @@ export function classifyWhatsAppInbound(
 
   const hasCustomerTravelIntent =
     (KNOWN_DESTINATION.test(text) && (CUSTOMER_REQUEST.test(text) || /\?/.test(text) || /\b(?:details|itinerary|duration|options)\b/i.test(text))) ||
-    (TRAVEL_CONTEXT.test(text) && CUSTOMER_REQUEST.test(text));
+    (TRAVEL_CONTEXT.test(text) && CUSTOMER_REQUEST.test(text)) ||
+    TRAVEL_FOLLOW_UP_QUESTION.test(text);
 
   if (SYSTEM_NOTIFICATION.some(pattern => pattern.test(text))) {
     return { route: 'SYSTEM', reason: 'transactional_or_security_notification' };

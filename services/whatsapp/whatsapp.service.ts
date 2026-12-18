@@ -2,9 +2,9 @@ import { connectDB } from '@/lib/mongodb';
 import { readWhatsAppCloudConfig, isWhatsAppSendingReady } from '@/lib/whatsappCloud/config';
 import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
 import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from '@/lib/whatsappCloud/phoneNumber';
-import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
+import { buildWhatsAppRuleAnswer, getWhatsAppActiveTripConversationHistory } from '@/lib/whatsappCloud/rules';
 import { naturalizeWhatsAppReply } from '@/lib/whatsappCloud/naturalReply';
-import { classifyWhatsAppInbound } from '@/lib/whatsappCloud/routing';
+import { classifyWhatsAppInbound, isWhatsAppTripFieldReply } from '@/lib/whatsappCloud/routing';
 import { buildWhatsAppSmallTalkReply } from '@/lib/whatsappCloud/smallTalk';
 import { firstCustomerThankYouText, shouldSendFirstCustomerThankYou } from '@/lib/whatsappCloud/welcome';
 import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
@@ -118,7 +118,13 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     url: APP_URL + '/journeys/' + encodeURIComponent(pkg.slug)
   }));
   return {
-    text: await naturalizeWhatsAppReply(history, result.text, result.packages),
+    text: await naturalizeWhatsAppReply(
+      getWhatsAppActiveTripConversationHistory(history),
+      result.text,
+      result.packages,
+      undefined,
+      result.preferences
+    ),
     packages: offered,
     handoff: result.handoff,
     leadPatch: {
@@ -195,15 +201,29 @@ export async function processWhatsAppInbound(input: {
   try {
     const text = cleanMessage(input.text);
     const command = text.toLowerCase();
-    const existingContact = await WhatsAppConversation.findOne({ waId: input.from }).select('routingStatus').lean();
+    const existingContact = await WhatsAppConversation.findOne({ waId: input.from }).select('routingStatus leadId stage optedOut').lean();
     if (existingContact?.routingStatus === 'PERSONAL') {
       await finishInbound(input.id, 'SENT');
       return 'ignored';
     }
     const isControlCommand = STOP_WORDS.has(command) || START_WORDS.has(command);
-    const routing = isControlCommand
+    let routing = isControlCommand
       ? { route: 'CUSTOMER' as const, reason: 'customer_control_command' }
       : classifyWhatsAppInbound({ from: input.from, text });
+
+    // Short answers such as "June 2027", "2 adults" or "Option 1" are meaningful
+    // only within an already-approved active customer conversation. Never use this
+    // shortcut for new/unknown contacts, personal contacts, opted-out users or handoffs.
+    if (
+      routing.route === 'REVIEW' &&
+      existingContact?.routingStatus === 'CUSTOMER' &&
+      existingContact.leadId &&
+      !existingContact.optedOut &&
+      (existingContact.stage === 'DISCOVERY' || existingContact.stage === 'OPTIONS_SENT') &&
+      isWhatsAppTripFieldReply(text, existingContact.stage)
+    ) {
+      routing = { route: 'CUSTOMER', reason: 'active_trip_field_reply' };
+    }
 
     // Personal contacts, marketing broadcasts and transactional notifications never enter
     // the AI/CRM lead path. No message content or phone number is written to logs.
@@ -314,7 +334,23 @@ export async function processWhatsAppInbound(input: {
       conversation.routingReason = routing.reason;
       conversation.nextFollowUpAt = undefined;
       await conversation.save();
-      const reply = buildWhatsAppSmallTalkReply(text, (conversation.offeredPackages ?? []).length > 0);
+      const smallTalkFallback = buildWhatsAppSmallTalkReply(text, (conversation.offeredPackages ?? []).length > 0);
+      const reply = await naturalizeWhatsAppReply(
+        getWhatsAppActiveTripConversationHistory(conversation.history),
+        smallTalkFallback,
+        [],
+        undefined,
+        {
+          stage: conversation.stage,
+          offeredPackages: (conversation.offeredPackages ?? []).map(item => ({
+            slug: item.slug,
+            name: item.name,
+            destination: item.destination,
+            duration: item.duration,
+            url: item.url
+          }))
+        }
+      );
       await deliver(conversation, input.from, reply);
       await finishInbound(input.id, 'SENT');
       return 'processed';
