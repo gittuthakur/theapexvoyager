@@ -66,6 +66,7 @@ const FORBIDDEN_CLAIMS = [
   /\b(?:booking|reservation|payment) (?:is )?(?:confirmed|successful|done)\b/i,
   /\b(?:guaranteed|definitely available|rooms? available now|confirmed availability)\b/i,
   /\b(?:flat|upto|up to)\s*\d{1,3}\s*%\s*(?:off|discount)\b/i,
+  /\b(?:discount|cashback|coupon|promo code|special offer|lowest price)\b/i,
   /₹\s*[\d,]+/i,
   /\b(?:price|cost|fare|rate)\s*(?:is|of|at|starting at)\s*(?:rs\.?|inr)?\s*[\d,]+/i
 ];
@@ -82,6 +83,7 @@ function safePackageFacts(packages: readonly TravelPackage[]): Record<string, un
     slug: pkg.slug,
     name: pkg.name,
     destination: pkg.destination,
+    url: 'https://www.theapexvoyager.in/journeys/' + encodeURIComponent(pkg.slug),
     destinationSlugs: (pkg.destinationSlugs ?? []).slice(0, 8),
     duration: pkg.duration,
     summary: pkg.shortDescription.slice(0, 500),
@@ -131,6 +133,7 @@ function sourceNumbers(approvedReply: string, packages: readonly TravelPackage[]
     context.adults === undefined ? '' : String(context.adults),
     context.children === undefined ? '' : String(context.children),
     context.travellers === undefined ? '' : String(context.travellers),
+    ...(context.offeredPackages ?? []).flatMap(pkg => [pkg.name, pkg.destination, pkg.duration]),
     ...packages.flatMap(pkg => [
       pkg.duration,
       pkg.name,
@@ -165,7 +168,8 @@ export function isGroundedWhatsAppReply(
 
   const allowedUrls = new Set([
     ...(approvedReply.match(URL_PATTERN) ?? []),
-    ...packages.map(pkg => 'https://www.theapexvoyager.in/journeys/' + encodeURIComponent(pkg.slug))
+    ...packages.map(pkg => 'https://www.theapexvoyager.in/journeys/' + encodeURIComponent(pkg.slug)),
+    ...(context.offeredPackages ?? []).map(pkg => pkg.url)
   ]);
   const replyUrls = reply.match(URL_PATTERN) ?? [];
   if (replyUrls.some(url => !allowedUrls.has(url))) return false;
