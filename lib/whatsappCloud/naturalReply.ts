@@ -107,6 +107,22 @@ function safePackageFacts(packages: readonly TravelPackage[]): Record<string, un
   }));
 }
 
+export function buildWhatsAppModelContext(
+  history: readonly HistoryItem[],
+  approvedReply: string,
+  packages: readonly TravelPackage[] = [],
+  context: WhatsAppReplyContext = {}
+): Record<string, unknown> {
+  const recentConversation = safeHistory(history);
+  return {
+    latestCustomerMessage: [...recentConversation].reverse().find(item => item.role === 'user')?.content ?? '',
+    recentConversation,
+    activeTrip: context,
+    publishedPackages: safePackageFacts(packages),
+    serverApprovedFallback: approvedReply
+  };
+}
+
 function sourceNumbers(approvedReply: string, packages: readonly TravelPackage[], context: WhatsAppReplyContext): Set<string> {
   const source = [
     approvedReply,
@@ -194,8 +210,7 @@ export async function naturalizeWhatsAppReply(
   const budget = await reserveRequest(config);
   if (!budget.ok) return approvedReply;
 
-  const recentConversation = safeHistory(history);
-  const publishedPackages = safePackageFacts(packages);
+  const modelContext = buildWhatsAppModelContext(history, approvedReply, packages, context);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
   try {
@@ -207,13 +222,7 @@ export async function naturalizeWhatsAppReply(
       body: JSON.stringify({
         model: config.model,
         instructions: WHATSAPP_CONVERSATION_SYSTEM_PROMPT + '\n\nVERIFIED COMPANY OPERATING CONTEXT:\n' + APEX_AGENT_DOMAIN_CONTEXT,
-        input: JSON.stringify({
-          latestCustomerMessage: [...recentConversation].reverse().find(item => item.role === 'user')?.content ?? '',
-          recentConversation,
-          activeTrip: context,
-          publishedPackages,
-          serverApprovedFallback: approvedReply
-        }),
+        input: JSON.stringify(modelContext),
         text: { format: RESPONSE_FORMAT },
         max_output_tokens: 600,
         reasoning: { effort: config.reasoningEffort },
