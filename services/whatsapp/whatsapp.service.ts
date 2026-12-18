@@ -5,6 +5,7 @@ import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from
 import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
 import { naturalizeWhatsAppReply } from '@/lib/whatsappCloud/naturalReply';
 import { classifyWhatsAppInbound } from '@/lib/whatsappCloud/routing';
+import { buildWhatsAppSmallTalkReply } from '@/lib/whatsappCloud/smallTalk';
 import { firstCustomerThankYouText, shouldSendFirstCustomerThankYou } from '@/lib/whatsappCloud/welcome';
 import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { sanitizeStoredWhatsAppReferral } from '@/lib/metaWhatsAppReferral';
@@ -266,22 +267,57 @@ export async function processWhatsAppInbound(input: {
     // A bare greeting or ambiguous non-trip message is stored for owner review,
     // but does not create a CRM lead, call the language model or send an auto-reply.
     // Existing opted-in customer conversations remain conversational.
-    if (routing.route === 'REVIEW' && !conversation.leadId && conversation.routingStatus !== 'CUSTOMER') {
+    if (routing.route === 'REVIEW' || (routing.route === 'SMALL_TALK' && !conversation.leadId && conversation.routingStatus !== 'CUSTOMER')) {
       if (isNewInbound) {
         conversation.lastInboundAt = new Date();
         conversation.lastInboundMessageId = input.id;
         conversation.serviceWindowExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
         addHistory(conversation, 'user', text);
+        if (conversation.leadId) {
+          await syncLead(conversation.leadId, {}, 'Customer message held for owner review: ' + text, 'whatsapp-customer', 'WHATSAPP_MESSAGE');
+        }
       }
       conversation.routingStatus = 'REVIEW';
       conversation.routingReason = routing.reason;
       conversation.reviewedAt = undefined;
-      conversation.stage = 'HANDOFF';
+      // Preserve an existing customer's active stage; a new/unqualified contact
+      // remains in handoff until the owner approves it as a customer.
+      if (!conversation.leadId) conversation.stage = 'HANDOFF';
       conversation.nextFollowUpAt = undefined;
       await conversation.save();
       await finishInbound(input.id, 'SENT');
       console.info('[whatsapp-cloud] inbound message queued for owner review', { reason: routing.reason });
       return 'reviewed';
+    }
+
+    if (routing.route === 'SMALL_TALK') {
+      // Existing customers may exchange a brief greeting or courtesy message,
+      // but never receive the old package list merely because it exists in history.
+      if (conversation.optedOut || conversation.stage === 'STOPPED' || conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
+        if (isNewInbound) {
+          conversation.lastInboundAt = new Date();
+          conversation.lastInboundMessageId = input.id;
+          addHistory(conversation, 'user', text);
+        }
+        conversation.nextFollowUpAt = undefined;
+        await conversation.save();
+        await finishInbound(input.id, 'SENT');
+        return 'ignored';
+      }
+      if (isNewInbound) {
+        const now = new Date();
+        conversation.lastInboundAt = now;
+        conversation.lastInboundMessageId = input.id;
+        conversation.serviceWindowExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+        addHistory(conversation, 'user', text);
+      }
+      conversation.routingReason = routing.reason;
+      conversation.nextFollowUpAt = undefined;
+      await conversation.save();
+      const reply = buildWhatsAppSmallTalkReply(text, (conversation.offeredPackages ?? []).length > 0);
+      await deliver(conversation, input.from, reply);
+      await finishInbound(input.id, 'SENT');
+      return 'processed';
     }
 
     if (routing.route === 'CUSTOMER') {
