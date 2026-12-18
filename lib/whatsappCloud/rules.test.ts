@@ -136,6 +136,24 @@ describe('WhatsApp no-cost package discovery rules', () => {
     expect(answer.text).not.toContain('2 adults');
   });
 
+  it('hands off a new Shimla-Manali request instead of reusing an old Spiti package', () => {
+    const answer = buildWhatsAppRuleAnswer(
+      user(
+        'I want a Spiti Valley trip in June 2027 for 2 adults.',
+        'main shimla manali ghumna chahta hu',
+        'January 2027'
+      ),
+      [pkg()]
+    );
+
+    expect(answer.preferences.destination).toBe('Shimla + Manali');
+    expect(answer.packages).toEqual([]);
+    expect(answer.handoff).toBe(true);
+    expect(answer.text).toContain('Shimla + Manali');
+    expect(answer.text).not.toContain('Spiti');
+    expect(answer.text).not.toContain('June 2027');
+  });
+
   it('matches a multi-stop published journey only when every requested destination is covered', () => {
     const answer = buildWhatsAppRuleAnswer(
       user(
