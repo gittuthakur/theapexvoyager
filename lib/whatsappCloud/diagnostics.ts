@@ -116,7 +116,7 @@ export async function subscribeWhatsAppWebhookApp(options: {
     phoneNumberId = await resolveWhatsAppPhoneNumberId(config, { fetchImpl: options.fetchImpl, forceRefresh: true });
   } catch (error) {
     const failure = resolutionFailure(error, 'subscription');
-    return { ...failure, code: failure.code === 'CONNECTED' ? 'INVALID_RESPONSE' : failure.code } as WhatsAppWabaSubscriptionResult;
+    return failure;
   }
 
   const controller = new AbortController();
