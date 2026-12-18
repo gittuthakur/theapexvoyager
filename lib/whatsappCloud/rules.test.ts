@@ -193,6 +193,22 @@ describe('WhatsApp no-cost package discovery rules', () => {
     expect(answer.preferences.children).toBe(1);
   });
 
+  it('inherits the active trip year when the customer corrects only the month and later says no children', () => {
+    const answer = buildWhatsAppRuleAnswer(
+      user(
+        'Spiti Valley June 2027, 2 adults and 1 child',
+        'Actually July',
+        'No children will travel'
+      ),
+      [pkg()]
+    );
+
+    expect(answer.preferences.monthYear).toBe('July 2027');
+    expect(answer.preferences.adults).toBe(2);
+    expect(answer.preferences.children).toBe(0);
+    expect(answer.preferences.travellers).toBe(2);
+  });
+
   it('collects destination, month/year, adults and children across separate messages', () => {
     const answer = buildWhatsAppRuleAnswer(user('Spiti Valley', 'June 2027', '2 adults and 1 child'), [pkg()]);
     expect(answer.preferences).toMatchObject({
