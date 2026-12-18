@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TravelPackage } from '@/types/package';
-import { buildWhatsAppRuleAnswer } from './rules';
+import { buildWhatsAppRuleAnswer, getWhatsAppActiveTripConversationHistory } from './rules';
 
 function pkg(overrides: Partial<TravelPackage> = {}): TravelPackage {
   return {
@@ -134,6 +134,21 @@ describe('WhatsApp no-cost package discovery rules', () => {
     expect(answer.text).not.toContain('Spiti');
     expect(answer.text).not.toContain('June 2027');
     expect(answer.text).not.toContain('2 adults');
+  });
+
+  it('removes the previous trip conversation from model context after a destination switch', () => {
+    const history = [
+      { role: 'user', content: 'I want to visit Spiti Valley in June 2027 for 2 adults.' },
+      { role: 'assistant', content: 'Here is the Spiti Circuit Expedition.' },
+      { role: 'user', content: 'main shimla manali ghumna chahta hu' },
+      { role: 'assistant', content: 'Bilkul, Shimla + Manali trip plan karne mein madad karunga.' },
+      { role: 'user', content: 'January 2027' }
+    ];
+    const active = getWhatsAppActiveTripConversationHistory(history);
+    expect(active.map(item => item.content).join(' ')).toContain('Shimla');
+    expect(active.map(item => item.content).join(' ')).toContain('January 2027');
+    expect(active.map(item => item.content).join(' ')).not.toContain('Spiti');
+    expect(active.map(item => item.content).join(' ')).not.toContain('June 2027');
   });
 
   it('hands off a new Shimla-Manali request instead of reusing an old Spiti package', () => {
