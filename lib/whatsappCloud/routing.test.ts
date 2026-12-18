@@ -30,6 +30,19 @@ describe('WhatsApp inbound routing', () => {
     }).route).toBe('CUSTOMER');
   });
 
+  it('routes short package follow-up questions to the travel assistant', () => {
+    for (const text of [
+      'What is included?',
+      'Itinerary?',
+      'Kitne days ka package hai?',
+      'Pickup kahan se hoga?',
+      'Hotel and stay options?',
+      'What is the price?'
+    ]) {
+      expect(classifyWhatsAppInbound({ from: '919876543210', text }).route, text).toBe('CUSTOMER');
+    }
+  });
+
   it('suppresses travel-themed advertisements that are not written as a customer request', () => {
     expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Special offer on Spiti tours! Flat 40% off. Book now.' }).route).toBe('PROMOTIONAL');
   });
