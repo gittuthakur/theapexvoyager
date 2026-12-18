@@ -42,12 +42,14 @@ describe('WhatsApp inbound routing', () => {
     expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Are you a real person or an AI?' }).route).toBe('INFO');
   });
 
-  it('sends greetings and unclear non-travel messages for manual review', () => {
-    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Hi' }).route).toBe('REVIEW');
+  it('classifies greetings and casual conversation separately from trip enquiries', () => {
+    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Hi' }).route).toBe('SMALL_TALK');
+    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'tum is waqt kya kr rhe ho' }).route).toBe('SMALL_TALK');
+    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'How are you?' }).route).toBe('SMALL_TALK');
     expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Can you call me?' }).route).toBe('REVIEW');
   });
 
   it('never logs or needs a personal number outside the explicit allowlist', () => {
-    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Hi' }).reason).toBe('greeting_without_context');
+    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Hi' }).reason).toBe('greeting');
   });
 });
