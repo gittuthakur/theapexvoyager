@@ -23,9 +23,9 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
 
   // Phone Number ID may be resolved safely from the WABA phone list when the
   // numeric ID setting is absent/invalid, using the configured public display number.
-  const hasValidPhoneId = /^\\d{5,30}$/.test(env.WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '');
-  const hasWabaPhoneTarget = /^\\d{5,30}$/.test(env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim() ?? '')
-    && /^\\+?\\d{7,15}$/.test(env.WHATSAPP_BUSINESS_PHONE_NUMBER?.trim() ?? '');
+  const hasValidPhoneId = /^\d{5,30}$/.test(env.WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '');
+  const hasWabaPhoneTarget = /^\d{5,30}$/.test(env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim() ?? '')
+    && /^\+?\d{7,15}$/.test(env.WHATSAPP_BUSINESS_PHONE_NUMBER?.trim() ?? '');
   const whatsappKeys = ['WHATSAPP_CLOUD_API_TOKEN', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN'];
   const whatsappMissing = [
     ...missing(whatsappKeys),
