@@ -3,6 +3,7 @@ import { readWhatsAppCloudConfig, isWhatsAppSendingReady } from '@/lib/whatsappC
 import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
 import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from '@/lib/whatsappCloud/phoneNumber';
 import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
+import { naturalizeWhatsAppReply } from '@/lib/whatsappCloud/naturalReply';
 import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { sanitizeStoredWhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { getAllPackages } from '@/lib/packages';
@@ -114,7 +115,7 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     url: APP_URL + '/journeys/' + encodeURIComponent(pkg.slug)
   }));
   return {
-    text: result.text,
+    text: await naturalizeWhatsAppReply(history, result.text, result.packages),
     packages: offered,
     handoff: result.handoff,
     leadPatch: {
