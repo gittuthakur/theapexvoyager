@@ -27,6 +27,10 @@ describe('WhatsApp inbound routing', () => {
     expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Special offer on Spiti tours! Flat 40% off. Book now.' }).route).toBe('PROMOTIONAL');
   });
 
+  it('routes direct AI identity questions to a truthful information reply', () => {
+    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Are you a real person or an AI?' }).route).toBe('INFO');
+  });
+
   it('sends greetings and unclear non-travel messages for manual review', () => {
     expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Hi' }).route).toBe('REVIEW');
     expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Can you call me?' }).route).toBe('REVIEW');
