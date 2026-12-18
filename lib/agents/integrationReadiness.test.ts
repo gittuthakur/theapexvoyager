@@ -48,7 +48,9 @@ describe('getIntegrationReadiness', () => {
       WHATSAPP_AUTOREPLY_ENABLED: 'true'
     }).find(item => item.id === 'whatsapp');
     expect(configured?.state).toBe('manual_only');
-    expect(configured?.summary).toContain('HTTP 401');
+    expect(configured?.summary).toContain('formats and current Meta acceptance have not yet been confirmed');
+    expect(configured?.summary).toContain('never expose token values');
+    expect(configured?.summary).not.toContain('HTTP 401');
   });
 
   it('shows owner-controlled manual receipt verification separately from Cashfree automation', () => {
