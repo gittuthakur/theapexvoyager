@@ -59,8 +59,7 @@ function findDestinations(text: string): string[] {
 }
 
 function sameDestinationSet(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length &&
-    [...left].sort().every((value, index) => normalise(value) === normalise([...right].sort()[index]));
+  return JSON.stringify(left.map(normalise).sort()) === JSON.stringify(right.map(normalise).sort());
 }
 
 /**
