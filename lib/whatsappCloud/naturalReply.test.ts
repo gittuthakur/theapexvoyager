@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { isGroundedWhatsAppReply, WHATSAPP_CONVERSATION_SYSTEM_PROMPT } from './naturalReply';
+import { buildWhatsAppModelContext, isGroundedWhatsAppReply, WHATSAPP_CONVERSATION_SYSTEM_PROMPT } from './naturalReply';
 import type { TravelPackage } from '@/types/package';
 
 const spiti = {
   slug: 'spiti-expedition',
   name: 'Kinnaur Spiti Expedition',
   duration: '8 Days / 7 Nights',
+  shortDescription: 'Explore Kinnaur and Spiti with curated stays.',
+  price: 25000,
+  highlights: ['High-altitude villages', 'Monastery visits'],
+  inclusions: ['Hotel accommodation', 'Breakfast'],
+  exclusions: ['Personal expenses'],
+  stayOptions: [{ id: 'standard', label: 'Standard homestay', extraPrice: 0 }],
+  addOns: [],
   itinerary: [
     { day: 1, title: 'Shimla to Kalpa', description: 'Drive through Kinnaur.' },
     { day: 2, title: 'Kalpa to Tabo', description: 'Visit the monastery.' },
@@ -46,6 +53,31 @@ describe('WhatsApp grounded natural reply guard', () => {
   it('rejects invented numbers and prices', () => {
     const reply = approved.replace('2 adults', '2 adults at ₹9,999 per person');
     expect(isGroundedWhatsAppReply(reply, approved, [spiti])).toBe(false);
+  });
+
+  it('accepts a concise answer to a package-inclusions question without replaying the whole itinerary', () => {
+    const reply = 'Is journey mein hotel accommodation aur breakfast included hain. Personal expenses included nahi hain.';
+    expect(isGroundedWhatsAppReply(reply, approved, [spiti])).toBe(true);
+  });
+
+  it('rejects a price or discount that is not approved by the owner', () => {
+    expect(isGroundedWhatsAppReply('Aapko 20% discount mil jayega.', approved, [spiti])).toBe(false);
+    expect(isGroundedWhatsAppReply('Package ₹25,000 mein available hai.', approved, [spiti])).toBe(false);
+  });
+
+  it('builds a model context from active conversation and published facts without exposing package prices', () => {
+    const context = buildWhatsAppModelContext(
+      [{ role: 'user', content: 'Spiti Valley June 2027 for 2 adults' }],
+      approved,
+      [spiti],
+      { destination: 'Spiti Valley', monthYear: 'June 2027', adults: 2 }
+    );
+    const serialized = JSON.stringify(context);
+    expect(serialized).toContain('Kinnaur Spiti Expedition');
+    expect(serialized).toContain('Hotel accommodation');
+    expect(serialized).toContain('activeTrip');
+    expect(serialized).not.toContain('"price"');
+    expect(serialized).not.toContain('25000');
   });
 
   it('rejects a claim that the assistant is human', () => {
