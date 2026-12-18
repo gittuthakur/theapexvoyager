@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { buildWhatsAppModelContext, isGroundedWhatsAppReply, WHATSAPP_CONVERSATION_SYSTEM_PROMPT } from './naturalReply';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildWhatsAppModelContext, isGroundedWhatsAppReply, naturalizeWhatsAppReply, WHATSAPP_CONVERSATION_SYSTEM_PROMPT } from './naturalReply';
+
+vi.mock('@/lib/assistant/budget', () => ({
+  reserveRequest: vi.fn().mockResolvedValue({ ok: true, day: '2026-12-19' }),
+  recordTokens: vi.fn().mockResolvedValue(undefined)
+}));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 import type { TravelPackage } from '@/types/package';
 
 const spiti = {
@@ -120,5 +129,44 @@ describe('WhatsApp grounded natural reply guard', () => {
     expect(WHATSAPP_CONVERSATION_SYSTEM_PROMPT).toContain('answer honestly');
     expect(WHATSAPP_CONVERSATION_SYSTEM_PROMPT).toContain('Never ask again');
     expect(WHATSAPP_CONVERSATION_SYSTEM_PROMPT).toContain('Match the language and level of formality used in the latest customer message');
+  });
+
+  it('calls the Responses API with structured output and returns a grounded generated reply', async () => {
+    vi.stubEnv('WHATSAPP_AI_MODE', 'on');
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test-whatsapp-key');
+    vi.stubEnv('AI_ASSISTANT_DAILY_REQUEST_LIMIT', '5');
+    vi.stubEnv('AI_ASSISTANT_DAILY_TOKEN_LIMIT', '30000');
+    vi.stubEnv('OPENAI_ASSISTANT_MODEL', 'gpt-6-luna');
+    vi.stubEnv('OPENAI_ASSISTANT_REASONING_EFFORT', 'none');
+
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      status: 'completed',
+      output: [{
+        type: 'message',
+        content: [{
+          type: 'output_text',
+          text: JSON.stringify({ reply: 'Hello! How can I help you today?' })
+        }]
+      }],
+      usage: { total_tokens: 17 }
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    const result = await naturalizeWhatsAppReply(
+      [{ role: 'user', content: 'Hello' }],
+      'Hello! How can I help you today?',
+      [],
+      fetchMock
+    );
+
+    expect(result).toBe('Hello! How can I help you today?');
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.openai.com/v1/responses');
+    const request = JSON.parse(String(init?.body));
+    expect(request.model).toBe('gpt-6-luna');
+    expect(request.store).toBe(false);
+    expect(request.reasoning).toEqual({ effort: 'none' });
+    expect(request.text.format).toMatchObject({ type: 'json_schema', name: 'whatsapp_customer_reply', strict: true });
+    expect(request.instructions).toContain('VERIFIED COMPANY OPERATING CONTEXT');
   });
 });
