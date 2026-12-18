@@ -134,15 +134,21 @@ function findMonth(text: string): { monthYear?: string; monthOnly?: string } {
   for (const match of allMatches(yearFirstPattern, text)) {
     fullDates.push({ index: match.index ?? 0, monthYear: MONTHS[match[2].toLowerCase()] + ' ' + match[1] });
   }
-  if (fullDates.length) {
-    fullDates.sort((a, b) => b.index - a.index);
-    return { monthYear: fullDates[0].monthYear };
-  }
-
+  fullDates.sort((a, b) => b.index - a.index);
   const monthOnlyPattern = new RegExp('\\b(' + monthAlternation + ')\\b', 'ig');
   const months = allMatches(monthOnlyPattern, text);
-  const latest = months[months.length - 1];
-  return latest ? { monthOnly: MONTHS[latest[1].toLowerCase()] } : {};
+  const latestMonthOnly = months[months.length - 1];
+  const latestFullDate = fullDates[0];
+
+  // A later month-only correction (e.g. "actually July") keeps the year from
+  // the active trip's previously stated full date.
+  if (latestMonthOnly && latestFullDate && (latestMonthOnly.index ?? -1) > latestFullDate.index) {
+    const year = /\b(20\d{2})\b/.exec(latestFullDate.monthYear)?.[1];
+    if (year) return { monthYear: MONTHS[latestMonthOnly[1].toLowerCase()] + ' ' + year };
+    return { monthOnly: MONTHS[latestMonthOnly[1].toLowerCase()] };
+  }
+  if (latestFullDate) return { monthYear: latestFullDate.monthYear };
+  return latestMonthOnly ? { monthOnly: MONTHS[latestMonthOnly[1].toLowerCase()] } : {};
 }
 
 function countMatch(text: string, pattern: RegExp): number | undefined {
@@ -155,8 +161,17 @@ function countMatch(text: string, pattern: RegExp): number | undefined {
 
 function findTravellers(text: string): Pick<WhatsAppRulePreferences, 'adults' | 'children' | 'travellers'> {
   const adults = countMatch(text, /(\d{1,3})\s*(?:adults?|grown[- ]?ups?|bade\s+log)/i);
-  let children = countMatch(text, /(\d{1,3})\s*(?:children|child|kids?|bachche|bachchon)/i);
-  if (children === undefined && /\b(?:no|zero|without)\s+(?:children|kids?)\b|bachche\s+nahi/i.test(text)) children = 0;
+  const childCounts = allMatches(/(\d{1,3})\s*(?:children|child|kids?|bachche|bachchon)/i, text);
+  const noChildren = allMatches(/\b(?:no|zero|without)\s+(?:children|kids?)\b|bachche\s+nahi/i, text);
+  const latestChildCount = childCounts[childCounts.length - 1];
+  const latestNoChildren = noChildren[noChildren.length - 1];
+  let children: number | undefined;
+  if (latestNoChildren && (!latestChildCount || (latestNoChildren.index ?? -1) > (latestChildCount.index ?? -1))) {
+    children = 0;
+  } else if (latestChildCount) {
+    const value = Number(latestChildCount[1]);
+    if (Number.isInteger(value) && value >= 0 && value <= 100) children = value;
+  }
   const total = countMatch(text, /\b(\d{1,3})\s*(?:travellers?|travelers?|persons?|people|pax|log)\b/i);
   return { adults, children, travellers: adults !== undefined && children !== undefined ? adults + children : total };
 }
