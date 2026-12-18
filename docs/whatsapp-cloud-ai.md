@@ -1,10 +1,17 @@
-# WhatsApp Cloud sales assistant (zero-cost rules mode)
+# WhatsApp Cloud sales assistant (grounded rules + optional natural-language layer)
 
 ## Current behaviour
 
 - Meta WhatsApp Cloud webhook: `/api/webhooks/whatsapp`, with GET verification and HMAC SHA-256 request-signature validation.
-- Incoming conversations create/update a canonical CRM lead with source `whatsapp`.
-- The WhatsApp reply path is deterministic and does **not** call OpenAI. It collects destination, travel month/year, number of adults and children; asks only for missing fields; then searches the published Journey catalogue in MongoDB.
+- Clear travel enquiries create/update a canonical CRM lead with source `whatsapp`.
+- Owner/personal contacts are suppressed from AI and CRM through the server-side `WHATSAPP_PERSONAL_CONTACTS` allowlist (comma, semicolon or newline separated; international digits, e.g. `919876543210`).
+- High-confidence OTP, bank/UPI, delivery and non-travel advertising/promotional messages are acknowledged to Meta but receive no auto-reply, do not create a CRM lead and do not consume model budget.
+- Bare greetings and unclear non-travel messages are held in the Owner AI Agent Control Room under **WhatsApp messages for owner review**. They receive no auto-reply and create no CRM lead until the owner approves them as a customer or dismisses them.
+- A customer enquiry with explicit travel intent can proceed normally. A personal allowlist entry always overrides content classification.
+- Deterministic business rules remain the source of truth: they collect destination and travel month/year, preserve known adults/children and other details from recent chat history, and search the published Journey catalogue in MongoDB. Published options can be shown before all party details are complete; only the next missing detail is requested before final supplier quotation.
+- An optional, budget-limited OpenAI language layer can rewrite the approved reply in a natural, concise style that matches the customer's language. It receives redacted recent chat history and the deterministic server-approved answer. It must preserve package names, durations, itinerary preview titles and exact journey links; replies that add facts/numbers/links or remove required package details are discarded in favour of the deterministic answer.
+- The language layer is OFF unless `WHATSAPP_AI_MODE=on`, `OPENAI_API_KEY` and `AI_ASSISTANT_DAILY_REQUEST_LIMIT` are present. The daily request/token usage is tracked by the shared assistant budget. If disabled, the budget is exhausted or the model fails, the WhatsApp conversation continues with the deterministic zero-model-call fallback.
+- The assistant must not pretend to be human. If a customer directly asks whether they are speaking with AI or a person, it answers honestly.
 - It offers up to three matching published package names, durations and website links. Draft journeys are excluded.
 - The bot does not invent price, supplier availability, discounts, confirmed bookings or payment status. After package selection it records the chosen journey and hands the lead to the owner for supplier confirmation and a manual quotation.
 - Two follow-up text messages may be sent around 2 hours and 8 hours after the latest customer message, only while the 24-hour customer-service window remains open. STOP/UNSUBSCRIBE/CANCEL/END/QUIT/PAUSE disables future reminders; START/RESUME restarts the conversation.
@@ -21,12 +28,13 @@ The following must be present in the environment serving the webhook:
 - `WHATSAPP_META_APP_SECRET` (or the existing `META_APP_SECRET`): used to validate Meta's webhook signature.
 - `WHATSAPP_WEBHOOK_VERIFY_TOKEN`: long random value also entered in the Meta callback configuration.
 - `WHATSAPP_AUTOREPLY_ENABLED=true`: the explicit outbound/reply feature switch. Keep false until credentials and the whole test are verified.
+- `WHATSAPP_PERSONAL_CONTACTS`: optional owner-managed personal-contact allowlist, separated by commas, semicolons or newlines. Store international phone numbers as digits with country code (no spaces or punctuation); never paste these numbers into chat or logs. Add/remove entries in Vercel when personal contacts change.
 - `MONGODB_URI`: connection to the correct database.
 - `CRON_SECRET`: protects the follow-up scheduler endpoint.
 
 `WHATSAPP_GRAPH_API_VERSION` is optional; the client uses its safe default when omitted. `WHATSAPP_BUSINESS_ACCOUNT_ID` is needed only by the owner-triggered WABA subscription control in Agent Control Room, not for ordinary inbound webhook processing. In Meta's 2026 WAME interface, the Messaging Account ID retains the legacy WABA ID. `WHATSAPP_META_APP_ID` and `WHATSAPP_DIAGNOSTIC_SECRET` remain for the separate Preview-only diagnostic.
 
-The customer-response rules do not require `OPENAI_API_KEY`, `WHATSAPP_AI_MODE`, or AI token budgets. The website's separate AI assistant remains unaffected.
+The deterministic customer-response rules do not require OpenAI credentials. To enable the optional natural-language layer in a specific Vercel environment, add `WHATSAPP_AI_MODE=on`, `OPENAI_API_KEY`, and a suitable `AI_ASSISTANT_DAILY_REQUEST_LIMIT` in that same environment. `AI_ASSISTANT_DAILY_TOKEN_LIMIT` is an optional additional cap. The request budget is shared with the website assistant, and the WhatsApp switch remains independent of the website assistant's `AI_ASSISTANT_MODE`.
 
 Never paste tokens, App Secrets, verify tokens or customer phone numbers into chat, GitHub or browser code. Store them directly in Vercel as sensitive environment variables.
 

@@ -1,0 +1,80 @@
+export type WhatsAppInboundRoute = 'CUSTOMER' | 'INFO' | 'PERSONAL' | 'PROMOTIONAL' | 'SYSTEM' | 'REVIEW';
+
+export interface WhatsAppRoutingResult {
+  route: WhatsAppInboundRoute;
+  reason: string;
+}
+
+function normalisePhone(value: string): string {
+  return value.replace(/\D/g, '');
+}
+
+/** Numbers are configured as a comma/semicolon/newline-separated server-side allowlist. Values are never logged. */
+export function isPersonalWhatsAppContact(
+  from: string,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): boolean {
+  const sender = normalisePhone(from);
+  if (!sender) return false;
+  const contacts = (env.WHATSAPP_PERSONAL_CONTACTS ?? '')
+    .split(/[\n,;]+/)
+    .map(normalisePhone)
+    .filter(value => value.length >= 7 && value.length <= 15);
+  return contacts.includes(sender);
+}
+
+const TRAVEL_CONTEXT = /\b(?:trip|travel|tour|holiday|vacation|journey|itinerary|destination|package|hotel|homestay|cab|taxi|trek|trekking|honeymoon|family vacation)\b/i;
+const KNOWN_DESTINATION = /\b(?:spiti|kinnaur|manali|shimla|himachal|kashmir|jibhi|tirthan|dalhousie|dharamshala|srinagar|gulmarg|pahalgam|uttarakhand|rishikesh|mussoorie|nainital)\b/i;
+const CUSTOMER_REQUEST = /\b(?:i(?:'m| am)? (?:looking|interested|planning|want|need)|we (?:are looking|want|need|plan)|please (?:suggest|share|send|help)|can you (?:suggest|share|help)|do you have|looking for|need details|plan my trip|book my|mujhe .{0,50}(?:chahiye|jana|ghoomna|plan)|hum .{0,50}(?:travel|jana|ghoomna|plan))\b/i;
+
+const SYSTEM_NOTIFICATION = [
+  /\b(?:your )?(?:otp|one[- ]time password|verification code|login code)\b/i,
+  /\b(?:credited to|debited from|transaction alert|account statement|upi payment|payment received|payment successful|amount of rs\.?|amount of inr)\b/i,
+  /\b(?:order confirmed|order shipped|out for delivery|delivered successfully|delivery update|shipment update|tracking id|ticket booked|boarding pass)\b/i,
+  /\b(?:balance is|available balance|minimum due|bill generated|bill payment due|recharge successful|autopay|standing instruction)\b/i
+];
+
+const PROMOTIONAL = [
+  /\b(?:limited time|exclusive|special|mega|festive|flash)\s+(?:sale|offer|deal|discount)\b/i,
+  /\b(?:flat|upto|up to)\s*\d{1,3}\s*%\s*(?:off|discount)\b/i,
+  /\b(?:claim|grab|shop|buy|order|subscribe|register|join)\s+now\b/i,
+  /\b(?:use|apply)\s+(?:promo|coupon|referral)\s+code\b/i,
+  /\b(?:cashback|exclusive deals|offers just for you|pre[- ]approved loan|credit card offer|invest now|mutual fund nfo|insurance offer)\b/i,
+  /\b(?:unsubscribe|opt out)\b/i,
+  /\b(?:dear customer|valued customer),?\s.{0,100}\b(?:offer|sale|discount|cashback|loan|credit card|insurance|subscribe)\b/i
+];
+
+const GREETING_ONLY = /^(?:hi|hii+|hello|hey|namaste|namaskar|good morning|good afternoon|good evening|gm|good night|hola|howdy)[!.\s]*$/i;
+const IDENTITY_QUESTION = /\b(?:are you (?:an? )?(?:ai|bot|human|real person)|are you human|are you a real person|is this (?:an? )?(?:ai|bot)|who am i talking to|kya tum (?:ai|bot|insaan|insan)|tum (?:ai|bot|insaan|insan) ho)\b/i;
+
+/**
+ * Conservative inbound classifier:
+ * - explicit owner/personal allowlist always wins;
+ * - transactional/security notifications and clear non-travel promotions are suppressed;
+ * - clear travel questions go to the sales assistant;
+ * - greetings or ambiguous messages wait for owner review instead of guessing.
+ */
+export function classifyWhatsAppInbound(
+  input: { from: string; text: string },
+  env: Readonly<Record<string, string | undefined>> = process.env
+): WhatsAppRoutingResult {
+  if (isPersonalWhatsAppContact(input.from, env)) return { route: 'PERSONAL', reason: 'personal_allowlist' };
+
+  const text = input.text.replace(/\s+/g, ' ').trim();
+  if (!text) return { route: 'REVIEW', reason: 'empty_or_non_text_message' };
+
+  const hasCustomerTravelIntent =
+    (KNOWN_DESTINATION.test(text) && (CUSTOMER_REQUEST.test(text) || /\?/.test(text) || /\b(?:details|itinerary|duration|options)\b/i.test(text))) ||
+    (TRAVEL_CONTEXT.test(text) && CUSTOMER_REQUEST.test(text));
+
+  if (SYSTEM_NOTIFICATION.some(pattern => pattern.test(text))) {
+    return { route: 'SYSTEM', reason: 'transactional_or_security_notification' };
+  }
+  if (IDENTITY_QUESTION.test(text)) return { route: 'INFO', reason: 'identity_question' };
+  if (PROMOTIONAL.some(pattern => pattern.test(text)) && !hasCustomerTravelIntent) {
+    return { route: 'PROMOTIONAL', reason: 'non_travel_marketing_content' };
+  }
+  if (hasCustomerTravelIntent) return { route: 'CUSTOMER', reason: 'travel_intent_detected' };
+  if (GREETING_ONLY.test(text)) return { route: 'REVIEW', reason: 'greeting_without_context' };
+  return { route: 'REVIEW', reason: 'intent_unclear' };
+}

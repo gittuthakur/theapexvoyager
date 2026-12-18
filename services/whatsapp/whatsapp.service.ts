@@ -3,6 +3,8 @@ import { readWhatsAppCloudConfig, isWhatsAppSendingReady } from '@/lib/whatsappC
 import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
 import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from '@/lib/whatsappCloud/phoneNumber';
 import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
+import { naturalizeWhatsAppReply } from '@/lib/whatsappCloud/naturalReply';
+import { classifyWhatsAppInbound } from '@/lib/whatsappCloud/routing';
 import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { sanitizeStoredWhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { getAllPackages } from '@/lib/packages';
@@ -46,7 +48,7 @@ async function ensureConversation(waId: string, phoneNumberId: string, profileNa
   try {
     const result = await WhatsAppConversation.findOneAndUpdate(
       { waId },
-      { $setOnInsert: { waId, phoneNumberId, stage: 'DISCOVERY', history: [], offeredPackages: [], followUpStep: 0, optedOut: false }, ...(profileName ? { $set: { profileName } } : {}) },
+      { $setOnInsert: { waId, phoneNumberId, routingStatus: 'REVIEW', stage: 'DISCOVERY', history: [], offeredPackages: [], followUpStep: 0, optedOut: false }, ...(profileName ? { $set: { profileName } } : {}) },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
     if (result) return result;
@@ -114,7 +116,7 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     url: APP_URL + '/journeys/' + encodeURIComponent(pkg.slug)
   }));
   return {
-    text: result.text,
+    text: await naturalizeWhatsAppReply(history, result.text, result.packages),
     packages: offered,
     handoff: result.handoff,
     leadPatch: {
@@ -173,7 +175,7 @@ async function deliver(conversation: WhatsAppConversationDocument, to: string, t
 
 export async function processWhatsAppInbound(input: {
   id: string; from: string; phoneNumberId: string; text: string; profileName?: string; referral?: WhatsAppReferral;
-}): Promise<'processed' | 'duplicate' | 'ignored'> {
+}): Promise<'processed' | 'duplicate' | 'ignored' | 'reviewed'> {
   if (!input.id || !/^\d{7,15}$/.test(input.from)) return 'ignored';
   const config = readWhatsAppCloudConfig();
   if (!isWhatsAppSendingReady(config)) return 'ignored';
@@ -190,9 +192,89 @@ export async function processWhatsAppInbound(input: {
 
   try {
     const text = cleanMessage(input.text);
-    const conversation = await ensureConversation(input.from, input.phoneNumberId, input.profileName);
     const command = text.toLowerCase();
+    const isControlCommand = STOP_WORDS.has(command) || START_WORDS.has(command);
+    const routing = isControlCommand
+      ? { route: 'CUSTOMER' as const, reason: 'customer_control_command' }
+      : classifyWhatsAppInbound({ from: input.from, text });
+
+    // Personal contacts, marketing broadcasts and transactional notifications never enter
+    // the AI/CRM lead path. No message content or phone number is written to logs.
+    if (routing.route === 'PERSONAL' || routing.route === 'PROMOTIONAL' || routing.route === 'SYSTEM') {
+      console.info('[whatsapp-cloud] inbound message suppressed by routing policy', {
+        route: routing.route,
+        reason: routing.reason
+      });
+      await finishInbound(input.id, 'SENT');
+      return 'ignored';
+    }
+
+    const conversation = await ensureConversation(input.from, input.phoneNumberId, input.profileName);
     const isNewInbound = conversation.lastInboundMessageId !== input.id;
+
+    if (routing.route === 'INFO') {
+      if (conversation.optedOut || conversation.stage === 'STOPPED' || conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
+        if (isNewInbound) {
+          conversation.lastInboundAt = new Date();
+          conversation.lastInboundMessageId = input.id;
+          addHistory(conversation, 'user', text);
+        }
+        await conversation.save();
+        await finishInbound(input.id, 'SENT');
+        return 'ignored';
+      }
+      if (isNewInbound) {
+        conversation.lastInboundAt = new Date();
+        conversation.lastInboundMessageId = input.id;
+        conversation.serviceWindowExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        addHistory(conversation, 'user', text);
+      }
+      conversation.routingReason = 'identity_question';
+      if (!conversation.leadId && conversation.routingStatus === 'REVIEW') {
+        conversation.routingStatus = 'DISMISSED';
+        conversation.reviewedAt = new Date();
+      }
+      conversation.nextFollowUpAt = undefined;
+      await conversation.save();
+      await deliver(
+        conversation,
+        input.from,
+        'Main The Apex Voyager ka AI-powered travel assistant hoon. Main aapki trip planning aur published packages samajhne mein madad karta hoon; zaroorat padne par hamari human team bhi aapse baat kar sakti hai.'
+      );
+      await finishInbound(input.id, 'SENT');
+      return 'processed';
+    }
+
+    // A bare greeting or ambiguous non-trip message is stored for owner review,
+    // but does not create a CRM lead, call the language model or send an auto-reply.
+    // Existing opted-in customer conversations remain conversational.
+    if (routing.route === 'REVIEW' && !conversation.leadId && conversation.routingStatus !== 'CUSTOMER') {
+      if (isNewInbound) {
+        conversation.lastInboundAt = new Date();
+        conversation.lastInboundMessageId = input.id;
+        conversation.serviceWindowExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        addHistory(conversation, 'user', text);
+      }
+      conversation.routingStatus = 'REVIEW';
+      conversation.routingReason = routing.reason;
+      conversation.reviewedAt = undefined;
+      conversation.stage = 'HANDOFF';
+      conversation.nextFollowUpAt = undefined;
+      await conversation.save();
+      await finishInbound(input.id, 'SENT');
+      console.info('[whatsapp-cloud] inbound message queued for owner review', { reason: routing.reason });
+      return 'reviewed';
+    }
+
+    if (routing.route === 'CUSTOMER') {
+      const wasOwnerReview = conversation.routingStatus === 'REVIEW';
+      const wasDismissed = conversation.routingStatus === 'DISMISSED';
+      conversation.routingStatus = 'CUSTOMER';
+      conversation.routingReason = routing.reason;
+      if (!conversation.leadId && (wasOwnerReview && conversation.stage === 'HANDOFF' || wasDismissed && conversation.stage === 'STOPPED' && !conversation.optedOut)) {
+        conversation.stage = 'DISCOVERY';
+      }
+    }
     if (isNewInbound) {
       const now = new Date();
       conversation.lastInboundAt = now;

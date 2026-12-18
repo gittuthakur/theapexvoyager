@@ -3,6 +3,7 @@ import mongoose, { Schema, type Document } from 'mongoose';
 const { model, models } = mongoose;
 
 export type WhatsAppConversationStage = 'DISCOVERY' | 'OPTIONS_SENT' | 'PACKAGE_SELECTED' | 'HANDOFF' | 'STOPPED';
+export type WhatsAppRoutingStatus = 'CUSTOMER' | 'REVIEW' | 'DISMISSED';
 export interface WhatsAppHistoryItem { role: 'user' | 'assistant'; content: string; at: Date }
 export interface WhatsAppOfferedPackage { slug: string; name: string; destination: string; duration: string; url: string }
 export interface WhatsAppConversationDocument extends Document {
@@ -10,6 +11,9 @@ export interface WhatsAppConversationDocument extends Document {
   phoneNumberId: string;
   profileName?: string;
   leadId?: string;
+  routingStatus: WhatsAppRoutingStatus;
+  routingReason?: string;
+  reviewedAt?: Date;
   stage: WhatsAppConversationStage;
   history: WhatsAppHistoryItem[];
   offeredPackages: WhatsAppOfferedPackage[];
@@ -46,6 +50,9 @@ const ConversationSchema = new Schema<WhatsAppConversationDocument>({
   phoneNumberId: { type: String, required: true, maxlength: 80 },
   profileName: { type: String, maxlength: 200 },
   leadId: { type: String, maxlength: 40 },
+  routingStatus: { type: String, enum: ['CUSTOMER', 'REVIEW', 'DISMISSED'], default: 'REVIEW', required: true },
+  routingReason: { type: String, maxlength: 80 },
+  reviewedAt: { type: Date },
   stage: { type: String, enum: ['DISCOVERY', 'OPTIONS_SENT', 'PACKAGE_SELECTED', 'HANDOFF', 'STOPPED'], default: 'DISCOVERY', required: true },
   history: { type: [HistorySchema], default: [] },
   offeredPackages: { type: [OfferedPackageSchema], default: [] },
@@ -62,6 +69,7 @@ const ConversationSchema = new Schema<WhatsAppConversationDocument>({
 }, { timestamps: true });
 
 ConversationSchema.index({ waId: 1 }, { unique: true });
+ConversationSchema.index({ routingStatus: 1, updatedAt: -1 });
 ConversationSchema.index({ nextFollowUpAt: 1, serviceWindowExpiresAt: 1 }, { partialFilterExpression: { nextFollowUpAt: { $exists: true } } });
 
 export const WhatsAppConversation = models.WhatsAppConversation ?? model<WhatsAppConversationDocument>('WhatsAppConversation', ConversationSchema);

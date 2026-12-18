@@ -120,11 +120,13 @@ export async function POST(request: Request) {
   }
   let processed = 0;
   let duplicates = 0;
+  let reviewed = 0;
   try {
     for (const message of matchingMessages) {
       const outcome = await processWhatsAppInbound(message);
       if (outcome === 'processed') processed += 1;
       if (outcome === 'duplicate') duplicates += 1;
+      if (outcome === 'reviewed') reviewed += 1;
     }
   } catch (error) {
     const errorName = error instanceof Error ? error.name : 'UnknownError';
@@ -132,6 +134,6 @@ export async function POST(request: Request) {
     console.error('[whatsapp-cloud] webhook batch failed', { errorName, errorCode, requestId });
     return NextResponse.json({ received: false, retry: true }, { status: 503, headers: NO_STORE });
   }
-  console.info('[whatsapp-cloud] inbound webhook processed', { processed, duplicates, requestId });
-  return NextResponse.json({ received: true, processed, duplicates }, { headers: NO_STORE });
+  console.info('[whatsapp-cloud] inbound webhook processed', { processed, duplicates, reviewed, requestId });
+  return NextResponse.json({ received: true, processed, duplicates, reviewed }, { headers: NO_STORE });
 }

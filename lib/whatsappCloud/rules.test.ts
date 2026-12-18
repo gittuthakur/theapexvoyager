@@ -14,7 +14,11 @@ function pkg(overrides: Partial<TravelPackage> = {}): TravelPackage {
     category: 'Adventure',
     shortDescription: 'Published Spiti journey',
     highlights: ['Spiti Valley'],
-    itinerary: [],
+    itinerary: [
+      { day: 1, title: 'Shimla to Kalpa', description: 'Drive through the scenic Kinnaur valley.' },
+      { day: 2, title: 'Kalpa to Tabo', description: 'Visit the high-altitude villages and monastery.' },
+      { day: 3, title: 'Tabo to Kaza', description: 'Continue into the Spiti valley.' }
+    ],
     inclusions: [],
     exclusions: [],
     stayOptions: [],
@@ -28,6 +32,22 @@ function pkg(overrides: Partial<TravelPackage> = {}): TravelPackage {
 const user = (...messages: string[]) => messages.map(content => ({ role: 'user', content }));
 
 describe('WhatsApp no-cost package discovery rules', () => {
+  it('answers honestly when a customer directly asks whether this is an AI or human', () => {
+    const answer = buildWhatsAppRuleAnswer(user('Are you a real person or an AI?'), [pkg()]);
+    expect(answer.text).toContain('AI-powered travel assistant');
+    expect(answer.text).not.toMatch(/I am human|real person/i);
+  });
+
+  it('remembers already supplied trip facts in the latest WhatsApp conversation', () => {
+    const answer = buildWhatsAppRuleAnswer(
+      user('Spiti Valley', 'June 2027', '2 adults'),
+      [pkg()]
+    );
+    expect(answer.preferences).toMatchObject({ destination: 'Spiti Valley', monthYear: 'June 2027', adults: 2 });
+    expect(answer.text).toContain('2 adults');
+    expect(answer.text).toContain('Kya children bhi saath honge?');
+  });
+
   it('asks only for the missing trip details', () => {
     const answer = buildWhatsAppRuleAnswer(user('Namaste, trip plan karni hai'), [pkg()]);
     expect(answer.handoff).toBe(false);
@@ -37,11 +57,28 @@ describe('WhatsApp no-cost package discovery rules', () => {
     expect(answer.text).not.toContain('adults aur kitne children');
   });
 
-  it('asks for the traveller breakdown after destination and month/year are known', () => {
+  it('offers published package options once destination and month/year are known, before asking party details', () => {
     const answer = buildWhatsAppRuleAnswer(user('Spiti Valley', 'June 2027'), [pkg()]);
-    expect(answer.text).toContain('adults aur kitne children');
+    expect(answer.packages.map(item => item.slug)).toEqual(['spiti-expedition']);
+    expect(answer.text).toContain('Kinnaur Spiti Expedition');
+    expect(answer.text).toContain('Day-wise itinerary preview');
+    expect(answer.text).toContain('Day 1: Shimla to Kalpa');
+    expect(answer.text).toContain('adults ki sankhya');
     expect(answer.text).not.toContain('destination');
     expect(answer.text).not.toContain('travel month aur year');
+  });
+
+  it('preserves a known adult count and asks only whether children are travelling', () => {
+    const answer = buildWhatsAppRuleAnswer(
+      user('I want to visit Spiti Valley in June 2027. We are 2 adults. Please suggest your available published tour packages with duration and itinerary.'),
+      [pkg()]
+    );
+    expect(answer.preferences).toMatchObject({ destination: 'Spiti Valley', monthYear: 'June 2027', adults: 2 });
+    expect(answer.preferences.children).toBeUndefined();
+    expect(answer.packages.map(item => item.slug)).toEqual(['spiti-expedition']);
+    expect(answer.text).toContain('2 adults');
+    expect(answer.text).toContain('Kya children bhi saath honge?');
+    expect(answer.text).not.toContain('kitne adults aur kitne children');
   });
 
   it('uses the shared Apex destination knowledge for local aliases', () => {

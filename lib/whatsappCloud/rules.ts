@@ -124,15 +124,25 @@ export function buildWhatsAppRuleAnswer(
     ...traveller
   };
 
+  const latestCustomerMessage = [...history].reverse().find(item => item.role === 'user')?.content ?? '';
+  if (/\b(?:are you (?:an? )?(?:ai|bot|human|real person)|are you human|are you a real person|is this (?:an? )?(?:ai|bot)|who am i talking to|kya tum (?:ai|bot|insaan|insan)|tum (?:ai|bot|insaan|insan) ho)\b/i.test(latestCustomerMessage)) {
+    return {
+      text: 'Main The Apex Voyager ka AI-powered travel assistant hoon. Main aapki trip planning aur published packages samajhne mein madad karta hoon; zaroorat padne par hamari human team bhi aapse baat kar sakti hai.',
+      packages: [],
+      handoff: false,
+      preferences
+    };
+  }
+
   const missing: string[] = [];
   if (!destination) missing.push('destination (jaise Spiti, Kinnaur, Manali ya Kashmir)');
   if (!date.monthYear) missing.push(date.monthOnly ? date.monthOnly + ' ka year bhi bata dein (jaise ' + date.monthOnly + ' 2027)' : 'travel month aur year');
-  if (traveller.adults === undefined || traveller.children === undefined) missing.push('kitne adults aur kitne children (0 bhi bata sakte hain)');
   if (missing.length) {
-    // Ask only the next one or two useful questions instead of overwhelming a new enquiry.
+    // Destination and month/year are enough to show published options. Party details
+    // are collected separately before supplier availability and final quotation.
     const nextQuestions = missing.slice(0, 2);
     return {
-      text: 'Bilkul! Aapki trip plan karne ke liye bas ' + nextQuestions.join('; ') + ' bata dein. Hum sirf published packages hi suggest karenge.',
+      text: 'Bilkul! Published packages suggest karne ke liye bas ' + nextQuestions.join('; ') + ' bata dein.',
       packages: [],
       handoff: false,
       preferences
@@ -153,13 +163,31 @@ export function buildWhatsAppRuleAnswer(
     };
   }
 
+  const partySummary = traveller.adults !== undefined
+    ? traveller.adults + ' adults' + (traveller.children !== undefined ? ', ' + traveller.children + ' children' : '')
+    : traveller.children !== undefined ? traveller.children + ' children' : 'traveller count not yet confirmed';
   const lines = [
-    'Dhanyavaad! ' + destination + ' ke liye ' + date.monthYear + ' ki aapki requirement note kar li hai (' + traveller.adults + ' adults, ' + traveller.children + ' children).',
+    'Dhanyavaad! ' + destination + ' ke liye ' + date.monthYear + ' ki aapki requirement note kar li hai (' + partySummary + ').',
     'Ye hamare abhi published journeys mein se matching options hain:'
   ];
   matches.forEach((pkg, index) => {
-    lines.push('', (index + 1) + '. ' + pkg.name, pkg.destination + ' · ' + pkg.duration, 'Details: https://www.theapexvoyager.in/journeys/' + encodeURIComponent(pkg.slug));
+    const dayPreview = (pkg.itinerary ?? []).slice(0, 3).map(day =>
+      'Day ' + day.day + ': ' + day.title + (day.description ? ' — ' + day.description.replace(/\s+/g, ' ').trim().slice(0, 140) : '')
+    );
+    lines.push('', (index + 1) + '. ' + pkg.name, pkg.destination + ' · ' + pkg.duration);
+    if (dayPreview.length) {
+      lines.push('Day-wise itinerary preview: ' + dayPreview.join(' | '));
+      if (pkg.itinerary.length > dayPreview.length) lines.push('Full itinerary: open the journey details link.');
+    } else {
+      lines.push('Day-wise itinerary: open the journey details link.');
+    }
+    lines.push('Details: https://www.theapexvoyager.in/journeys/' + encodeURIComponent(pkg.slug));
   });
+  if (traveller.adults === undefined) {
+    lines.push('', 'Final quotation se pehle kripya adults ki sankhya bata dein.');
+  } else if (traveller.children === undefined) {
+    lines.push('', 'Aapne ' + traveller.adults + ' adults bataye hain. Kya children bhi saath honge? Agar nahi, 0 reply karein. Is detail ki zaroorat final supplier quotation se pehle hogi.');
+  }
   lines.push('', 'Aage badhne ke liye option number ya package ka exact naam reply karein. Hamari team availability aur final pricing manually confirm karegi. Package select hone tak booking ya payment confirm nahi hai.');
   return { text: lines.join('\n').slice(0, 3500), packages: matches, handoff: false, preferences };
 }

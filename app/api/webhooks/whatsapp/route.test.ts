@@ -64,6 +64,14 @@ describe('WhatsApp Cloud webhook route', () => {
     expect(mocks.process).toHaveBeenCalledTimes(2);
   });
 
+  it('reports messages held for owner review separately from customer auto-replies', async () => {
+    mocks.process.mockResolvedValueOnce('reviewed');
+    const response = await post(payload);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ received: true, processed: 0, duplicates: 0, reviewed: 1 });
+    expect(mocks.process).toHaveBeenCalledTimes(1);
+  });
+
   it('passes signed messages to server-side WABA resolution when the saved Phone Number ID is malformed', async () => {
     vi.stubEnv('WHATSAPP_PHONE_NUMBER_ID', '+91 73075 21100');
     vi.stubEnv('WHATSAPP_BUSINESS_ACCOUNT_ID', '1812934402958815');
