@@ -230,6 +230,10 @@ export async function processWhatsAppInbound(input: {
         addHistory(conversation, 'user', text);
       }
       conversation.routingReason = 'identity_question';
+      if (!conversation.leadId && conversation.routingStatus === 'REVIEW') {
+        conversation.routingStatus = 'DISMISSED';
+        conversation.reviewedAt = new Date();
+      }
       conversation.nextFollowUpAt = undefined;
       await conversation.save();
       await deliver(
@@ -253,6 +257,7 @@ export async function processWhatsAppInbound(input: {
       }
       conversation.routingStatus = 'REVIEW';
       conversation.routingReason = routing.reason;
+      conversation.reviewedAt = undefined;
       conversation.stage = 'HANDOFF';
       conversation.nextFollowUpAt = undefined;
       await conversation.save();
