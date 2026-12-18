@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyWhatsAppInbound, isPersonalWhatsAppContact } from './routing';
+import { classifyWhatsAppInbound, isPersonalWhatsAppContact, isWhatsAppTripFieldReply } from './routing';
 
 describe('WhatsApp inbound routing', () => {
   it('recognises personal allowlisted numbers after formatting is removed', () => {
@@ -41,6 +41,17 @@ describe('WhatsApp inbound routing', () => {
     ]) {
       expect(classifyWhatsAppInbound({ from: '919876543210', text }).route, text).toBe('CUSTOMER');
     }
+  });
+
+  it('recognises short trip-field replies only when an active customer session exists', () => {
+    expect(isWhatsAppTripFieldReply('June 2027', 'DISCOVERY')).toBe(true);
+    expect(isWhatsAppTripFieldReply('2 adults and 0 children', 'DISCOVERY')).toBe(true);
+    expect(isWhatsAppTripFieldReply('0', 'DISCOVERY')).toBe(true);
+    expect(isWhatsAppTripFieldReply('Kitne din?', 'DISCOVERY')).toBe(false);
+    expect(isWhatsAppTripFieldReply('Option 1', 'OPTIONS_SENT')).toBe(true);
+    expect(isWhatsAppTripFieldReply('2', 'OPTIONS_SENT')).toBe(false);
+    expect(isWhatsAppTripFieldReply('call me', 'DISCOVERY')).toBe(false);
+    expect(isWhatsAppTripFieldReply('June 2027', 'HANDOFF')).toBe(false);
   });
 
   it('suppresses travel-themed advertisements that are not written as a customer request', () => {
