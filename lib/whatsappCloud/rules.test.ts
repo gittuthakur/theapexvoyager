@@ -31,6 +31,23 @@ function pkg(overrides: Partial<TravelPackage> = {}): TravelPackage {
 
 const user = (...messages: string[]) => messages.map(content => ({ role: 'user', content }));
 
+function shimlaManaliPackage(): TravelPackage {
+  return pkg({
+    slug: 'shimla-manali-holiday',
+    name: 'Shimla Manali Holiday',
+    destination: 'Shimla and Manali, Himachal Pradesh',
+    destinationSlugs: ['shimla', 'manali'],
+    highlights: ['Shimla', 'Manali', 'Mall Road', 'Solang Valley'],
+    duration: '6 Days / 5 Nights',
+    itinerary: [
+      { day: 1, title: 'Arrival in Shimla', description: 'Check in and explore Shimla.' },
+      { day: 2, title: 'Shimla Sightseeing', description: 'Visit local attractions.' },
+      { day: 3, title: 'Shimla to Manali', description: 'Drive to Manali.' }
+    ]
+  });
+}
+
+
 describe('WhatsApp no-cost package discovery rules', () => {
   it('answers honestly when a customer directly asks whether this is an AI or human', () => {
     const answer = buildWhatsAppRuleAnswer(user('Are you a real person or an AI?'), [pkg()]);
@@ -98,6 +115,64 @@ describe('WhatsApp no-cost package discovery rules', () => {
     const answer = buildWhatsAppRuleAnswer(user('Jibhi', 'June 2027', '2 adults and 0 children'), [tirthan]);
     expect(answer.handoff).toBe(false);
     expect(answer.packages.map(item => item.slug)).toEqual(['tirthan-escape']);
+  });
+
+  it('resets old trip facts when a customer switches from Spiti to Shimla and Manali', () => {
+    const answer = buildWhatsAppRuleAnswer(
+      user(
+        'I want to visit Spiti Valley in June 2027. We are 2 adults.',
+        'main shimla manali ghumna chahta hu kya meri help karoge?'
+      ),
+      [pkg(), shimlaManaliPackage()]
+    );
+
+    expect(answer.preferences.destination).toBe('Shimla + Manali');
+    expect(answer.preferences.monthYear).toBeUndefined();
+    expect(answer.preferences.adults).toBeUndefined();
+    expect(answer.packages).toEqual([]);
+    expect(answer.text).toContain('travel month aur year');
+    expect(answer.text).not.toContain('Spiti');
+    expect(answer.text).not.toContain('June 2027');
+    expect(answer.text).not.toContain('2 adults');
+  });
+
+  it('matches a multi-stop published journey only when every requested destination is covered', () => {
+    const answer = buildWhatsAppRuleAnswer(
+      user(
+        'I want a Spiti Valley trip in June 2027 for 2 adults.',
+        'main shimla manali ghumna chahta hu',
+        'January 2027',
+        '2 adults and 0 children'
+      ),
+      [pkg(), shimlaManaliPackage()]
+    );
+
+    expect(answer.preferences).toMatchObject({
+      destination: 'Shimla + Manali',
+      monthYear: 'January 2027',
+      adults: 2,
+      children: 0,
+      travellers: 2
+    });
+    expect(answer.packages.map(item => item.slug)).toEqual(['shimla-manali-holiday']);
+    expect(answer.text).toContain('Shimla Manali Holiday');
+    expect(answer.text).not.toContain('Spiti Circuit');
+    expect(answer.text).not.toContain('Kinnaur Spiti');
+  });
+
+  it('uses the latest corrected month and party size within the active trip', () => {
+    const answer = buildWhatsAppRuleAnswer(
+      user(
+        'Spiti Valley June 2027, 2 adults and 1 child',
+        'Actually travel in July 2027',
+        'Correction: 3 adults'
+      ),
+      [pkg()]
+    );
+
+    expect(answer.preferences.monthYear).toBe('July 2027');
+    expect(answer.preferences.adults).toBe(3);
+    expect(answer.preferences.children).toBe(1);
   });
 
   it('collects destination, month/year, adults and children across separate messages', () => {
