@@ -78,7 +78,7 @@ function safeHistory(history: readonly HistoryItem[]): HistoryItem[] {
   }));
 }
 
-const RESTRICTED_FACT_PATTERN = /(?:₹|\\b(?:rs\\.?|inr)\\s*[\\d,]+|\\b(?:price|pricing|fare|rate|cost|discount|cashback|coupon|promo code|availability|available now|confirmed booking)\\b)/i;
+const RESTRICTED_FACT_PATTERN = /(?:₹|\b(?:rs\.?|inr)\s*[\d,]+|\b(?:price|pricing|fare|rate|cost|discount|cashback|coupon|promo code|availability|available now|confirmed booking)\b)/i;
 
 function safeFactText(value: string | undefined, maxLength = 500): string | undefined {
   if (typeof value !== 'string' || !value.trim() || RESTRICTED_FACT_PATTERN.test(value)) return undefined;
