@@ -233,9 +233,10 @@ export async function processWhatsAppInbound(input: {
     }
 
     if (routing.route === 'CUSTOMER') {
+      const wasOwnerReview = conversation.routingStatus === 'REVIEW';
       conversation.routingStatus = 'CUSTOMER';
       conversation.routingReason = routing.reason;
-      if (conversation.stage === 'HANDOFF' && conversation.routingStatus === 'REVIEW' && !conversation.leadId) {
+      if (wasOwnerReview && conversation.stage === 'HANDOFF' && !conversation.leadId) {
         conversation.stage = 'DISCOVERY';
       }
     }
