@@ -37,37 +37,74 @@ const DESTINATION_ALIASES = APEX_DESTINATION_ALIASES;
 
 const normalise = (value: string) => value.toLocaleLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-function joinUserHistory(history: readonly { role: string; content: string }[]): string {
-  return history.filter(item => item.role === 'user').map(item => item.content).join(' ').slice(-6000);
+function findDestinations(text: string): string[] {
+  const haystack = normalise(text);
+  const matches: Array<{ destination: string; alias: string; index: number }> = [];
+
+  for (const item of DESTINATION_ALIASES) {
+    const aliases = item.aliases
+      .map(alias => normalise(alias))
+      .filter(Boolean)
+      .map(alias => ({ alias, index: haystack.indexOf(alias) }))
+      .filter(match => match.index >= 0)
+      .sort((a, b) => a.index - b.index || b.alias.length - a.alias.length);
+    if (aliases.length) {
+      matches.push({ destination: item.destination, alias: aliases[0].alias, index: aliases[0].index });
+    }
+  }
+
+  // Preserve the order in which a customer names places (e.g. "Shimla Manali").
+  matches.sort((a, b) => a.index - b.index || b.alias.length - a.alias.length);
+  return [...new Set(matches.map(match => match.destination))];
 }
 
-function packageMatchesDestination(pkg: TravelPackage, destination: string): boolean {
-  const aliases = DESTINATION_ALIASES.find(item => item.destination === destination)?.aliases ?? [destination];
+function sameDestinationSet(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length &&
+    [...left].sort().every((value, index) => normalise(value) === normalise([...right].sort()[index]));
+}
+
+/**
+ * Keep facts from the current trip only. When a customer clearly names a different
+ * destination after an existing trip, start a fresh context so old dates and party
+ * sizes cannot leak into the new enquiry. Before the first destination is known,
+ * earlier date/party answers are retained.
+ */
+function activeTripUserHistory(
+  history: readonly { role: string; content: string }[]
+): { messages: string[]; destinations: string[] } {
+  const userMessages = history.filter(item => item.role === 'user').map(item => item.content);
+  let activeDestinations: string[] = [];
+  let contextStart = 0;
+
+  userMessages.forEach((message, index) => {
+    const mentioned = findDestinations(message);
+    if (!mentioned.length) return;
+    if (activeDestinations.length && !sameDestinationSet(activeDestinations, mentioned)) {
+      contextStart = index;
+    }
+    activeDestinations = mentioned;
+  });
+
+  return {
+    messages: userMessages.slice(contextStart),
+    destinations: activeDestinations
+  };
+}
+
+function packageMatchesDestinations(pkg: TravelPackage, destinations: readonly string[]): boolean {
+  if (!destinations.length) return false;
   const searchableText = normalise([
     pkg.name,
     pkg.destination,
     ...(pkg.destinationSlugs ?? []),
     ...(pkg.highlights ?? [])
   ].join(' '));
-  // Every alias is destination-specific; do not let a generic word such as "Valley" match Spiti for a Jibhi enquiry.
-  return aliases.some(alias => searchableText.includes(normalise(alias)));
-}
 
-function findDestination(text: string, packages: readonly TravelPackage[]): string | undefined {
-  const haystack = normalise(text);
-  const candidates: Array<{ destination: string; alias: string }> = DESTINATION_ALIASES.flatMap(item => item.aliases.map(alias => ({
-    destination: item.destination,
-    alias: normalise(alias)
-  })));
-  for (const pkg of packages) {
-    const values = [pkg.name, pkg.destination, ...(pkg.destinationSlugs ?? [])];
-    for (const value of values) {
-      const phrase = normalise(value);
-      if (phrase.length >= 3) candidates.push({ destination: value.replace(/[-_]+/g, ' '), alias: phrase });
-    }
-  }
-  candidates.sort((a, b) => b.alias.length - a.alias.length);
-  return candidates.find(candidate => haystack.includes(candidate.alias))?.destination;
+  // For a multi-stop request, every requested place must be represented by the published journey.
+  return destinations.every(destination => {
+    const aliases = DESTINATION_ALIASES.find(item => item.destination === destination)?.aliases ?? [destination];
+    return aliases.some(alias => searchableText.includes(normalise(alias)));
+  });
 }
 
 function findMonth(text: string): { monthYear?: string; monthOnly?: string } {
@@ -113,9 +150,11 @@ export function buildWhatsAppRuleAnswer(
   history: readonly { role: string; content: string }[],
   publishedPackages: readonly TravelPackage[]
 ): WhatsAppRuleAnswer {
-  const text = joinUserHistory(history);
+  const activeContext = activeTripUserHistory(history);
+  const text = activeContext.messages.join(' ').slice(-6000);
   const eligiblePackages = publishedPackages.filter(pkg => pkg.status !== 'draft');
-  const destination = findDestination(text, eligiblePackages);
+  const destinations = activeContext.destinations;
+  const destination = destinations.length ? destinations.join(' + ') : undefined;
   const date = findMonth(text);
   const traveller = findTravellers(text);
   const preferences: WhatsAppRulePreferences = {
@@ -150,9 +189,9 @@ export function buildWhatsAppRuleAnswer(
   }
 
   // The earlier missing-field branch returns to the customer; keep this guard explicit for TypeScript and fail closed.
-  if (!destination) return { text: 'Aap kis destination par jana chahte hain?', packages: [], handoff: false, preferences };
-  const criteria: SearchCriteria = { destination, travellers: traveller.travellers, month: date.monthYear };
-  const destinationPackages = eligiblePackages.filter(pkg => packageMatchesDestination(pkg, destination));
+  if (!destination || !destinations.length) return { text: 'Aap kis destination par jana chahte hain?', packages: [], handoff: false, preferences };
+  const criteria: SearchCriteria = { destination: destinations.join(' '), travellers: traveller.travellers, month: date.monthYear };
+  const destinationPackages = eligiblePackages.filter(pkg => packageMatchesDestinations(pkg, destinations));
   const matches = searchJourneys(destinationPackages, criteria, 3);
   if (!matches.length) {
     return {
