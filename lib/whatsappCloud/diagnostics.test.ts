@@ -69,7 +69,44 @@ describe('owner-triggered WhatsApp WABA webhook subscription', () => {
   it('reports missing WABA configuration without contacting Meta', async () => {
     const fetchImpl = vi.fn();
     const result = await subscribeWhatsAppWebhookApp({ env, fetchImpl });
-    expect(result.code).toBe('NOT_CONFIGURED');
+    expect(result).toMatchObject({
+      code: 'INVALID_CONFIGURATION',
+      configFields: { accessToken: 'valid_format', phoneNumberId: 'valid_format', wabaId: 'missing' }
+    });
+    expect(result.message).toContain('WHATSAPP_BUSINESS_ACCOUNT_ID is missing');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+
+  it('identifies a token format problem without revealing the token or contacting Meta', async () => {
+    const fetchImpl = vi.fn();
+    const result = await subscribeWhatsAppWebhookApp({
+      env: { ...wabaEnv, WHATSAPP_CLOUD_API_TOKEN: 'synthetic token with whitespace' },
+      fetchImpl
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'INVALID_CONFIGURATION',
+      configFields: { accessToken: 'invalid_format', phoneNumberId: 'valid_format', wabaId: 'valid_format' }
+    });
+    expect(result.message).toContain('WHATSAPP_CLOUD_API_TOKEN is present but has an invalid format');
+    expect(JSON.stringify(result)).not.toContain('synthetic token');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('identifies a public display number incorrectly used as the Phone Number ID', async () => {
+    const fetchImpl = vi.fn();
+    const result = await subscribeWhatsAppWebhookApp({
+      env: { ...wabaEnv, WHATSAPP_PHONE_NUMBER_ID: '+91 73075 21100' },
+      fetchImpl
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'INVALID_CONFIGURATION',
+      configFields: { accessToken: 'valid_format', phoneNumberId: 'invalid_format', wabaId: 'valid_format' }
+    });
+    expect(result.message).toContain('WHATSAPP_PHONE_NUMBER_ID is present but has an invalid format');
+    expect(JSON.stringify(result)).not.toContain('+91 73075 21100');
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
