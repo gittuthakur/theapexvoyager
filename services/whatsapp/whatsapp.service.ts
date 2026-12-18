@@ -212,6 +212,36 @@ export async function processWhatsAppInbound(input: {
     const conversation = await ensureConversation(input.from, input.phoneNumberId, input.profileName);
     const isNewInbound = conversation.lastInboundMessageId !== input.id;
 
+    if (routing.route === 'INFO') {
+      if (conversation.optedOut || conversation.stage === 'STOPPED' || conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
+        if (isNewInbound) {
+          conversation.lastInboundAt = new Date();
+          conversation.lastInboundMessageId = input.id;
+          addHistory(conversation, 'user', text);
+        }
+        await conversation.save();
+        await finishInbound(input.id, 'SENT');
+        return 'ignored';
+      }
+      if (isNewInbound) {
+        conversation.lastInboundAt = new Date();
+        conversation.lastInboundMessageId = input.id;
+        conversation.serviceWindowExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        addHistory(conversation, 'user', text);
+      }
+      conversation.routingStatus = 'CUSTOMER';
+      conversation.routingReason = 'identity_question';
+      conversation.nextFollowUpAt = undefined;
+      await conversation.save();
+      await deliver(
+        conversation,
+        input.from,
+        'Main The Apex Voyager ka AI-powered travel assistant hoon. Main aapki trip planning aur published packages samajhne mein madad karta hoon; zaroorat padne par hamari human team bhi aapse baat kar sakti hai.'
+      );
+      await finishInbound(input.id, 'SENT');
+      return 'processed';
+    }
+
     // A bare greeting or ambiguous non-trip message is stored for owner review,
     // but does not create a CRM lead, call the language model or send an auto-reply.
     // Existing opted-in customer conversations remain conversational.
