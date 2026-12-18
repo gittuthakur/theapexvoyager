@@ -322,7 +322,7 @@ export async function processWhatsAppInbound(input: {
       await conversation.save();
       const smallTalkFallback = buildWhatsAppSmallTalkReply(text, (conversation.offeredPackages ?? []).length > 0);
       const reply = await naturalizeWhatsAppReply(
-        conversation.history,
+        getWhatsAppActiveTripConversationHistory(conversation.history),
         smallTalkFallback,
         [],
         undefined,
