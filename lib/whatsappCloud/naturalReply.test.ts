@@ -27,7 +27,7 @@ const spiti = {
     { day: 2, title: 'Kalpa to Tabo', description: 'Visit the monastery.' },
     { day: 3, title: 'Tabo to Kaza', description: 'Continue to Spiti.' }
   ]
-} as TravelPackage;
+} as unknown as TravelPackage;
 
 const approved = [
   'Dhanyavaad! Spiti Valley ke liye June 2027 ki aapki requirement note kar li hai (2 adults).',
