@@ -23,6 +23,13 @@ describe('WhatsApp inbound routing', () => {
     expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Any discount or special offer on a Manali tour?' }).route).toBe('CUSTOMER');
   });
 
+  it('recognises a Roman-Hindi Shimla-Manali trip request as a customer enquiry', () => {
+    expect(classifyWhatsAppInbound({
+      from: '919876543210',
+      text: 'main shimla manali ghumna chahta hu kya meri help karoge?'
+    }).route).toBe('CUSTOMER');
+  });
+
   it('suppresses travel-themed advertisements that are not written as a customer request', () => {
     expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Special offer on Spiti tours! Flat 40% off. Book now.' }).route).toBe('PROMOTIONAL');
   });
