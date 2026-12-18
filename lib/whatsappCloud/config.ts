@@ -24,6 +24,8 @@ export function readWhatsAppCloudConfig(env: Readonly<Record<string, string | un
     enabled: env.WHATSAPP_AUTOREPLY_ENABLED?.trim() === 'true',
     accessToken: accessToken && VALID_SECRET.test(accessToken) ? accessToken : undefined,
     phoneNumberId: phoneNumberId && /^\d{5,30}$/.test(phoneNumberId) ? phoneNumberId : undefined,
+    businessAccountId: businessAccountId && /^\d{5,30}$/.test(businessAccountId) ? businessAccountId : undefined,
+    businessPhoneNumber: businessPhoneNumber && /^\+?\d{7,15}$/.test(businessPhoneNumber) ? businessPhoneNumber : undefined,
     webhookVerifyToken: webhookVerifyToken && VALID_SECRET.test(webhookVerifyToken) ? webhookVerifyToken : undefined,
     appSecret: appSecret && VALID_SECRET.test(appSecret) ? appSecret : undefined,
     graphVersion: VALID_GRAPH_VERSION.test(requestedVersion) ? requestedVersion : 'v27.0'
