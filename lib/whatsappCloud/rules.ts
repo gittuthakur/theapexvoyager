@@ -174,8 +174,11 @@ function countMatch(text: string, pattern: RegExp): number | undefined {
   return Number.isInteger(value) && value >= 0 && value <= 100 ? value : undefined;
 }
 
-function findTravellers(text: string): Pick<WhatsAppRulePreferences, 'adults' | 'children' | 'travellers'> {
-  const adults = countMatch(text, /(\d{1,3})\s*(?:adults?|grown[- ]?ups?|bade\s+log)/i);
+function findTravellers(
+  text: string,
+  history: readonly { role: string; content: string }[]
+): Pick<WhatsAppRulePreferences, 'adults' | 'children' | 'travellers'> {
+  let adults = countMatch(text, /(\d{1,3})\s*(?:adults?|grown[- ]?ups?|bade\s+log)/i);
   const childCounts = allMatches(/(\d{1,3})\s*(?:children|child|kids?|bachche|bachchon)/i, text);
   const noChildren = allMatches(/\b(?:no|zero|without)\s+(?:children|kids?)\b|bachche\s+nahi/i, text);
   const latestChildCount = childCounts[childCounts.length - 1];
@@ -187,6 +190,19 @@ function findTravellers(text: string): Pick<WhatsAppRulePreferences, 'adults' | 
     const value = Number(latestChildCount[1]);
     if (Number.isInteger(value) && value >= 0 && value <= 100) children = value;
   }
+
+  const latestUserIndex = history.map(item => item.role).lastIndexOf('user');
+  const latestUserMessage = latestUserIndex >= 0 ? history[latestUserIndex].content.trim() : '';
+  const previousAssistantMessage = history.slice(0, latestUserIndex).reverse().find(item => item.role === 'assistant')?.content ?? '';
+  const standaloneCount = /^(\d{1,2})$/.exec(latestUserMessage);
+  if (standaloneCount && latestUserIndex >= 0) {
+    const value = Number(standaloneCount[1]);
+    const asksChildren = /\bchildren\b[\s\S]{0,180}\b(?:0|zero|reply|bata|honge|saath)\b|\b(?:0|zero)\s+reply\b[\s\S]{0,120}\bchildren\b/i.test(previousAssistantMessage);
+    const asksAdults = /\b(?:how many|number of|kitne|sankhya)\b[\s\S]{0,80}\b(?:adults?|grown[- ]?ups?|bade log)\b/i.test(previousAssistantMessage);
+    if (asksChildren && value >= 0 && value <= 100) children = value;
+    else if (asksAdults && value >= 1 && value <= 100) adults = value;
+  }
+
   const total = countMatch(text, /\b(\d{1,3})\s*(?:travellers?|travelers?|persons?|people|pax|log)\b/i);
   return { adults, children, travellers: adults !== undefined && children !== undefined ? adults + children : total };
 }
@@ -205,7 +221,7 @@ export function buildWhatsAppRuleAnswer(
   const destinations = activeContext.destinations;
   const destination = destinations.length ? destinations.join(' + ') : undefined;
   const date = findMonth(text);
-  const traveller = findTravellers(text);
+  const traveller = findTravellers(text, history);
   const preferences: WhatsAppRulePreferences = {
     ...(destination ? { destination } : {}),
     ...(date.monthYear ? { monthYear: date.monthYear } : {}),
