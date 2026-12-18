@@ -121,7 +121,7 @@ function WhatsAppReviewQueue() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900">WhatsApp messages for owner review</h2>
-          <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">Greetings and unclear messages are held here. No AI reply, model usage or CRM lead is created until you approve a contact as a customer.</p>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">Greetings and unclear messages are held here. No AI reply, model usage or CRM lead is created until you approve a contact as a customer. For family/friends, add their international-format numbers privately in Vercel Production as WHATSAPP_PERSONAL_CONTACTS (comma-separated digits); never enter them in chat.</p>
         </div>
         <Button type="button" size="sm" variant="secondary" disabled={loading} onClick={() => void load()}><RefreshCw size={14} />Refresh</Button>
       </div>
