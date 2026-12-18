@@ -200,8 +200,13 @@ export function buildWhatsAppRuleAnswer(
     // Destination and month/year are enough to show published options. Party details
     // are collected separately before supplier availability and final quotation.
     const nextQuestions = missing.slice(0, 2);
+    const prompt = destination && !date.monthYear
+      ? date.monthOnly
+        ? 'Bilkul, ' + destination + ' trip mein madad karunga. ' + date.monthOnly + ' ka year bhi bata dein (jaise ' + date.monthOnly + ' 2027).'
+        : 'Bilkul, ' + destination + ' trip plan karne mein madad karunga. Aap kis month aur year mein travel karna chahte hain?'
+      : 'Bilkul! Published packages suggest karne ke liye bas ' + nextQuestions.join('; ') + ' bata dein.';
     return {
-      text: 'Bilkul! Published packages suggest karne ke liye bas ' + nextQuestions.join('; ') + ' bata dein.',
+      text: prompt,
       packages: [],
       handoff: false,
       preferences
