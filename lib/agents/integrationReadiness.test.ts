@@ -48,8 +48,8 @@ describe('getIntegrationReadiness', () => {
       WHATSAPP_AUTOREPLY_ENABLED: 'true'
     }).find(item => item.id === 'whatsapp');
     expect(configured?.state).toBe('manual_only');
-    expect(configured?.summary).toContain('formats and current Meta acceptance have not yet been confirmed');
-    expect(configured?.summary).toContain('never expose token values');
+    expect(configured?.summary).toContain('resolves it from the WABA phone list');
+    expect(configured?.summary).toContain('live read-only check');
     expect(configured?.summary).not.toContain('HTTP 401');
   });
 
@@ -87,3 +87,17 @@ describe('getIntegrationReadiness', () => {
     expect(partial?.missing).toContain('GOOGLE_ADS_REFRESH_TOKEN');
   });
 });
+  it('accepts a public business number plus WABA ID when the raw Phone Number ID is malformed', () => {
+    const configured = getIntegrationReadiness({
+      WHATSAPP_CLOUD_API_TOKEN: 'test-token',
+      WHATSAPP_PHONE_NUMBER_ID: '+91 73075 21100',
+      WHATSAPP_BUSINESS_ACCOUNT_ID: '1812934402958815',
+      WHATSAPP_BUSINESS_PHONE_NUMBER: '+917307521100',
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: 'verify-token',
+      WHATSAPP_META_APP_SECRET: 'app-secret',
+      WHATSAPP_AUTOREPLY_ENABLED: 'true'
+    }).find(item => item.id === 'whatsapp');
+    expect(configured?.state).toBe('manual_only');
+    expect(configured?.missing).not.toContain('WHATSAPP_PHONE_NUMBER_ID');
+  });
+
