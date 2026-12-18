@@ -193,6 +193,11 @@ export async function processWhatsAppInbound(input: {
   try {
     const text = cleanMessage(input.text);
     const command = text.toLowerCase();
+    const existingContact = await WhatsAppConversation.findOne({ waId: input.from }).select('routingStatus').lean();
+    if (existingContact?.routingStatus === 'PERSONAL') {
+      await finishInbound(input.id, 'SENT');
+      return 'ignored';
+    }
     const isControlCommand = STOP_WORDS.has(command) || START_WORDS.has(command);
     const routing = isControlCommand
       ? { route: 'CUSTOMER' as const, reason: 'customer_control_command' }
@@ -200,7 +205,18 @@ export async function processWhatsAppInbound(input: {
 
     // Personal contacts, marketing broadcasts and transactional notifications never enter
     // the AI/CRM lead path. No message content or phone number is written to logs.
-    if (routing.route === 'PERSONAL' || routing.route === 'PROMOTIONAL' || routing.route === 'SYSTEM') {
+    if (routing.route === 'PERSONAL') {
+      const personalConversation = await ensureConversation(input.from, input.phoneNumberId, input.profileName);
+      personalConversation.routingStatus = 'PERSONAL';
+      personalConversation.routingReason = 'personal_contact_allowlist';
+      personalConversation.reviewedAt = new Date();
+      personalConversation.stage = 'STOPPED';
+      personalConversation.nextFollowUpAt = undefined;
+      await personalConversation.save();
+      await finishInbound(input.id, 'SENT');
+      return 'ignored';
+    }
+    if (routing.route === 'PROMOTIONAL' || routing.route === 'SYSTEM') {
       console.info('[whatsapp-cloud] inbound message suppressed by routing policy', {
         route: routing.route,
         reason: routing.reason
@@ -211,6 +227,9 @@ export async function processWhatsAppInbound(input: {
 
     const conversation = await ensureConversation(input.from, input.phoneNumberId, input.profileName);
     const isNewInbound = conversation.lastInboundMessageId !== input.id;
+    const needsFirstThankYou = !conversation.welcomeMessageSentAt &&
+      !conversation.leadId &&
+      !(conversation.history ?? []).some(item => item.role === 'assistant');
 
     if (routing.route === 'INFO') {
       if (conversation.optedOut || conversation.stage === 'STOPPED' || conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
@@ -372,7 +391,16 @@ export async function processWhatsAppInbound(input: {
       crmPreferenceSummary ? 'WhatsApp trip preferences: ' + crmPreferenceSummary : 'WhatsApp trip preferences updated'
     );
     await conversation.save();
-    await deliver(conversation, input.from, answer.text);
+    const firstThankYou = needsFirstThankYou
+      ? (/[ऀ-ॿ]|\b(?:mujhe|hum|chahiye|jana|hai|hain|kijiye|bataiye)\b/i.test(text)
+        ? 'The Apex Voyager India se judne ke liye dhanyavaad! 😊'
+        : 'Thank you for contacting The Apex Voyager India! 😊')
+      : '';
+    await deliver(conversation, input.from, firstThankYou ? firstThankYou + '\n\n' + answer.text : answer.text);
+    if (firstThankYou) {
+      conversation.welcomeMessageSentAt = new Date();
+      await conversation.save();
+    }
     conversation.offeredPackages = answer.packages;
     conversation.stage = answer.handoff ? 'HANDOFF' : answer.packages.length ? 'OPTIONS_SENT' : 'DISCOVERY';
     if (answer.handoff) conversation.nextFollowUpAt = undefined;
