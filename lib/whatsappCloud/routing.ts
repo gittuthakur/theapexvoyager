@@ -26,6 +26,7 @@ export function isPersonalWhatsAppContact(
 const TRAVEL_CONTEXT = /\b(?:trip|travel|tour|holiday|vacation|journey|itinerary|destination|package|hotel|homestay|cab|taxi|trek|trekking|honeymoon|family vacation|ghoomna|ghumna|ghoomne|jana|jaana|sightseeing)\b/i;
 const KNOWN_DESTINATION = /\b(?:spiti|kinnaur|manali|shimla|himachal|kashmir|jibhi|tirthan|dalhousie|dharamshala|srinagar|gulmarg|pahalgam|uttarakhand|rishikesh|mussoorie|nainital)\b/i;
 const CUSTOMER_REQUEST = /\b(?:i(?:'m| am)? (?:looking|interested|planning|want|need)|we (?:are looking|want|need|plan)|please (?:suggest|share|send|help)|can you (?:suggest|share|help)|do you have|looking for|need details|plan my trip|book my|mujhe .{0,50}(?:chahiye|jana|ghoomna|ghoomne|ghumna|plan)|hum .{0,50}(?:travel|jana|ghoomna|ghoomne|ghumna|plan)|(?:main|mai|mein) .{0,80}(?:ghoomna|ghoomne|ghumna|jana|jaana|travel|visit|plan))\b/i;
+const TRAVEL_FOLLOW_UP_QUESTION = /\b(?:what(?:'s| is| are)? included|what does .{0,30} include|inclusions?|exclusions?|itinerary|day[- ]wise|how many days|duration|package details|package includes|hotel included|stay included|stay options|hotel category|pickup|pick up|drop(?:off)?|transport|cab|taxi|vehicle|route|sightseeing|activities|meal plan|breakfast|lunch|dinner|price|pricing|cost|fare|budget|advance|payment terms)\b/i;
 
 const SYSTEM_NOTIFICATION = [
   /\b(?:your )?(?:otp|one[- ]time password|verification code|login code)\b/i,
@@ -72,7 +73,8 @@ export function classifyWhatsAppInbound(
 
   const hasCustomerTravelIntent =
     (KNOWN_DESTINATION.test(text) && (CUSTOMER_REQUEST.test(text) || /\?/.test(text) || /\b(?:details|itinerary|duration|options)\b/i.test(text))) ||
-    (TRAVEL_CONTEXT.test(text) && CUSTOMER_REQUEST.test(text));
+    (TRAVEL_CONTEXT.test(text) && CUSTOMER_REQUEST.test(text)) ||
+    TRAVEL_FOLLOW_UP_QUESTION.test(text);
 
   if (SYSTEM_NOTIFICATION.some(pattern => pattern.test(text))) {
     return { route: 'SYSTEM', reason: 'transactional_or_security_notification' };
