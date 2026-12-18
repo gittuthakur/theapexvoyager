@@ -14,7 +14,11 @@ function pkg(overrides: Partial<TravelPackage> = {}): TravelPackage {
     category: 'Adventure',
     shortDescription: 'Published Spiti journey',
     highlights: ['Spiti Valley'],
-    itinerary: [],
+    itinerary: [
+      { day: 1, title: 'Shimla to Kalpa', description: 'Drive through the scenic Kinnaur valley.' },
+      { day: 2, title: 'Kalpa to Tabo', description: 'Visit the high-altitude villages and monastery.' },
+      { day: 3, title: 'Tabo to Kaza', description: 'Continue into the Spiti valley.' }
+    ],
     inclusions: [],
     exclusions: [],
     stayOptions: [],
@@ -41,6 +45,8 @@ describe('WhatsApp no-cost package discovery rules', () => {
     const answer = buildWhatsAppRuleAnswer(user('Spiti Valley', 'June 2027'), [pkg()]);
     expect(answer.packages.map(item => item.slug)).toEqual(['spiti-expedition']);
     expect(answer.text).toContain('Kinnaur Spiti Expedition');
+    expect(answer.text).toContain('Day-wise itinerary preview');
+    expect(answer.text).toContain('Day 1: Shimla to Kalpa');
     expect(answer.text).toContain('adults ki sankhya');
     expect(answer.text).not.toContain('destination');
     expect(answer.text).not.toContain('travel month aur year');
