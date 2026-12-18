@@ -57,7 +57,7 @@ export function isGroundedWhatsAppReply(
   const reply = candidate.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!reply || reply.length > 3500) return false;
   if (FORBIDDEN_CLAIMS.some(pattern => pattern.test(reply))) return false;
-  if (/\\bAI-powered travel assistant\\b/i.test(approvedReply) && !/\\b(?:AI|artificial intelligence)\\b/i.test(reply)) return false;
+  if (/\bAI-powered travel assistant\b/i.test(approvedReply) && !/\b(?:AI|artificial intelligence)\b/i.test(reply)) return false;
   if (!matchesExactly(approvedReply, reply, URL_PATTERN)) return false;
 
   const allowedNumbers = new Set((approvedReply.match(NUMBER_PATTERN) ?? []).map(value => value.replace(/,/g, '')));
