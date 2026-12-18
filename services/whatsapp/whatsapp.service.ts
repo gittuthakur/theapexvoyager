@@ -48,7 +48,7 @@ async function ensureConversation(waId: string, phoneNumberId: string, profileNa
   try {
     const result = await WhatsAppConversation.findOneAndUpdate(
       { waId },
-      { $setOnInsert: { waId, phoneNumberId, stage: 'DISCOVERY', history: [], offeredPackages: [], followUpStep: 0, optedOut: false }, ...(profileName ? { $set: { profileName } } : {}) },
+      { $setOnInsert: { waId, phoneNumberId, routingStatus: 'REVIEW', stage: 'DISCOVERY', history: [], offeredPackages: [], followUpStep: 0, optedOut: false }, ...(profileName ? { $set: { profileName } } : {}) },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
     if (result) return result;
