@@ -30,7 +30,7 @@ describe('WABA Phone Number ID resolution', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       data: [{ id: '1906385232743451', display_phone_number: '+91 99999 99999' }]
     }), { status: 200 }));
-    await expect(resolveWhatsAppPhoneNumberId(readWhatsAppCloudConfig(baseEnv), { fetchImpl: fetchMock as unknown as typeof fetch }))
+    await expect(resolveWhatsAppPhoneNumberId(readWhatsAppCloudConfig(baseEnv), { fetchImpl: fetchMock as unknown as typeof fetch, forceRefresh: true }))
       .rejects.toMatchObject({ code: 'PHONE_NUMBER_MISMATCH' });
   });
 
@@ -45,7 +45,7 @@ describe('WABA Phone Number ID resolution', () => {
 
   it('maps Meta token and permission failures without exposing provider content', async () => {
     const authFetch = vi.fn().mockResolvedValue(new Response('private token details', { status: 401 }));
-    await expect(resolveWhatsAppPhoneNumberId(readWhatsAppCloudConfig(baseEnv), { fetchImpl: authFetch as unknown as typeof fetch }))
+    await expect(resolveWhatsAppPhoneNumberId(readWhatsAppCloudConfig(baseEnv), { fetchImpl: authFetch as unknown as typeof fetch, forceRefresh: true }))
       .rejects.toMatchObject({ code: 'META_AUTH_REJECTED', httpStatus: 401 });
     const permissionFetch = vi.fn().mockResolvedValue(new Response('private permission details', { status: 403 }));
     await expect(resolveWhatsAppPhoneNumberId(readWhatsAppCloudConfig({ ...baseEnv, WHATSAPP_BUSINESS_ACCOUNT_ID: '1812934402958816' }), { fetchImpl: permissionFetch as unknown as typeof fetch }))
