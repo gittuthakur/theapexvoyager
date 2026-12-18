@@ -1,6 +1,6 @@
 import { isAssistantReady } from '@/lib/assistant/config';
 import { recordTokens, reserveRequest } from '@/lib/assistant/budget';
-import { OPENAI_CHAT_URL, MODEL_TIMEOUT_MS } from '@/lib/assistant/openai';
+import { MODEL_TIMEOUT_MS } from '@/lib/assistant/openai';
 import { redactContactDetails } from '@/lib/assistant/redact';
 import type { TravelPackage } from '@/types/package';
 import { APEX_AGENT_DOMAIN_CONTEXT } from '@/lib/leadAgent/knowledge';
@@ -24,7 +24,10 @@ export interface WhatsAppReplyContext {
   }>;
 }
 
-const RESPONSE_SCHEMA = {
+const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
+
+const RESPONSE_FORMAT = {
+  type: 'json_schema',
   name: 'whatsapp_customer_reply',
   strict: true,
   schema: {
@@ -196,42 +199,47 @@ export async function naturalizeWhatsAppReply(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
   try {
-    const response = await fetchImpl(OPENAI_CHAT_URL, {
+    const response = await fetchImpl(OPENAI_RESPONSES_URL, {
       method: 'POST',
       redirect: 'error',
       signal: controller.signal,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + config.apiKey },
       body: JSON.stringify({
         model: config.model,
-        messages: [
-          {
-            role: 'system',
-            content: WHATSAPP_CONVERSATION_SYSTEM_PROMPT + '\n\nVERIFIED COMPANY OPERATING CONTEXT:\n' + APEX_AGENT_DOMAIN_CONTEXT
-          },
-          {
-            role: 'user',
-            content: JSON.stringify({
-              latestCustomerMessage: [...recentConversation].reverse().find(item => item.role === 'user')?.content ?? '',
-              recentConversation,
-              activeTrip: context,
-              publishedPackages,
-              serverApprovedFallback: approvedReply
-            })
-          }
-        ],
-        response_format: { type: 'json_schema', json_schema: RESPONSE_SCHEMA },
-        max_completion_tokens: 600,
-        reasoning_effort: config.reasoningEffort
+        instructions: WHATSAPP_CONVERSATION_SYSTEM_PROMPT + '\n\nVERIFIED COMPANY OPERATING CONTEXT:\n' + APEX_AGENT_DOMAIN_CONTEXT,
+        input: JSON.stringify({
+          latestCustomerMessage: [...recentConversation].reverse().find(item => item.role === 'user')?.content ?? '',
+          recentConversation,
+          activeTrip: context,
+          publishedPackages,
+          serverApprovedFallback: approvedReply
+        }),
+        text: { format: RESPONSE_FORMAT },
+        max_output_tokens: 600,
+        reasoning: { effort: config.reasoningEffort },
+        store: false
       })
     });
     if (!response.ok) return approvedReply;
     const data = await response.json() as {
-      choices?: { message?: { content?: unknown; refusal?: unknown } }[];
+      status?: unknown;
+      output?: Array<{
+        type?: unknown;
+        content?: Array<{ type?: unknown; text?: unknown; refusal?: unknown }>;
+      }>;
       usage?: { total_tokens?: unknown };
     };
-    const message = data.choices?.[0]?.message;
-    if (message?.refusal || typeof message?.content !== 'string') return approvedReply;
-    const reply = parseReply(message.content);
+    if (data.status && data.status !== 'completed') return approvedReply;
+    let content: string | undefined;
+    for (const item of data.output ?? []) {
+      if (item.type !== 'message') continue;
+      for (const part of item.content ?? []) {
+        if (part.refusal || part.type === 'refusal') return approvedReply;
+        if (part.type === 'output_text' && typeof part.text === 'string') content = part.text;
+      }
+    }
+    if (!content) return approvedReply;
+    const reply = parseReply(content);
     if (!reply || !isGroundedWhatsAppReply(reply, approvedReply, packages, context)) return approvedReply;
 
     const tokens = typeof data.usage?.total_tokens === 'number' && Number.isFinite(data.usage.total_tokens)
