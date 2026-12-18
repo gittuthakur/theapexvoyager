@@ -3,7 +3,11 @@
 ## Current behaviour
 
 - Meta WhatsApp Cloud webhook: `/api/webhooks/whatsapp`, with GET verification and HMAC SHA-256 request-signature validation.
-- Incoming conversations create/update a canonical CRM lead with source `whatsapp`.
+- Clear travel enquiries create/update a canonical CRM lead with source `whatsapp`.
+- Owner/personal contacts are suppressed from AI and CRM through the server-side `WHATSAPP_PERSONAL_CONTACTS` allowlist (comma, semicolon or newline separated; international digits, e.g. `919876543210`).
+- High-confidence OTP, bank/UPI, delivery and non-travel advertising/promotional messages are acknowledged to Meta but receive no auto-reply, do not create a CRM lead and do not consume model budget.
+- Bare greetings and unclear non-travel messages are held in the Owner AI Agent Control Room under **WhatsApp messages for owner review**. They receive no auto-reply and create no CRM lead until the owner approves them as a customer or dismisses them.
+- A customer enquiry with explicit travel intent can proceed normally. A personal allowlist entry always overrides content classification.
 - Deterministic business rules remain the source of truth: they collect destination and travel month/year, preserve known adults/children and other details from recent chat history, and search the published Journey catalogue in MongoDB. Published options can be shown before all party details are complete; only the next missing detail is requested before final supplier quotation.
 - An optional, budget-limited OpenAI language layer can rewrite the approved reply in a natural, concise style that matches the customer's language. It receives redacted recent chat history and the deterministic server-approved answer. It must preserve package names, durations, itinerary preview titles and exact journey links; replies that add facts/numbers/links or remove required package details are discarded in favour of the deterministic answer.
 - The language layer is OFF unless `WHATSAPP_AI_MODE=on`, `OPENAI_API_KEY` and `AI_ASSISTANT_DAILY_REQUEST_LIMIT` are present. The daily request/token usage is tracked by the shared assistant budget. If disabled, the budget is exhausted or the model fails, the WhatsApp conversation continues with the deterministic zero-model-call fallback.
@@ -24,6 +28,7 @@ The following must be present in the environment serving the webhook:
 - `WHATSAPP_META_APP_SECRET` (or the existing `META_APP_SECRET`): used to validate Meta's webhook signature.
 - `WHATSAPP_WEBHOOK_VERIFY_TOKEN`: long random value also entered in the Meta callback configuration.
 - `WHATSAPP_AUTOREPLY_ENABLED=true`: the explicit outbound/reply feature switch. Keep false until credentials and the whole test are verified.
+- `WHATSAPP_PERSONAL_CONTACTS`: optional owner-managed personal-contact allowlist, separated by commas, semicolons or newlines. Store international phone numbers as digits with country code (no spaces or punctuation); never paste these numbers into chat or logs. Add/remove entries in Vercel when personal contacts change.
 - `MONGODB_URI`: connection to the correct database.
 - `CRON_SECRET`: protects the follow-up scheduler endpoint.
 
