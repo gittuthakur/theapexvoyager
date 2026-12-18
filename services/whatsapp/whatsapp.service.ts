@@ -234,9 +234,10 @@ export async function processWhatsAppInbound(input: {
 
     if (routing.route === 'CUSTOMER') {
       const wasOwnerReview = conversation.routingStatus === 'REVIEW';
+      const wasDismissed = conversation.routingStatus === 'DISMISSED';
       conversation.routingStatus = 'CUSTOMER';
       conversation.routingReason = routing.reason;
-      if (wasOwnerReview && conversation.stage === 'HANDOFF' && !conversation.leadId) {
+      if (!conversation.leadId && (wasOwnerReview && conversation.stage === 'HANDOFF' || wasDismissed && conversation.stage === 'STOPPED' && !conversation.optedOut)) {
         conversation.stage = 'DISCOVERY';
       }
     }
