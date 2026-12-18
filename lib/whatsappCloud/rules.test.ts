@@ -70,7 +70,7 @@ describe('WhatsApp no-cost package discovery rules', () => {
     expect(answer.handoff).toBe(false);
     expect(answer.packages).toEqual([]);
     expect(answer.text).toContain('destination');
-    expect(answer.text).toContain('kis month aur year mein travel karna chahte hain');
+    expect(answer.text).toContain('travel month aur year bata dein');
     expect(answer.text).not.toContain('adults aur kitne children');
   });
 
@@ -130,7 +130,7 @@ describe('WhatsApp no-cost package discovery rules', () => {
     expect(answer.preferences.monthYear).toBeUndefined();
     expect(answer.preferences.adults).toBeUndefined();
     expect(answer.packages).toEqual([]);
-    expect(answer.text).toContain('travel month aur year');
+    expect(answer.text).toContain('kis month aur year mein travel karna chahte hain');
     expect(answer.text).not.toContain('Spiti');
     expect(answer.text).not.toContain('June 2027');
     expect(answer.text).not.toContain('2 adults');
