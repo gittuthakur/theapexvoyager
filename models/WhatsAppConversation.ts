@@ -50,7 +50,7 @@ const ConversationSchema = new Schema<WhatsAppConversationDocument>({
   phoneNumberId: { type: String, required: true, maxlength: 80 },
   profileName: { type: String, maxlength: 200 },
   leadId: { type: String, maxlength: 40 },
-  routingStatus: { type: String, enum: ['CUSTOMER', 'REVIEW', 'DISMISSED'], default: 'CUSTOMER', required: true },
+  routingStatus: { type: String, enum: ['CUSTOMER', 'REVIEW', 'DISMISSED'], default: 'REVIEW', required: true },
   routingReason: { type: String, maxlength: 80 },
   reviewedAt: { type: Date },
   stage: { type: String, enum: ['DISCOVERY', 'OPTIONS_SENT', 'PACKAGE_SELECTED', 'HANDOFF', 'STOPPED'], default: 'DISCOVERY', required: true },
