@@ -65,6 +65,31 @@ describe('WhatsApp grounded natural reply guard', () => {
     expect(isGroundedWhatsAppReply('Package ₹25,000 mein available hai.', approved, [spiti])).toBe(false);
   });
 
+  it('removes price and availability wording embedded in package prose before it reaches the model', () => {
+    const riskyPackage = {
+      ...spiti,
+      shortDescription: 'Luxury route with price INR 25,000 per person and rooms available now.',
+      highlights: ['Best price', 'Monastery visit'],
+      itinerary: [
+        { day: 1, title: 'Arrival', description: 'Hotel package costs ₹25,000.' }
+      ],
+      inclusions: ['Breakfast', 'Discount coupon included'],
+      importantNotes: ['Availability is guaranteed']
+    } as TravelPackage;
+    const context = buildWhatsAppModelContext(
+      [{ role: 'user', content: 'Tell me about Spiti.' }],
+      'I can share the package details.',
+      [riskyPackage]
+    );
+    const serialized = JSON.stringify(context);
+    expect(serialized).not.toContain('25,000');
+    expect(serialized).not.toContain('available now');
+    expect(serialized).not.toContain('Discount coupon');
+    expect(serialized).not.toContain('Availability is guaranteed');
+    expect(serialized).toContain('Monastery visit');
+    expect(serialized).toContain('Breakfast');
+  });
+
   it('builds a model context from active conversation and published facts without exposing package prices', () => {
     const context = buildWhatsAppModelContext(
       [{ role: 'user', content: 'Spiti Valley June 2027 for 2 adults' }],
