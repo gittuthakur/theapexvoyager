@@ -162,7 +162,7 @@ export function buildWhatsAppRuleAnswer(
   ];
   matches.forEach((pkg, index) => {
     const dayPreview = (pkg.itinerary ?? []).slice(0, 3).map(day =>
-      'Day ' + day.day + ': ' + day.title + (day.description ? ' — ' + day.description.replace(/\\s+/g, ' ').trim().slice(0, 140) : '')
+      'Day ' + day.day + ': ' + day.title + (day.description ? ' — ' + day.description.replace(/\s+/g, ' ').trim().slice(0, 140) : '')
     );
     lines.push('', (index + 1) + '. ' + pkg.name, pkg.destination + ' · ' + pkg.duration);
     if (dayPreview.length) {
