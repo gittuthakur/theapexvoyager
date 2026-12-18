@@ -89,10 +89,16 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ received: true, processed: 0, disabled: true }, { headers: NO_STORE });
   }
-  const matchingMessages = messages.filter((message) => message.phoneNumberId === config.phoneNumberId);
+  // If a numeric Phone Number ID is saved, pre-filter on it. When it is absent
+  // or malformed, processWhatsAppInbound resolves the real ID from the WABA list
+  // and verifies each webhook event before any CRM write or reply.
+  const matchingMessages = config.phoneNumberId
+    ? messages.filter((message) => message.phoneNumberId === config.phoneNumberId)
+    : messages;
   console.info('[whatsapp-cloud] inbound webhook batch', {
     extractedMessages: messages.length,
-    matchingPhoneNumber: matchingMessages.length,
+    prefilteredMessages: matchingMessages.length,
+    phoneNumberIdMode: config.phoneNumberId ? 'configured' : 'waba-resolved',
     requestId
   });
   if (messages.length > 0 && matchingMessages.length === 0) {

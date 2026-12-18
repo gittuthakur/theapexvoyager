@@ -1,6 +1,7 @@
 import { connectDB } from '@/lib/mongodb';
 import { readWhatsAppCloudConfig, isWhatsAppSendingReady } from '@/lib/whatsappCloud/config';
 import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
+import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from '@/lib/whatsappCloud/phoneNumber';
 import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
 import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { sanitizeStoredWhatsAppReferral } from '@/lib/metaWhatsAppReferral';
@@ -175,7 +176,16 @@ export async function processWhatsAppInbound(input: {
 }): Promise<'processed' | 'duplicate' | 'ignored'> {
   if (!input.id || !/^\d{7,15}$/.test(input.from)) return 'ignored';
   const config = readWhatsAppCloudConfig();
-  if (!isWhatsAppSendingReady(config) || input.phoneNumberId !== config.phoneNumberId) return 'ignored';
+  if (!isWhatsAppSendingReady(config)) return 'ignored';
+  let expectedPhoneNumberId: string;
+  try {
+    expectedPhoneNumberId = await resolveWhatsAppPhoneNumberId(config);
+  } catch (error) {
+    const code = error instanceof WhatsAppPhoneNumberResolutionError ? error.code : 'UNKNOWN';
+    console.error('[whatsapp-cloud] inbound phone-number verification failed', { code });
+    return 'ignored';
+  }
+  if (input.phoneNumberId !== expectedPhoneNumberId) return 'ignored';
   if (!(await claimInbound(input.id))) return 'duplicate';
 
   try {

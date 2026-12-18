@@ -21,11 +21,15 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
   const emailKeys = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'];
   const emailMissing = missing(emailKeys);
 
-  // Match the deployed WhatsApp Cloud integration's actual variable names.
-  // A present token is not proof that Meta accepts it; runtime delivery must still be tested.
-  const whatsappKeys = ['WHATSAPP_CLOUD_API_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN'];
+  // Phone Number ID may be resolved safely from the WABA phone list when the
+  // numeric ID setting is absent/invalid, using the configured public display number.
+  const hasValidPhoneId = /^\d{5,30}$/.test(env.WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '');
+  const hasWabaPhoneTarget = /^\d{5,30}$/.test(env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim() ?? '')
+    && /^\+?\d{7,15}$/.test(env.WHATSAPP_BUSINESS_PHONE_NUMBER?.trim() ?? '');
+  const whatsappKeys = ['WHATSAPP_CLOUD_API_TOKEN', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN'];
   const whatsappMissing = [
     ...missing(whatsappKeys),
+    ...(!hasValidPhoneId && !hasWabaPhoneTarget ? ['WHATSAPP_PHONE_NUMBER_ID or WHATSAPP_BUSINESS_ACCOUNT_ID + WHATSAPP_BUSINESS_PHONE_NUMBER'] : []),
     ...(!has('WHATSAPP_META_APP_SECRET') && !has('META_APP_SECRET') ? ['WHATSAPP_META_APP_SECRET (or META_APP_SECRET)'] : []),
     ...(env.WHATSAPP_AUTOREPLY_ENABLED === 'true' ? [] : ['WHATSAPP_AUTOREPLY_ENABLED=true'])
   ];
@@ -75,10 +79,10 @@ export function getIntegrationReadiness(env: Record<string, string | undefined> 
       name: 'WhatsApp Business messaging',
       state: whatsappMissing.length === 0 ? 'manual_only' : 'needs_configuration',
       summary: whatsappMissing.length === 0
-        ? 'WhatsApp Cloud settings are saved, but their formats and current Meta acceptance have not yet been confirmed. Use the owner-only diagnostics below; they reveal field status only and never expose token values.'
+        ? 'WhatsApp Cloud settings are saved. If the numeric Phone Number ID is missing or malformed, the server resolves it from the WABA phone list using the public business number. Meta acceptance still needs a live read-only check.'
         : 'WhatsApp Cloud API settings are incomplete in this deployment. Meta Lead Ads Page tokens are not interchangeable with WhatsApp Cloud API tokens.',
       missing: whatsappMissing,
-      nextStep: 'Run the read-only connection check for Meta token acceptance, then use the guarded WABA subscription action. A successful subscription still requires a fresh owner-approved WhatsApp test message to confirm webhook delivery and auto-reply.'
+      nextStep: 'Run the read-only Meta connection check, then use the guarded WABA subscription action. The numeric Phone Number ID is resolved server-side from the WABA and matched against the public business number. A fresh owner-approved message is still needed to confirm delivery and auto-reply.'
     },
     {
       id: 'quotations',

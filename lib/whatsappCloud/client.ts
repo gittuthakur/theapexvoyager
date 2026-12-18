@@ -1,4 +1,5 @@
 import type { WhatsAppCloudConfig } from '@/lib/whatsappCloud/config';
+import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from '@/lib/whatsappCloud/phoneNumber';
 
 export async function sendWhatsAppText(
   config: WhatsAppCloudConfig,
@@ -6,14 +7,25 @@ export async function sendWhatsAppText(
   body: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<void> {
-  if (!config.accessToken || !config.phoneNumberId) throw new Error('WHATSAPP_NOT_CONFIGURED');
+  if (!config.accessToken) throw new Error('WHATSAPP_NOT_CONFIGURED');
   if (!/^\d{7,15}$/.test(to)) throw new Error('WHATSAPP_RECIPIENT_INVALID');
   const text = body.trim().slice(0, 4096);
   if (!text) return;
+
+  let phoneNumberId: string;
+  try {
+    phoneNumberId = await resolveWhatsAppPhoneNumberId(config, { fetchImpl });
+  } catch (error) {
+    const code = error instanceof WhatsAppPhoneNumberResolutionError ? error.code : 'UNKNOWN';
+    const httpStatus = error instanceof WhatsAppPhoneNumberResolutionError ? error.httpStatus : undefined;
+    console.error('[whatsapp-cloud] phone-number ID resolution failed', { code, httpStatus });
+    throw new Error('WHATSAPP_PHONE_ID_RESOLUTION_FAILED');
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12_000);
   try {
-    const response = await fetchImpl('https://graph.facebook.com/' + config.graphVersion + '/' + config.phoneNumberId + '/messages', {
+    const response = await fetchImpl('https://graph.facebook.com/' + config.graphVersion + '/' + phoneNumberId + '/messages', {
       method: 'POST',
       redirect: 'error',
       signal: controller.signal,
