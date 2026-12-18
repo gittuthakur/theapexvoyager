@@ -1,28 +1,49 @@
 import { isWhatsAppSendingReady, readWhatsAppCloudConfig } from '@/lib/whatsappCloud/config';
+import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from '@/lib/whatsappCloud/phoneNumber';
+
+function resolutionFailure(error: unknown, action: 'lookup' | 'subscription') {
+  if (error instanceof WhatsAppPhoneNumberResolutionError) {
+    if (error.code === 'META_AUTH_REJECTED') return { ok: false as const, code: 'META_AUTH_REJECTED' as const, httpStatus: 401, message: 'Meta rejected the saved WhatsApp Cloud API token (HTTP 401). No WhatsApp message was sent.' };
+    if (error.code === 'META_PERMISSION_REJECTED') return { ok: false as const, code: 'META_PERMISSION_REJECTED' as const, httpStatus: 403, message: 'Meta denied access to the Messaging Account phone-number list. The System User token needs WhatsApp Business Management and Messaging permissions. No WhatsApp message was sent.' };
+    if (error.code === 'PHONE_NUMBER_MISMATCH') return { ok: false as const, code: 'PHONE_NUMBER_MISMATCH' as const, httpStatus: error.httpStatus, message: 'Meta did not return exactly one phone number matching the configured Apex business number, or the saved Phone Number ID points to a different number. No subscription change or WhatsApp message was made.' };
+    if (error.code === 'NOT_CONFIGURED') return { ok: false as const, code: 'NOT_CONFIGURED' as const, message: 'WhatsApp token, WABA ID, or business display number is missing or invalid. No request was sent to Meta.' };
+    if (error.code === 'META_API_REJECTED') return { ok: false as const, code: 'META_API_REJECTED' as const, httpStatus: error.httpStatus, message: 'Meta rejected the WABA phone-number lookup. No WhatsApp message was sent.' };
+    if (error.code === 'INVALID_RESPONSE') return { ok: false as const, code: 'INVALID_RESPONSE' as const, httpStatus: error.httpStatus, message: 'Meta returned an unexpected phone-number list. No WhatsApp message was sent.' };
+  }
+  return { ok: false as const, code: 'NETWORK_ERROR' as const, message: action === 'subscription' ? 'Meta could not be reached to verify the phone number. No subscription change was made.' : 'Meta could not be reached for the read-only phone-number check. No WhatsApp message was sent.' };
+}
 
 export interface WhatsAppConnectionCheck {
   ok: boolean;
-  code: 'CONNECTED' | 'NOT_CONFIGURED' | 'META_AUTH_REJECTED' | 'META_PERMISSION_REJECTED' | 'META_API_REJECTED' | 'NETWORK_ERROR' | 'INVALID_RESPONSE';
+  code: 'CONNECTED' | 'NOT_CONFIGURED' | 'META_AUTH_REJECTED' | 'META_PERMISSION_REJECTED' | 'META_API_REJECTED' | 'NETWORK_ERROR' | 'INVALID_RESPONSE' | 'PHONE_NUMBER_MISMATCH';
   httpStatus?: number;
   message: string;
   phoneNumberId?: string;
 }
 
-/** Read-only Meta Graph API phone-number lookup. It never sends a WhatsApp message or returns credentials. */
+/** Read-only Meta Graph API lookup. Resolves the Phone Number ID from the WABA display number when the saved ID is malformed. */
 export async function checkWhatsAppCloudConnection(options: { env?: Readonly<Record<string, string | undefined>>; fetchImpl?: typeof fetch } = {}): Promise<WhatsAppConnectionCheck> {
   const config = readWhatsAppCloudConfig(options.env);
   if (!isWhatsAppSendingReady(config)) return { ok: false, code: 'NOT_CONFIGURED', message: 'WhatsApp Cloud settings are incomplete or auto-replies are disabled in this environment.' };
+
+  let phoneNumberId: string;
+  try {
+    phoneNumberId = await resolveWhatsAppPhoneNumberId(config, { fetchImpl: options.fetchImpl, forceRefresh: true });
+  } catch (error) {
+    return resolutionFailure(error, 'lookup');
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10_000);
   try {
-    const url = `https://graph.facebook.com/${config.graphVersion}/${config.phoneNumberId}?fields=id`;
-    const response = await (options.fetchImpl ?? fetch)(url, { method: 'GET', redirect: 'error', signal: controller.signal, headers: { Authorization: `Bearer ${config.accessToken}` } });
-    if (response.status === 401) return { ok: false, code: 'META_AUTH_REJECTED', httpStatus: 401, message: 'Meta rejected the WhatsApp Cloud API token (HTTP 401). Generate a valid token in Meta Business settings, update WHATSAPP_CLOUD_API_TOKEN in Vercel, and run this check again.' };
-    if (response.status === 403) return { ok: false, code: 'META_PERMISSION_REJECTED', httpStatus: 403, message: 'Meta denied access to this phone number. Check the WhatsApp Business account and token permissions.' };
-    if (!response.ok) return { ok: false, code: 'META_API_REJECTED', httpStatus: response.status, message: `Meta phone-number lookup failed (HTTP ${response.status}). Check the phone-number ID and WhatsApp Cloud API permissions.` };
+    const url = 'https://graph.facebook.com/' + config.graphVersion + '/' + phoneNumberId + '?fields=id';
+    const response = await (options.fetchImpl ?? fetch)(url, { method: 'GET', redirect: 'error', signal: controller.signal, headers: { Authorization: 'Bearer ' + config.accessToken } });
+    if (response.status === 401) return { ok: false, code: 'META_AUTH_REJECTED', httpStatus: 401, message: 'Meta rejected the WhatsApp Cloud API token (HTTP 401). No message was sent.' };
+    if (response.status === 403) return { ok: false, code: 'META_PERMISSION_REJECTED', httpStatus: 403, message: 'Meta denied access to the resolved phone number. Check WhatsApp Business Management and Messaging permissions.' };
+    if (!response.ok) return { ok: false, code: 'META_API_REJECTED', httpStatus: response.status, message: 'Meta phone-number lookup failed (HTTP ' + response.status + '). No message was sent.' };
     const body = await response.json().catch(() => null) as { id?: unknown } | null;
-    if (!body || body.id !== config.phoneNumberId) return { ok: false, code: 'INVALID_RESPONSE', httpStatus: response.status, message: 'Meta returned an unexpected phone-number identity. No message was sent.' };
-    return { ok: true, code: 'CONNECTED', httpStatus: response.status, phoneNumberId: config.phoneNumberId, message: 'Meta accepted the read-only phone-number lookup. No message was sent. An owner-approved test message is still needed to verify outbound messaging permission.' };
+    if (!body || body.id !== phoneNumberId) return { ok: false, code: 'INVALID_RESPONSE', httpStatus: response.status, message: 'Meta returned an unexpected phone-number identity. No message was sent.' };
+    return { ok: true, code: 'CONNECTED', httpStatus: response.status, phoneNumberId, message: 'Meta accepted the resolved Phone Number ID for the Apex business number. Read-only check complete; no message was sent.' };
   } catch {
     return { ok: false, code: 'NETWORK_ERROR', message: controller.signal.aborted ? 'Meta connection check timed out. No message was sent.' : 'Meta connection check could not reach Graph API. No message was sent.' };
   } finally { clearTimeout(timer); }
@@ -33,14 +54,20 @@ export interface WhatsAppWabaSubscriptionResult {
   code: 'SUBSCRIBED' | 'NOT_CONFIGURED' | 'INVALID_CONFIGURATION' | 'PHONE_NUMBER_MISMATCH' | 'META_AUTH_REJECTED' | 'META_PERMISSION_REJECTED' | 'META_API_REJECTED' | 'SUBSCRIPTION_REJECTED' | 'NETWORK_ERROR' | 'INVALID_RESPONSE';
   httpStatus?: number;
   message: string;
-  configFields?: { accessToken: 'missing' | 'invalid_format' | 'valid_format'; phoneNumberId: 'missing' | 'invalid_format' | 'valid_format'; wabaId: 'missing' | 'invalid_format' | 'valid_format' };
+  phoneNumberId?: string;
+  configFields?: {
+    accessToken: 'missing' | 'invalid_format' | 'valid_format';
+    phoneNumberId: 'missing' | 'invalid_format' | 'valid_format' | 'resolved_from_waba';
+    wabaId: 'missing' | 'invalid_format' | 'valid_format';
+    businessPhoneNumber: 'missing' | 'invalid_format' | 'valid_format';
+  };
 }
 
 /**
- * Owner-triggered WABA webhook subscription. It first proves that the configured
- * production Phone Number ID belongs to the selected Messaging Account/WABA.
- * Only then does it subscribe the app associated with the server-side Cloud API
- * token. It never sends a customer message and never returns credentials.
+ * Owner-triggered WABA webhook subscription. It resolves the real Phone Number ID
+ * by matching the configured public business number against Meta's WABA phone list,
+ * verifies any saved numeric ID agrees, then subscribes the app. No customer message
+ * is sent and no credential value is returned.
  */
 export async function subscribeWhatsAppWebhookApp(options: {
   env?: Readonly<Record<string, string | undefined>>;
@@ -51,83 +78,77 @@ export async function subscribeWhatsAppWebhookApp(options: {
   const rawToken = env.WHATSAPP_CLOUD_API_TOKEN?.trim() ?? '';
   const rawPhoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '';
   const rawWabaId = env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim() ?? '';
-  const wabaId = rawWabaId;
+  const rawBusinessNumber = env.WHATSAPP_BUSINESS_PHONE_NUMBER?.trim() ?? '';
+
+  const accessTokenState = !rawToken ? 'missing' as const : config.accessToken ? 'valid_format' as const : 'invalid_format' as const;
+  const wabaIdState = !rawWabaId ? 'missing' as const : config.businessAccountId ? 'valid_format' as const : 'invalid_format' as const;
+  const businessPhoneState = !rawBusinessNumber ? 'missing' as const : config.businessPhoneNumber ? 'valid_format' as const : 'invalid_format' as const;
+  const phoneIdState = config.phoneNumberId
+    ? 'valid_format' as const
+    : config.businessAccountId && config.businessPhoneNumber
+      ? 'resolved_from_waba' as const
+      : !rawPhoneNumberId && !rawBusinessNumber ? 'missing' as const : 'invalid_format' as const;
+
   const configFields = {
-    accessToken: !rawToken ? 'missing' as const : config.accessToken ? 'valid_format' as const : 'invalid_format' as const,
-    phoneNumberId: !rawPhoneNumberId ? 'missing' as const : config.phoneNumberId ? 'valid_format' as const : 'invalid_format' as const,
-    wabaId: !rawWabaId ? 'missing' as const : /^\d{5,30}$/.test(rawWabaId) ? 'valid_format' as const : 'invalid_format' as const
+    accessToken: accessTokenState,
+    phoneNumberId: phoneIdState,
+    wabaId: wabaIdState,
+    businessPhoneNumber: businessPhoneState
   };
-  const invalidFields = Object.entries(configFields)
-    .filter(([, state]) => state !== 'valid_format')
-    .map(([key, state]) => {
-      const label = key === 'accessToken' ? 'WHATSAPP_CLOUD_API_TOKEN' : key === 'phoneNumberId' ? 'WHATSAPP_PHONE_NUMBER_ID' : 'WHATSAPP_BUSINESS_ACCOUNT_ID';
-      return label + (state === 'missing' ? ' is missing' : ' is present but has an invalid format');
-    });
+
+  const invalidFields: string[] = [];
+  if (accessTokenState !== 'valid_format') invalidFields.push('WHATSAPP_CLOUD_API_TOKEN ' + (accessTokenState === 'missing' ? 'is missing' : 'has an invalid format'));
+  if (phoneIdState !== 'valid_format' && phoneIdState !== 'resolved_from_waba') invalidFields.push('WHATSAPP_PHONE_NUMBER_ID or WHATSAPP_BUSINESS_PHONE_NUMBER is missing or invalid');
+  if (wabaIdState !== 'valid_format') invalidFields.push('WHATSAPP_BUSINESS_ACCOUNT_ID ' + (wabaIdState === 'missing' ? 'is missing' : 'has an invalid format'));
+  if (configFields.businessPhoneNumber === 'invalid_format' || (phoneIdState === 'resolved_from_waba' && businessPhoneState !== 'valid_format')) invalidFields.push('WHATSAPP_BUSINESS_PHONE_NUMBER has an invalid format');
+
   if (invalidFields.length > 0) {
     return {
       ok: false,
       code: 'INVALID_CONFIGURATION',
       configFields,
-      message: 'Production WhatsApp configuration preflight failed: ' + invalidFields.join('; ') + '. No request was sent to Meta. Secret values are not displayed.'
+      message: invalidFields.join('; ') + '. No request was sent to Meta. Secret values are not displayed.'
     };
   }
 
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const base = 'https://graph.facebook.com/' + config.graphVersion + '/';
-  const call = async (url: string, method: 'GET' | 'POST') => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10_000);
-    try {
-      const response = await fetchImpl(url, {
-        method,
-        redirect: 'error',
-        cache: 'no-store',
-        signal: controller.signal,
-        headers: { Authorization: 'Bearer ' + config.accessToken }
-      });
-      const body = await response.json().catch(() => ({})) as Record<string, unknown>;
-      return { ok: response.ok, status: response.status, body };
-    } catch {
-      return { ok: false, status: 0, body: {} as Record<string, unknown> };
-    } finally {
-      clearTimeout(timer);
+  let phoneNumberId: string;
+  try {
+    phoneNumberId = await resolveWhatsAppPhoneNumberId(config, { fetchImpl: options.fetchImpl, forceRefresh: true });
+  } catch (error) {
+    const failure = resolutionFailure(error, 'subscription');
+    return { ...failure, code: failure.code === 'CONNECTED' ? 'INVALID_RESPONSE' : failure.code } as WhatsAppWabaSubscriptionResult;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const response = await (options.fetchImpl ?? fetch)('https://graph.facebook.com/' + config.graphVersion + '/' + config.businessAccountId + '/subscribed_apps', {
+      method: 'POST',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: controller.signal,
+      headers: { Authorization: 'Bearer ' + config.accessToken }
+    });
+    const body = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (!response.ok) {
+      if (response.status === 401) return { ok: false, code: 'META_AUTH_REJECTED', httpStatus: 401, phoneNumberId, message: 'Meta rejected the configured WhatsApp Cloud API token during app subscription. No subscription was confirmed.' };
+      if (response.status === 403) return { ok: false, code: 'META_PERMISSION_REJECTED', httpStatus: 403, phoneNumberId, message: 'Meta denied the app subscription. The System User token needs WhatsApp Business Management permission for this Messaging Account/WABA.' };
+      return { ok: false, code: 'SUBSCRIPTION_REJECTED', httpStatus: response.status, phoneNumberId, message: 'Meta rejected the WABA app-subscription request (HTTP ' + response.status + ').' };
     }
-  };
 
-  const phoneNumbers = await call(base + wabaId + '/phone_numbers?fields=id', 'GET');
-  if (!phoneNumbers.ok) {
-    if (phoneNumbers.status === 401) return { ok: false, code: 'META_AUTH_REJECTED', httpStatus: 401, message: 'Meta rejected the configured WhatsApp Cloud API token. No subscription change was made.' };
-    if (phoneNumbers.status === 403) return { ok: false, code: 'META_PERMISSION_REJECTED', httpStatus: 403, message: 'Meta denied access to this Messaging Account/WABA. Check the System User WhatsApp Business Management permission. No subscription change was made.' };
-    if (phoneNumbers.status === 0) return { ok: false, code: 'NETWORK_ERROR', message: 'The Meta phone-number ownership check could not reach Graph API. No subscription change was made.' };
-    return { ok: false, code: 'META_API_REJECTED', httpStatus: phoneNumbers.status, message: 'Meta rejected the phone-number ownership check. No subscription change was made.' };
+    if (!(body.success === true || body.success === 'true')) {
+      return { ok: false, code: 'INVALID_RESPONSE', httpStatus: response.status, phoneNumberId, message: 'Meta did not return its expected success confirmation for the app subscription.' };
+    }
+    return {
+      ok: true,
+      code: 'SUBSCRIBED',
+      httpStatus: response.status,
+      phoneNumberId,
+      message: 'Meta accepted the webhook app subscription for the verified Apex business number. No WhatsApp message was sent. Send one fresh personal WhatsApp message to confirm webhook delivery.'
+    };
+  } catch {
+    return { ok: false, code: 'NETWORK_ERROR', phoneNumberId, message: controller.signal.aborted ? 'Meta app-subscription request timed out. Check the WABA subscription before retrying.' : 'Meta app-subscription request could not reach Graph API. Check the WABA subscription before retrying.' };
+  } finally {
+    clearTimeout(timer);
   }
-
-  if (!Array.isArray(phoneNumbers.body.data)) {
-    return { ok: false, code: 'INVALID_RESPONSE', httpStatus: phoneNumbers.status, message: 'Meta returned an unexpected phone-number list. No subscription change was made.' };
-  }
-  const phoneBelongsToWaba = phoneNumbers.body.data.some((item) =>
-    Boolean(item) && typeof item === 'object' && String((item as Record<string, unknown>).id ?? '') === config.phoneNumberId
-  );
-  if (!phoneBelongsToWaba) {
-    return { ok: false, code: 'PHONE_NUMBER_MISMATCH', httpStatus: phoneNumbers.status, message: 'The configured Production Phone Number ID is not listed under this Messaging Account/WABA. No subscription change was made.' };
-  }
-
-  const subscription = await call(base + wabaId + '/subscribed_apps', 'POST');
-  if (!subscription.ok) {
-    if (subscription.status === 401) return { ok: false, code: 'META_AUTH_REJECTED', httpStatus: 401, message: 'Meta rejected the configured WhatsApp Cloud API token during app subscription. No subscription change was confirmed.' };
-    if (subscription.status === 403) return { ok: false, code: 'META_PERMISSION_REJECTED', httpStatus: 403, message: 'Meta denied the app subscription. The System User token needs WhatsApp Business Management access to this Messaging Account/WABA.' };
-    if (subscription.status === 0) return { ok: false, code: 'NETWORK_ERROR', message: 'The app-subscription request could not reach Meta Graph API. Its result is unknown; check the subscription before retrying.' };
-    return { ok: false, code: 'SUBSCRIPTION_REJECTED', httpStatus: subscription.status, message: 'Meta rejected the app-subscription request. Check the returned Graph API permissions and account status.' };
-  }
-
-  const accepted = subscription.body.success === true || subscription.body.success === 'true';
-  if (!accepted) {
-    return { ok: false, code: 'INVALID_RESPONSE', httpStatus: subscription.status, message: 'Meta did not return its expected success confirmation for the app subscription.' };
-  }
-  return {
-    ok: true,
-    code: 'SUBSCRIBED',
-    httpStatus: subscription.status,
-    message: 'Meta accepted the webhook app subscription for the verified Production phone number. No WhatsApp message was sent. Send one fresh personal WhatsApp message to confirm webhook delivery.'
-  };
 }
