@@ -30,7 +30,9 @@ beforeEach(() => {
   mocks.connectDB.mockResolvedValue(undefined);
   mocks.find.mockReturnValue({
     sort: () => ({
-      limit: async () => [row]
+      limit: () => ({
+        lean: async () => [row]
+      })
     })
   });
   mocks.updateOne.mockResolvedValue({ matchedCount: 1 });
