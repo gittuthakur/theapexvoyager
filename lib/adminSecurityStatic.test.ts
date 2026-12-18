@@ -15,7 +15,7 @@ const walk = (dir: string): string[] => readdirSync(join(root, dir)).flatMap(n =
   return statSync(join(root, p)).isDirectory() ? walk(p) : [p.replace(/\\/g, '/')];
 });
 
-describe('internal route inventory: only the CRM + auth + quotations + supplier management + owner agent workspace are enabled in production', () => {
+describe('internal route inventory: only authenticated CRM + auth + quotations + supplier management + owner agent + WhatsApp review routes are enabled in production', () => {
   const ENABLED = /^app\/(api\/)?internal\/(agents|leads|auth|login|payments|quotations|supplier-management)\//;
   const others = [...walk('app/internal'), ...walk('app/api/internal')].filter(f => /(page|route)\.tsx?$/.test(f) && !ENABLED.test(f));
 
@@ -122,6 +122,7 @@ describe('server component guard', () => {
       'api/internal/supplier-management/rates/route.ts',
       'api/internal/supplier-management/route.ts',
       'api/internal/supplier-management/search/route.ts',
+      'api/internal/whatsapp-review/route.ts',
       'internal/agents/page.tsx',
       'internal/leads/page.tsx',
       'internal/login/page.tsx',
