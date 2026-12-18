@@ -48,7 +48,7 @@ describe('owner-triggered WhatsApp WABA webhook subscription', () => {
     expect(result.message).toContain('No WhatsApp message was sent');
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     const [phoneUrl, phoneInit] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
-    expect(phoneUrl).toBe('https://graph.facebook.com/v27.0/1812934402958815/phone_numbers?fields=id');
+    expect(phoneUrl).toBe('https://graph.facebook.com/v27.0/1812934402958815/phone_numbers?fields=id,display_phone_number');
     expect(phoneInit.method).toBe('GET');
     const [subscribeUrl, subscribeInit] = fetchImpl.mock.calls[1] as unknown as [string, RequestInit];
     expect(subscribeUrl).toBe('https://graph.facebook.com/v27.0/1812934402958815/subscribed_apps');
@@ -89,7 +89,7 @@ describe('owner-triggered WhatsApp WABA webhook subscription', () => {
       code: 'INVALID_CONFIGURATION',
       configFields: { accessToken: 'invalid_format', phoneNumberId: 'valid_format', wabaId: 'valid_format' }
     });
-    expect(result.message).toContain('WHATSAPP_CLOUD_API_TOKEN is present but has an invalid format');
+    expect(result.message).toContain('WHATSAPP_CLOUD_API_TOKEN has an invalid format');
     expect(JSON.stringify(result)).not.toContain('synthetic token');
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -105,9 +105,32 @@ describe('owner-triggered WhatsApp WABA webhook subscription', () => {
       code: 'INVALID_CONFIGURATION',
       configFields: { accessToken: 'valid_format', phoneNumberId: 'invalid_format', wabaId: 'valid_format' }
     });
-    expect(result.message).toContain('WHATSAPP_PHONE_NUMBER_ID is present but has an invalid format');
+    expect(result.message).toContain('WHATSAPP_PHONE_NUMBER_ID or WHATSAPP_BUSINESS_PHONE_NUMBER is missing or invalid');
     expect(JSON.stringify(result)).not.toContain('+91 73075 21100');
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('resolves a malformed Phone Number ID from the WABA public display number before subscribing', async () => {
+    const fallbackEnv = {
+      ...wabaEnv,
+      WHATSAPP_PHONE_NUMBER_ID: '+91 73075 21100',
+      WHATSAPP_BUSINESS_PHONE_NUMBER: '+917307521100'
+    };
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: [{ id: '1906385232743451', display_phone_number: '+91 73075 21100' }]
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }));
+    const result = await subscribeWhatsAppWebhookApp({ env: fallbackEnv, fetchImpl });
+    expect(result).toMatchObject({ ok: true, code: 'SUBSCRIBED', phoneNumberId: '1906385232743451' });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const [lookupUrl, lookupInit] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(lookupUrl).toContain('/1812934402958815/phone_numbers?fields=id,display_phone_number');
+    expect(lookupInit.method).toBe('GET');
+    const [subscribeUrl, subscribeInit] = fetchImpl.mock.calls[1] as unknown as [string, RequestInit];
+    expect(subscribeUrl).toBe('https://graph.facebook.com/v27.0/1812934402958815/subscribed_apps');
+    expect(subscribeInit.method).toBe('POST');
+    expect(JSON.stringify(result)).not.toContain('synthetic-cloud-token');
   });
 
   it('does not attempt subscription when Meta denies WABA phone-list access', async () => {
