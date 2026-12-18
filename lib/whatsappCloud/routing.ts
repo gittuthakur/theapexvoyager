@@ -1,4 +1,4 @@
-export type WhatsAppInboundRoute = 'CUSTOMER' | 'INFO' | 'PERSONAL' | 'PROMOTIONAL' | 'SYSTEM' | 'REVIEW';
+export type WhatsAppInboundRoute = 'CUSTOMER' | 'INFO' | 'SMALL_TALK' | 'PERSONAL' | 'PROMOTIONAL' | 'SYSTEM' | 'REVIEW';
 
 export interface WhatsAppRoutingResult {
   route: WhatsAppInboundRoute;
@@ -50,6 +50,8 @@ const PROMOTIONAL = [
 ];
 
 const GREETING_ONLY = /^(?:hi|hii+|hello|hey|namaste|namaskar|good morning|good afternoon|good evening|gm|good night|hola|howdy)[!.\s]*$/i;
+const CASUAL_CHAT = /\b(?:how are you|how's it going|what's up|what are you doing(?: right now)?|what r u doing|tum (?:is waqt |abhi )?(?:kya|kiya) (?:kar|kr) rahe ho|aap (?:is waqt |abhi )?(?:kya|kiya) kar rahe hain|tum kya kr rhe ho|kya kar rahe ho|kya kr rahe ho|kaise ho|kaisi ho|sab badhiya|sab theek)\b/i;
+const THANKS_ONLY = /^(?:thanks|thank you|thankyou|shukriya|dhanyavaad|dhanyawad|bahut shukriya)[!.\s😊🙏]*$/i;
 const IDENTITY_QUESTION = /\b(?:are you (?:an? )?(?:ai|bot|human|real person)|are you human|are you a real person|is this (?:an? )?(?:ai|bot)|who am i talking to|kya tum (?:ai|bot|insaan|insan)|tum (?:ai|bot|insaan|insan) ho)\b/i;
 
 /**
@@ -80,6 +82,8 @@ export function classifyWhatsAppInbound(
     return { route: 'PROMOTIONAL', reason: 'non_travel_marketing_content' };
   }
   if (hasCustomerTravelIntent) return { route: 'CUSTOMER', reason: 'travel_intent_detected' };
-  if (GREETING_ONLY.test(text)) return { route: 'REVIEW', reason: 'greeting_without_context' };
+  if (GREETING_ONLY.test(text) || CASUAL_CHAT.test(text) || THANKS_ONLY.test(text)) {
+    return { route: 'SMALL_TALK', reason: GREETING_ONLY.test(text) ? 'greeting' : THANKS_ONLY.test(text) ? 'courtesy' : 'casual_conversation' };
+  }
   return { route: 'REVIEW', reason: 'intent_unclear' };
 }
