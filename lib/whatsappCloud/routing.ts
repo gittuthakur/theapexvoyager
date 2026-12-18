@@ -23,7 +23,9 @@ export function isPersonalWhatsAppContact(
   return contacts.includes(sender);
 }
 
-const TRAVEL_INTENT = /\b(?:trip|travel|tour|holiday|vacation|journey|itinerary|destination|spiti|kinnaur|manali|shimla|himachal|kashmir|jibhi|tirthan|dalhousie|dharamshala|srinagar|gulmarg|pahalgam|uttarakhand|hotel|homestay|cab|taxi|trek|trekking|honeymoon|family vacation|เที่ยว)\b/i;
+const TRAVEL_CONTEXT = /\b(?:trip|travel|tour|holiday|vacation|journey|itinerary|destination|package|hotel|homestay|cab|taxi|trek|trekking|honeymoon|family vacation)\b/i;
+const KNOWN_DESTINATION = /\b(?:spiti|kinnaur|manali|shimla|himachal|kashmir|jibhi|tirthan|dalhousie|dharamshala|srinagar|gulmarg|pahalgam|uttarakhand|rishikesh|mussoorie|nainital)\b/i;
+const CUSTOMER_REQUEST = /\b(?:i(?:'m| am)? (?:looking|interested|planning|want|need)|we (?:are looking|want|need|plan)|please (?:suggest|share|send|help)|can you (?:suggest|share|help)|do you have|looking for|need details|plan my trip|book my|mujhe .{0,50}(?:chahiye|jana|ghoomna|plan)|hum .{0,50}(?:travel|jana|ghoomna|plan))\b/i;
 
 const SYSTEM_NOTIFICATION = [
   /\b(?:your )?(?:otp|one[- ]time password|verification code|login code)\b/i,
@@ -60,14 +62,17 @@ export function classifyWhatsAppInbound(
   const text = input.text.replace(/\s+/g, ' ').trim();
   if (!text) return { route: 'REVIEW', reason: 'empty_or_non_text_message' };
 
-  const hasTravelIntent = TRAVEL_INTENT.test(text);
+  const hasCustomerTravelIntent =
+    (KNOWN_DESTINATION.test(text) && (CUSTOMER_REQUEST.test(text) || /\?/.test(text) || /\b(?:details|itinerary|duration|options)\b/i.test(text))) ||
+    (TRAVEL_CONTEXT.test(text) && CUSTOMER_REQUEST.test(text));
+
   if (SYSTEM_NOTIFICATION.some(pattern => pattern.test(text))) {
     return { route: 'SYSTEM', reason: 'transactional_or_security_notification' };
   }
-  if (!hasTravelIntent && PROMOTIONAL.some(pattern => pattern.test(text))) {
+  if (PROMOTIONAL.some(pattern => pattern.test(text)) && !hasCustomerTravelIntent) {
     return { route: 'PROMOTIONAL', reason: 'non_travel_marketing_content' };
   }
-  if (hasTravelIntent) return { route: 'CUSTOMER', reason: 'travel_intent_detected' };
+  if (hasCustomerTravelIntent) return { route: 'CUSTOMER', reason: 'travel_intent_detected' };
   if (GREETING_ONLY.test(text)) return { route: 'REVIEW', reason: 'greeting_without_context' };
   return { route: 'REVIEW', reason: 'intent_unclear' };
 }
