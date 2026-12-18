@@ -70,7 +70,7 @@ describe('WhatsApp no-cost package discovery rules', () => {
     expect(answer.handoff).toBe(false);
     expect(answer.packages).toEqual([]);
     expect(answer.text).toContain('destination');
-    expect(answer.text).toContain('travel month aur year');
+    expect(answer.text).toContain('kis month aur year mein travel karna chahte hain');
     expect(answer.text).not.toContain('adults aur kitne children');
   });
 
