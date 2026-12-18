@@ -224,6 +224,24 @@ describe('WhatsApp no-cost package discovery rules', () => {
     expect(answer.preferences.travellers).toBe(2);
   });
 
+  it('interprets a standalone zero as no children when the previous assistant question requested 0', () => {
+    const history = [
+      { role: 'user', content: 'I want to visit Spiti Valley in June 2027. We are 2 adults.' },
+      { role: 'assistant', content: 'Aapne 2 adults bataye hain. Kya children bhi saath honge? Agar nahi, 0 reply karein.' },
+      { role: 'user', content: '0' }
+    ];
+    const answer = buildWhatsAppRuleAnswer(history, [pkg()]);
+
+    expect(answer.preferences).toMatchObject({
+      destination: 'Spiti Valley',
+      monthYear: 'June 2027',
+      adults: 2,
+      children: 0,
+      travellers: 2
+    });
+    expect(answer.text).not.toContain('Kya children bhi saath honge?');
+  });
+
   it('collects destination, month/year, adults and children across separate messages', () => {
     const answer = buildWhatsAppRuleAnswer(user('Spiti Valley', 'June 2027', '2 adults and 1 child'), [pkg()]);
     expect(answer.preferences).toMatchObject({
