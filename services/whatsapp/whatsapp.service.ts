@@ -4,6 +4,7 @@ import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
 import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from '@/lib/whatsappCloud/phoneNumber';
 import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
 import { naturalizeWhatsAppReply } from '@/lib/whatsappCloud/naturalReply';
+import { classifyWhatsAppInbound } from '@/lib/whatsappCloud/routing';
 import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { sanitizeStoredWhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { getAllPackages } from '@/lib/packages';
@@ -174,7 +175,7 @@ async function deliver(conversation: WhatsAppConversationDocument, to: string, t
 
 export async function processWhatsAppInbound(input: {
   id: string; from: string; phoneNumberId: string; text: string; profileName?: string; referral?: WhatsAppReferral;
-}): Promise<'processed' | 'duplicate' | 'ignored'> {
+}): Promise<'processed' | 'duplicate' | 'ignored' | 'reviewed'> {
   if (!input.id || !/^\d{7,15}$/.test(input.from)) return 'ignored';
   const config = readWhatsAppCloudConfig();
   if (!isWhatsAppSendingReady(config)) return 'ignored';
@@ -191,9 +192,54 @@ export async function processWhatsAppInbound(input: {
 
   try {
     const text = cleanMessage(input.text);
-    const conversation = await ensureConversation(input.from, input.phoneNumberId, input.profileName);
     const command = text.toLowerCase();
+    const isControlCommand = STOP_WORDS.has(command) || START_WORDS.has(command);
+    const routing = isControlCommand
+      ? { route: 'CUSTOMER' as const, reason: 'customer_control_command' }
+      : classifyWhatsAppInbound({ from: input.from, text });
+
+    // Personal contacts, marketing broadcasts and transactional notifications never enter
+    // the AI/CRM lead path. No message content or phone number is written to logs.
+    if (routing.route === 'PERSONAL' || routing.route === 'PROMOTIONAL' || routing.route === 'SYSTEM') {
+      console.info('[whatsapp-cloud] inbound message suppressed by routing policy', {
+        route: routing.route,
+        reason: routing.reason
+      });
+      await finishInbound(input.id, 'SENT');
+      return 'ignored';
+    }
+
+    const conversation = await ensureConversation(input.from, input.phoneNumberId, input.profileName);
     const isNewInbound = conversation.lastInboundMessageId !== input.id;
+
+    // A bare greeting or ambiguous non-trip message is stored for owner review,
+    // but does not create a CRM lead, call the language model or send an auto-reply.
+    // Existing opted-in customer conversations remain conversational.
+    if (routing.route === 'REVIEW' && !conversation.leadId && (conversation.history?.length ?? 0) === 0) {
+      if (isNewInbound) {
+        conversation.lastInboundAt = new Date();
+        conversation.lastInboundMessageId = input.id;
+        conversation.serviceWindowExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        addHistory(conversation, 'user', text);
+      }
+      conversation.routingStatus = 'REVIEW';
+      conversation.routingReason = routing.reason;
+      conversation.stage = 'HANDOFF';
+      conversation.nextFollowUpAt = undefined;
+      await conversation.save();
+      await finishInbound(input.id, 'SENT');
+      console.info('[whatsapp-cloud] inbound message queued for owner review', { reason: routing.reason });
+      return 'reviewed';
+    }
+
+    if (routing.route === 'CUSTOMER') {
+      conversation.routingStatus = 'CUSTOMER';
+      conversation.routingReason = routing.reason;
+      if (conversation.stage === 'HANDOFF' && conversation.routingStatus === 'REVIEW' && !conversation.leadId) {
+        conversation.stage = 'DISCOVERY';
+      }
+    }
+    const command = text.toLowerCase();
     if (isNewInbound) {
       const now = new Date();
       conversation.lastInboundAt = now;
