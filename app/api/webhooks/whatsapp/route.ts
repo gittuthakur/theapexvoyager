@@ -14,6 +14,18 @@ function getAppSecretSource(): 'WHATSAPP_META_APP_SECRET' | 'META_APP_SECRET' | 
   return 'missing';
 }
 
+function getAppSecretCandidates(): Array<{ source: 'WHATSAPP_META_APP_SECRET' | 'META_APP_SECRET'; secret: string }> {
+  const candidates: Array<{ source: 'WHATSAPP_META_APP_SECRET' | 'META_APP_SECRET'; secret: string }> = [];
+  const whatsappSecret = process.env.WHATSAPP_META_APP_SECRET?.trim();
+  const sharedMetaSecret = process.env.META_APP_SECRET?.trim();
+
+  if (whatsappSecret) candidates.push({ source: 'WHATSAPP_META_APP_SECRET', secret: whatsappSecret });
+  if (sharedMetaSecret && sharedMetaSecret !== whatsappSecret) {
+    candidates.push({ source: 'META_APP_SECRET', secret: sharedMetaSecret });
+  }
+  return candidates;
+}
+
 export async function GET(request: Request) {
   const config = readWhatsAppCloudConfig();
   if (!isWhatsAppWebhookConfigured(config)) {
@@ -57,19 +69,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Payload too large or unreadable' }, { status: 413, headers: NO_STORE });
   }
   const signature = request.headers.get('x-hub-signature-256');
-  if (!verifyWhatsAppSignature(raw, signature, config.appSecret!)) {
+  const secretCandidates = getAppSecretCandidates();
+  const matchedSecret = secretCandidates.find(({ secret }) => verifyWhatsAppSignature(raw, signature, secret));
+  if (!matchedSecret) {
     const signatureFormatValid = Boolean(signature && /^sha256=[a-f0-9]{64}$/i.test(signature));
     console.error('[whatsapp-cloud] inbound webhook signature rejected', {
       reason: !signature ? 'missing' : signatureFormatValid ? 'mismatch' : 'malformed',
       signatureHeaderPresent: Boolean(signature),
-      appSecretSource: getAppSecretSource(),
+      appSecretSourcesAvailable: secretCandidates.map(({ source }) => source),
       bodyBytes: raw.byteLength,
       requestId
     });
     return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE });
   }
   console.info('[whatsapp-cloud] inbound webhook signature accepted', {
-    appSecretSource: getAppSecretSource(),
+    appSecretSource: matchedSecret.source,
     bodyBytes: raw.byteLength,
     requestId
   });
