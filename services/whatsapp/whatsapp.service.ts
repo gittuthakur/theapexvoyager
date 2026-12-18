@@ -5,6 +5,7 @@ import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from
 import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
 import { naturalizeWhatsAppReply } from '@/lib/whatsappCloud/naturalReply';
 import { classifyWhatsAppInbound } from '@/lib/whatsappCloud/routing';
+import { firstCustomerThankYouText, shouldSendFirstCustomerThankYou } from '@/lib/whatsappCloud/welcome';
 import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { sanitizeStoredWhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { getAllPackages } from '@/lib/packages';
@@ -227,9 +228,7 @@ export async function processWhatsAppInbound(input: {
 
     const conversation = await ensureConversation(input.from, input.phoneNumberId, input.profileName);
     const isNewInbound = conversation.lastInboundMessageId !== input.id;
-    const needsFirstThankYou = !conversation.welcomeMessageSentAt &&
-      !conversation.leadId &&
-      !(conversation.history ?? []).some(item => item.role === 'assistant');
+    const needsFirstThankYou = shouldSendFirstCustomerThankYou(conversation);
 
     if (routing.route === 'INFO') {
       if (conversation.optedOut || conversation.stage === 'STOPPED' || conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
@@ -391,11 +390,7 @@ export async function processWhatsAppInbound(input: {
       crmPreferenceSummary ? 'WhatsApp trip preferences: ' + crmPreferenceSummary : 'WhatsApp trip preferences updated'
     );
     await conversation.save();
-    const firstThankYou = needsFirstThankYou
-      ? (/[ऀ-ॿ]|\b(?:mujhe|hum|chahiye|jana|hai|hain|kijiye|bataiye)\b/i.test(text)
-        ? 'The Apex Voyager India se judne ke liye dhanyavaad! 😊'
-        : 'Thank you for contacting The Apex Voyager India! 😊')
-      : '';
+    const firstThankYou = needsFirstThankYou ? firstCustomerThankYouText(text) : '';
     await deliver(conversation, input.from, firstThankYou ? firstThankYou + '\n\n' + answer.text : answer.text);
     if (firstThankYou) {
       conversation.welcomeMessageSentAt = new Date();
