@@ -127,11 +127,11 @@ function findMonth(text: string): { monthYear?: string; monthOnly?: string } {
   for (const match of allMatches(/\\b(20\\d{2})-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\\d|3[01]))?\\b/i, text)) {
     fullDates.push({ index: match.index ?? 0, monthYear: monthNames[Number(match[2]) - 1] + ' ' + match[1] });
   }
-  const monthFirstPattern = new RegExp('\\\\b(?:\\\\d{1,2}(?:st|nd|rd|th)?\\\\s+)?(' + monthAlternation + ')\\\\b[\\\\s,/-]*(20\\\\d{2})\\\\b', 'ig');
+  const monthFirstPattern = new RegExp('\\b(?:\\d{1,2}(?:st|nd|rd|th)?\\s+)?(' + monthAlternation + ')\\b[\\s,/-]*(20\\d{2})\\b', 'ig');
   for (const match of allMatches(monthFirstPattern, text)) {
     fullDates.push({ index: match.index ?? 0, monthYear: MONTHS[match[1].toLowerCase()] + ' ' + match[2] });
   }
-  const yearFirstPattern = new RegExp('\\\\b(20\\\\d{2})[\\\\s,/-]+(' + monthAlternation + ')\\\\b', 'ig');
+  const yearFirstPattern = new RegExp('\\b(20\\d{2})[\\s,/-]+(' + monthAlternation + ')\\b', 'ig');
   for (const match of allMatches(yearFirstPattern, text)) {
     fullDates.push({ index: match.index ?? 0, monthYear: MONTHS[match[2].toLowerCase()] + ' ' + match[1] });
   }
@@ -140,7 +140,7 @@ function findMonth(text: string): { monthYear?: string; monthOnly?: string } {
     return { monthYear: fullDates[0].monthYear };
   }
 
-  const monthOnlyPattern = new RegExp('\\\\b(' + monthAlternation + ')\\\\b', 'ig');
+  const monthOnlyPattern = new RegExp('\\b(' + monthAlternation + ')\\b', 'ig');
   const months = allMatches(monthOnlyPattern, text);
   const latest = months[months.length - 1];
   return latest ? { monthOnly: MONTHS[latest[1].toLowerCase()] } : {};
