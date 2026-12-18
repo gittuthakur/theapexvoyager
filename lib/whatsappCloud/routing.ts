@@ -13,24 +13,24 @@ export function isWhatsAppTripFieldReply(
   text: string,
   stage: 'DISCOVERY' | 'OPTIONS_SENT' | 'HANDOFF' | 'PACKAGE_SELECTED' | 'STOPPED'
 ): boolean {
-  const value = text.replace(/\\s+/g, ' ').trim().toLowerCase();
+  const value = text.replace(/\s+/g, ' ').trim().toLowerCase();
   if (!value) return false;
 
   if (stage === 'OPTIONS_SENT') {
-    return /^(?:(?:option|package|journey|number)\\s*)?#?\\s*[1-3](?:st|nd|rd)?\\.?$/.test(value) ||
+    return /^(?:(?:option|package|journey|number)\s*)?#?\s*[1-3](?:st|nd|rd)?\.?$/.test(value) ||
       /^(?:first|first one|first option|second|second one|second option|third|third one|third option|pehla|pehli|doosra|dusra|doosri|teesra|teesri)$/.test(value);
   }
 
   if (stage !== 'DISCOVERY') return false;
 
-  const months = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|sept|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\\s+20\\d{2})?$/;
-  const isoDate = /^20\\d{2}[-/]\\d{1,2}(?:[-/]\\d{1,2})?$/;
-  const dayMonth = /^\\d{1,2}(?:st|nd|rd|th)?\\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|sept|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\\s+20\\d{2})?$/;
-  const numericParty = /^\\d{1,3}(?:\\s*(?:adults?|grown[- ]?ups?|children|child|kids?|travellers?|travelers?|people|persons?|pax|bade\\s+log|bachche))?(?:\\s*(?:and|,|&|plus)\\s*\\d{1,3}\\s*(?:adults?|grown[- ]?ups?|children|child|kids?|bade\\s+log|bachche))?$/;
-  const wordParty = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|do|teen|char|paanch)\\s+(?:adults?|kids?|children|bade\\s+log|bachche)(?:\\s*(?:and|,|&|plus)\\s*(?:zero|one|two|three|four|five|do|teen|char|paanch|\\d{1,2})\\s*(?:kids?|children|bachche))?$/;
-  const noChildren = /^(?:no|zero|without)\\s+(?:children|kids?)$|^bachche\\s+nahi(?:\\s+hain)?$/;
-  const duration = /^\\d{1,2}\\s*(?:days?|nights?|din|raat)$/;
-  const singleCount = /^\\d{1,2}$/;
+  const months = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|sept|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+20\d{2})?$/;
+  const isoDate = /^20\d{2}[-/]\d{1,2}(?:[-/]\d{1,2})?$/;
+  const dayMonth = /^\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|sept|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+20\d{2})?$/;
+  const numericParty = /^\d{1,3}(?:\s*(?:adults?|grown[- ]?ups?|children|child|kids?|travellers?|travelers?|people|persons?|pax|bade\s+log|bachche))?(?:\s*(?:and|,|&|plus)\s*\d{1,3}\s*(?:adults?|grown[- ]?ups?|children|child|kids?|bade\s+log|bachche))?$/;
+  const wordParty = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|do|teen|char|paanch)\s+(?:adults?|kids?|children|bade\s+log|bachche)(?:\s*(?:and|,|&|plus)\s*(?:zero|one|two|three|four|five|do|teen|char|paanch|\d{1,2})\s*(?:kids?|children|bachche))?$/;
+  const noChildren = /^(?:no|zero|without)\s+(?:children|kids?)$|^bachche\s+nahi(?:\s+hain)?$/;
+  const duration = /^\d{1,2}\s*(?:days?|nights?|din|raat)$/;
+  const singleCount = /^\d{1,2}$/;
 
   return months.test(value) || isoDate.test(value) || dayMonth.test(value) ||
     numericParty.test(value) || wordParty.test(value) || noChildren.test(value) ||
