@@ -78,6 +78,20 @@ function safeHistory(history: readonly HistoryItem[]): HistoryItem[] {
   }));
 }
 
+const RESTRICTED_FACT_PATTERN = /(?:₹|\\b(?:rs\\.?|inr)\\s*[\\d,]+|\\b(?:price|pricing|fare|rate|cost|discount|cashback|coupon|promo code|availability|available now|confirmed booking)\\b)/i;
+
+function safeFactText(value: string | undefined, maxLength = 500): string | undefined {
+  if (typeof value !== 'string' || !value.trim() || RESTRICTED_FACT_PATTERN.test(value)) return undefined;
+  return value.trim().slice(0, maxLength);
+}
+
+function safeFactList(values: readonly string[] | undefined, limit: number, maxLength = 220): string[] {
+  return (values ?? [])
+    .map(value => safeFactText(value, maxLength))
+    .filter((value): value is string => Boolean(value))
+    .slice(0, limit);
+}
+
 function safePackageFacts(packages: readonly TravelPackage[]): Record<string, unknown>[] {
   return packages.slice(0, 3).map(pkg => ({
     slug: pkg.slug,
@@ -86,26 +100,26 @@ function safePackageFacts(packages: readonly TravelPackage[]): Record<string, un
     url: 'https://www.theapexvoyager.in/journeys/' + encodeURIComponent(pkg.slug),
     destinationSlugs: (pkg.destinationSlugs ?? []).slice(0, 8),
     duration: pkg.duration,
-    summary: pkg.shortDescription.slice(0, 500),
-    highlights: (pkg.highlights ?? []).slice(0, 8),
+    summary: safeFactText(pkg.shortDescription),
+    highlights: safeFactList(pkg.highlights, 8),
     itinerary: (pkg.itinerary ?? []).slice(0, 8).map(day => ({
       day: day.day,
       title: day.title,
-      description: day.description.slice(0, 350)
+      description: safeFactText(day.description, 350)
     })),
-    inclusions: (pkg.inclusions ?? []).slice(0, 12),
-    exclusions: (pkg.exclusions ?? []).slice(0, 10),
-    stayOptions: (pkg.stayOptions ?? []).slice(0, 8).map(option => option.label),
-    addOns: (pkg.addOns ?? []).slice(0, 8).map(option => option.label),
-    transportOptions: (pkg.transportOptions ?? []).slice(0, 8).map(option => option.label),
-    idealTraveller: pkg.idealTraveller,
-    bestTimeToVisit: pkg.bestTimeToVisit,
-    pickupInfo: pkg.pickupInfo,
-    dropInfo: pkg.dropInfo,
-    mealPlan: pkg.mealPlan,
-    hotelCategoryDescription: pkg.hotelCategoryDescription,
-    importantNotes: (pkg.importantNotes ?? []).slice(0, 8),
-    bookingProcess: pkg.bookingProcess
+    inclusions: safeFactList(pkg.inclusions, 12),
+    exclusions: safeFactList(pkg.exclusions, 10),
+    stayOptions: safeFactList((pkg.stayOptions ?? []).map(option => option.label), 8),
+    addOns: safeFactList((pkg.addOns ?? []).map(option => option.label), 8),
+    transportOptions: safeFactList((pkg.transportOptions ?? []).map(option => option.label), 8),
+    idealTraveller: safeFactText(pkg.idealTraveller),
+    bestTimeToVisit: safeFactText(pkg.bestTimeToVisit),
+    pickupInfo: safeFactText(pkg.pickupInfo),
+    dropInfo: safeFactText(pkg.dropInfo),
+    mealPlan: safeFactText(pkg.mealPlan),
+    hotelCategoryDescription: safeFactText(pkg.hotelCategoryDescription),
+    importantNotes: safeFactList(pkg.importantNotes, 8),
+    bookingProcess: safeFactText(pkg.bookingProcess)
   }));
 }
 
@@ -134,17 +148,7 @@ function sourceNumbers(approvedReply: string, packages: readonly TravelPackage[]
     context.children === undefined ? '' : String(context.children),
     context.travellers === undefined ? '' : String(context.travellers),
     ...(context.offeredPackages ?? []).flatMap(pkg => [pkg.name, pkg.destination, pkg.duration]),
-    ...packages.flatMap(pkg => [
-      pkg.duration,
-      pkg.name,
-      pkg.destination,
-      pkg.shortDescription,
-      ...(pkg.highlights ?? []),
-      ...(pkg.itinerary ?? []).flatMap(day => [String(day.day), day.title, day.description]),
-      ...(pkg.inclusions ?? []),
-      ...(pkg.exclusions ?? []),
-      ...(pkg.importantNotes ?? [])
-    ])
+    JSON.stringify(safePackageFacts(packages))
   ].join(' ');
   return new Set((source.match(NUMBER_PATTERN) ?? []).map(value => value.replace(/,/g, '')));
 }
