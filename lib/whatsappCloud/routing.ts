@@ -1,4 +1,4 @@
-export type WhatsAppInboundRoute = 'CUSTOMER' | 'PERSONAL' | 'PROMOTIONAL' | 'SYSTEM' | 'REVIEW';
+export type WhatsAppInboundRoute = 'CUSTOMER' | 'INFO' | 'PERSONAL' | 'PROMOTIONAL' | 'SYSTEM' | 'REVIEW';
 
 export interface WhatsAppRoutingResult {
   route: WhatsAppInboundRoute;
@@ -45,6 +45,7 @@ const PROMOTIONAL = [
 ];
 
 const GREETING_ONLY = /^(?:hi|hii+|hello|hey|namaste|namaskar|good morning|good afternoon|good evening|gm|good night|hola|howdy)[!.\s]*$/i;
+const IDENTITY_QUESTION = /\b(?:are you (?:an? )?(?:ai|bot|human|real person)|are you human|are you a real person|is this (?:an? )?(?:ai|bot)|who am i talking to|kya tum (?:ai|bot|insaan|insan)|tum (?:ai|bot|insaan|insan) ho)\b/i;
 
 /**
  * Conservative inbound classifier:
@@ -66,6 +67,7 @@ export function classifyWhatsAppInbound(
     (KNOWN_DESTINATION.test(text) && (CUSTOMER_REQUEST.test(text) || /\?/.test(text) || /\b(?:details|itinerary|duration|options)\b/i.test(text))) ||
     (TRAVEL_CONTEXT.test(text) && CUSTOMER_REQUEST.test(text));
 
+  if (IDENTITY_QUESTION.test(text)) return { route: 'INFO', reason: 'identity_question' };
   if (SYSTEM_NOTIFICATION.some(pattern => pattern.test(text))) {
     return { route: 'SYSTEM', reason: 'transactional_or_security_notification' };
   }
