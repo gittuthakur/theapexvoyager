@@ -36,3 +36,17 @@ describe('WhatsApp Cloud API configuration', () => {
     expect(readWhatsAppCloudConfig({ ...values, WHATSAPP_GRAPH_API_VERSION: 'https://evil.example' }).graphVersion).toBe('v27.0');
   });
 });
+  it('allows resolving a missing or malformed Phone Number ID using the WABA and public business number', () => {
+    const config = readWhatsAppCloudConfig({
+      ...values,
+      WHATSAPP_PHONE_NUMBER_ID: '+91 73075 21100',
+      WHATSAPP_BUSINESS_ACCOUNT_ID: '1812934402958815',
+      WHATSAPP_BUSINESS_PHONE_NUMBER: '+917307521100',
+      WHATSAPP_AUTOREPLY_ENABLED: 'true'
+    });
+    expect(config.phoneNumberId).toBeUndefined();
+    expect(config.businessAccountId).toBe('1812934402958815');
+    expect(config.businessPhoneNumber).toBe('+917307521100');
+    expect(isWhatsAppSendingReady(config)).toBe(true);
+  });
+
