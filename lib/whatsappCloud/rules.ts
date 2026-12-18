@@ -125,7 +125,7 @@ export function buildWhatsAppRuleAnswer(
   };
 
   const latestCustomerMessage = [...history].reverse().find(item => item.role === 'user')?.content ?? '';
-  if (/\\b(?:are you (?:an? )?(?:ai|bot|human|real person)|are you human|are you a real person|is this (?:an? )?(?:ai|bot)|who am i talking to|kya tum (?:ai|bot|insaan|insan)|tum (?:ai|bot|insaan|insan) ho)\\b/i.test(latestCustomerMessage)) {
+  if (/\b(?:are you (?:an? )?(?:ai|bot|human|real person)|are you human|are you a real person|is this (?:an? )?(?:ai|bot)|who am i talking to|kya tum (?:ai|bot|insaan|insan)|tum (?:ai|bot|insaan|insan) ho)\b/i.test(latestCustomerMessage)) {
     return {
       text: 'Main The Apex Voyager ka AI-powered travel assistant hoon. Main aapki trip planning aur published packages samajhne mein madad karta hoon; zaroorat padne par hamari human team bhi aapse baat kar sakti hai.',
       packages: [],
