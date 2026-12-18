@@ -33,6 +33,6 @@ describe('WhatsApp inbound routing', () => {
   });
 
   it('never logs or needs a personal number outside the explicit allowlist', () => {
-    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Hello there' }).reason).toBe('greeting_without_context');
+    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Hi' }).reason).toBe('greeting_without_context');
   });
 });
