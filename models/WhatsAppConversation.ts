@@ -3,7 +3,7 @@ import mongoose, { Schema, type Document } from 'mongoose';
 const { model, models } = mongoose;
 
 export type WhatsAppConversationStage = 'DISCOVERY' | 'OPTIONS_SENT' | 'PACKAGE_SELECTED' | 'HANDOFF' | 'STOPPED';
-export type WhatsAppRoutingStatus = 'CUSTOMER' | 'REVIEW' | 'DISMISSED';
+export type WhatsAppRoutingStatus = 'CUSTOMER' | 'REVIEW' | 'DISMISSED' | 'PERSONAL';
 export interface WhatsAppHistoryItem { role: 'user' | 'assistant'; content: string; at: Date }
 export interface WhatsAppOfferedPackage { slug: string; name: string; destination: string; duration: string; url: string }
 export interface WhatsAppConversationDocument extends Document {
@@ -14,6 +14,7 @@ export interface WhatsAppConversationDocument extends Document {
   routingStatus: WhatsAppRoutingStatus;
   routingReason?: string;
   reviewedAt?: Date;
+  welcomeMessageSentAt?: Date;
   stage: WhatsAppConversationStage;
   history: WhatsAppHistoryItem[];
   offeredPackages: WhatsAppOfferedPackage[];
@@ -50,9 +51,10 @@ const ConversationSchema = new Schema<WhatsAppConversationDocument>({
   phoneNumberId: { type: String, required: true, maxlength: 80 },
   profileName: { type: String, maxlength: 200 },
   leadId: { type: String, maxlength: 40 },
-  routingStatus: { type: String, enum: ['CUSTOMER', 'REVIEW', 'DISMISSED'], default: 'REVIEW', required: true },
+  routingStatus: { type: String, enum: ['CUSTOMER', 'REVIEW', 'DISMISSED', 'PERSONAL'], default: 'REVIEW', required: true },
   routingReason: { type: String, maxlength: 80 },
   reviewedAt: { type: Date },
+  welcomeMessageSentAt: { type: Date },
   stage: { type: String, enum: ['DISCOVERY', 'OPTIONS_SENT', 'PACKAGE_SELECTED', 'HANDOFF', 'STOPPED'], default: 'DISCOVERY', required: true },
   history: { type: [HistorySchema], default: [] },
   offeredPackages: { type: [OfferedPackageSchema], default: [] },

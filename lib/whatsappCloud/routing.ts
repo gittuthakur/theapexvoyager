@@ -41,7 +41,12 @@ const PROMOTIONAL = [
   /\b(?:use|apply)\s+(?:promo|coupon|referral)\s+code\b/i,
   /\b(?:cashback|exclusive deals|offers just for you|pre[- ]approved loan|credit card offer|invest now|mutual fund nfo|insurance offer)\b/i,
   /\b(?:unsubscribe|opt out)\b/i,
-  /\b(?:dear customer|valued customer),?\s.{0,100}\b(?:offer|sale|discount|cashback|loan|credit card|insurance|subscribe)\b/i
+  /\b(?:dear customer|valued customer),?\s.{0,100}\b(?:offer|sale|discount|cashback|loan|credit card|insurance|subscribe)\b/i,
+  // Company-introduction / catalogue-style outreach (e.g. "warm greetings from ...",
+  // lists of hotels, resorts, tours, B2B travel services and "under one roof").
+  /\b(?:warm greetings from|we are delighted to connect with you|complete (?:travel )?solutions under one roof|b2b travel solutions|valued b2b partners)\b/i,
+  /\b(?:premium hotels|resorts|campsites)\b.{0,220}\b(?:we offer|curated|personalized travel solutions|customized holidays|b2b partners)\b/i,
+  /\b(?:hotels\s*\|\s*resorts\s*\|\s*campsites\s*\|\s*tours|customized holidays\s*\|\s*b2b travel solutions)\b/i
 ];
 
 const GREETING_ONLY = /^(?:hi|hii+|hello|hey|namaste|namaskar|good morning|good afternoon|good evening|gm|good night|hola|howdy)[!.\s]*$/i;

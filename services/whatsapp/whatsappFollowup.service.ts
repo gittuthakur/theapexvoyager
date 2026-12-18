@@ -3,7 +3,6 @@ import { connectDB } from '@/lib/mongodb';
 import { readWhatsAppCloudConfig, isWhatsAppSendingReady } from '@/lib/whatsappCloud/config';
 import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
 import { WhatsAppConversation } from '@/models/WhatsAppConversation';
-import { isPersonalWhatsAppContact } from '@/lib/whatsappCloud/routing';
 
 const FOLLOW_UP_LEASE_MS = 2 * 60_000;
 
@@ -25,25 +24,19 @@ export async function sendDueWhatsAppFollowUps(now = new Date(), limit = 25): Pr
   let failed = 0;
 
   for (const candidate of due) {
-    if (isPersonalWhatsAppContact(candidate.waId)) {
-      await WhatsAppConversation.updateOne(
-        { _id: candidate._id },
-        { $unset: { nextFollowUpAt: 1, followUpLockToken: 1, followUpLockedUntil: 1 } }
-      ).catch(() => {});
-      skipped += 1;
-      continue;
-    }
     const token = randomBytes(16).toString('hex');
     const claimed = await WhatsAppConversation.findOneAndUpdate(
       {
         _id: candidate._id,
         optedOut: false,
-        $or: [{ routingStatus: 'CUSTOMER' }, { routingStatus: { $exists: false }, leadId: { $exists: true } }],
+        $and: [
+          { $or: [{ routingStatus: 'CUSTOMER' }, { routingStatus: { $exists: false }, leadId: { $exists: true } }] },
+          { $or: [{ followUpLockedUntil: { $exists: false } }, { followUpLockedUntil: { $lte: now } }] }
+        ],
         stage: { $in: ['DISCOVERY', 'OPTIONS_SENT'] },
         followUpStep: { $lt: 2 },
         nextFollowUpAt: { $lte: now },
-        serviceWindowExpiresAt: { $gt: now },
-        $or: [{ followUpLockedUntil: { $exists: false } }, { followUpLockedUntil: { $lte: now } }]
+        serviceWindowExpiresAt: { $gt: now }
       },
       { $set: { followUpLockToken: token, followUpLockedUntil: new Date(now.getTime() + FOLLOW_UP_LEASE_MS) } },
       { new: true }

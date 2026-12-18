@@ -27,6 +27,17 @@ describe('WhatsApp inbound routing', () => {
     expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Special offer on Spiti tours! Flat 40% off. Book now.' }).route).toBe('PROMOTIONAL');
   });
 
+  it('suppresses company introduction and B2B travel service advertisements like a tourism brochure', () => {
+    const message = [
+      'Warm Greetings from THE RRR Navigators Tourism. We are delighted to connect with you.',
+      'From premium hotels, resorts & campsites to curated domestic and international holidays Packages, we offer seamless and personalized travel solutions for our guests and valued B2B partners.',
+      'Hotels | Resorts | Campsites | Tours | Customized Holidays | B2B Travel Solutions',
+      'THE RRR Navigators Tourism',
+      'Complete Travel Solutions Under One Roof.'
+    ].join(' ');
+    expect(classifyWhatsAppInbound({ from: '919876543210', text: message }).route).toBe('PROMOTIONAL');
+  });
+
   it('routes direct AI identity questions to a truthful information reply', () => {
     expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Are you a real person or an AI?' }).route).toBe('INFO');
   });
