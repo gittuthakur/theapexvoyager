@@ -32,6 +32,22 @@ function pkg(overrides: Partial<TravelPackage> = {}): TravelPackage {
 const user = (...messages: string[]) => messages.map(content => ({ role: 'user', content }));
 
 describe('WhatsApp no-cost package discovery rules', () => {
+  it('answers honestly when a customer directly asks whether this is an AI or human', () => {
+    const answer = buildWhatsAppRuleAnswer(user('Are you a real person or an AI?'), [pkg()]);
+    expect(answer.text).toContain('AI-powered travel assistant');
+    expect(answer.text).not.toMatch(/I am human|real person/i);
+  });
+
+  it('remembers already supplied trip facts in the latest WhatsApp conversation', () => {
+    const answer = buildWhatsAppRuleAnswer(
+      user('Spiti Valley', 'June 2027', '2 adults'),
+      [pkg()]
+    );
+    expect(answer.preferences).toMatchObject({ destination: 'Spiti Valley', monthYear: 'June 2027', adults: 2 });
+    expect(answer.text).toContain('2 adults');
+    expect(answer.text).toContain('Kya children bhi saath honge?');
+  });
+
   it('asks only for the missing trip details', () => {
     const answer = buildWhatsAppRuleAnswer(user('Namaste, trip plan karni hai'), [pkg()]);
     expect(answer.handoff).toBe(false);
