@@ -23,7 +23,7 @@ export function isPersonalWhatsAppContact(
   return contacts.includes(sender);
 }
 
-const TRAVEL_INTENT = /\b(?:trip|travel|tour|holiday|vacation|journey|package|itinerary|destination|spiti|kinnaur|manali|shimla|himachal|kashmir|jibhi|tirthan|dalhousie|dharamshala|srinagar|gulmarg|pahalgam|uttarakhand|hotel|homestay|cab|taxi|trek|trekking|honeymoon|family vacation|เที่ยว)\b/i;
+const TRAVEL_INTENT = /\b(?:trip|travel|tour|holiday|vacation|journey|itinerary|destination|spiti|kinnaur|manali|shimla|himachal|kashmir|jibhi|tirthan|dalhousie|dharamshala|srinagar|gulmarg|pahalgam|uttarakhand|hotel|homestay|cab|taxi|trek|trekking|honeymoon|family vacation|เที่ยว)\b/i;
 
 const SYSTEM_NOTIFICATION = [
   /\b(?:your )?(?:otp|one[- ]time password|verification code|login code)\b/i,
@@ -61,7 +61,7 @@ export function classifyWhatsAppInbound(
   if (!text) return { route: 'REVIEW', reason: 'empty_or_non_text_message' };
 
   const hasTravelIntent = TRAVEL_INTENT.test(text);
-  if (!hasTravelIntent && SYSTEM_NOTIFICATION.some(pattern => pattern.test(text))) {
+  if (SYSTEM_NOTIFICATION.some(pattern => pattern.test(text))) {
     return { route: 'SYSTEM', reason: 'transactional_or_security_notification' };
   }
   if (!hasTravelIntent && PROMOTIONAL.some(pattern => pattern.test(text))) {
