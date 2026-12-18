@@ -32,9 +32,9 @@ function digits(value: string): string {
 }
 
 /**
- * Resolve the Cloud API Phone Number ID from the WABA's phone_numbers edge.
- * Meta's Graph response includes each number's display_phone_number and id.
- * The lookup is read-only and matches the configured public business number.
+ * Resolve and verify the Cloud API Phone Number ID from the WABA phone_numbers
+ * edge. If a public business number is configured, it must match exactly one
+ * record; otherwise a configured numeric ID must exist on that WABA.
  */
 export async function resolveWhatsAppPhoneNumberId(
   config: WhatsAppCloudConfig,
@@ -42,12 +42,17 @@ export async function resolveWhatsAppPhoneNumberId(
 ): Promise<string> {
   if (!config.accessToken) throw new WhatsAppPhoneNumberResolutionError('NOT_CONFIGURED');
 
-  if (!config.businessAccountId || !config.businessPhoneNumber) {
+  // Backwards-compatible direct-ID mode for environments without a WABA link.
+  if (!config.businessAccountId) {
     if (config.phoneNumberId) return config.phoneNumberId;
     throw new WhatsAppPhoneNumberResolutionError('NOT_CONFIGURED');
   }
+  if (!config.businessPhoneNumber && !config.phoneNumberId) {
+    throw new WhatsAppPhoneNumberResolutionError('NOT_CONFIGURED');
+  }
 
-  const cacheKey = config.businessAccountId + ':' + digits(config.businessPhoneNumber);
+  const target = config.businessPhoneNumber ? digits(config.businessPhoneNumber) : 'id:' + config.phoneNumberId;
+  const cacheKey = config.businessAccountId + ':' + target;
   const cached = cache.get(cacheKey);
   if (!options.forceRefresh && cached && cached.expiresAt > Date.now()) {
     if (config.phoneNumberId && config.phoneNumberId !== cached.id) {
@@ -75,19 +80,19 @@ export async function resolveWhatsAppPhoneNumberId(
     const body = await response.json().catch(() => null) as { data?: unknown } | null;
     if (!body || !Array.isArray(body.data)) throw new WhatsAppPhoneNumberResolutionError('INVALID_RESPONSE', response.status);
 
-    const expectedNumber = digits(config.businessPhoneNumber);
+    const expectedNumber = config.businessPhoneNumber ? digits(config.businessPhoneNumber) : undefined;
     const matches = body.data.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
-      .filter(item => typeof item.display_phone_number === 'string' && digits(item.display_phone_number) === expectedNumber)
-      .map(item => typeof item.id === 'string' ? item.id : typeof item.id === 'number' ? String(item.id) : '')
-      .filter(id => /^\d{5,30}$/.test(id));
+      .filter(item => {
+        const id = typeof item.id === 'string' ? item.id : typeof item.id === 'number' ? String(item.id) : '';
+        if (!/^\d{5,30}$/.test(id)) return false;
+        if (config.phoneNumberId && id !== config.phoneNumberId) return false;
+        if (expectedNumber) return typeof item.display_phone_number === 'string' && digits(item.display_phone_number) === expectedNumber;
+        return id === config.phoneNumberId;
+      })
+      .map(item => typeof item.id === 'string' ? item.id : String(item.id));
 
     if (matches.length !== 1) throw new WhatsAppPhoneNumberResolutionError('PHONE_NUMBER_MISMATCH', response.status);
     const resolvedId = matches[0];
-
-    if (config.phoneNumberId && config.phoneNumberId !== resolvedId) {
-      throw new WhatsAppPhoneNumberResolutionError('PHONE_NUMBER_MISMATCH', response.status);
-    }
-
     cache.set(cacheKey, { id: resolvedId, expiresAt: Date.now() + CACHE_TTL_MS });
     return resolvedId;
   } catch (error) {
