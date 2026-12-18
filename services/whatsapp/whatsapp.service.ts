@@ -215,7 +215,7 @@ export async function processWhatsAppInbound(input: {
     // A bare greeting or ambiguous non-trip message is stored for owner review,
     // but does not create a CRM lead, call the language model or send an auto-reply.
     // Existing opted-in customer conversations remain conversational.
-    if (routing.route === 'REVIEW' && !conversation.leadId && (conversation.history?.length ?? 0) === 0) {
+    if (routing.route === 'REVIEW' && !conversation.leadId && conversation.routingStatus !== 'CUSTOMER') {
       if (isNewInbound) {
         conversation.lastInboundAt = new Date();
         conversation.lastInboundMessageId = input.id;
