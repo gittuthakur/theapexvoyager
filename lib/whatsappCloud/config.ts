@@ -5,6 +5,8 @@ export interface WhatsAppCloudConfig {
   enabled: boolean;
   accessToken?: string;
   phoneNumberId?: string;
+  businessAccountId?: string;
+  businessPhoneNumber?: string;
   webhookVerifyToken?: string;
   appSecret?: string;
   graphVersion: string;
@@ -13,6 +15,8 @@ export interface WhatsAppCloudConfig {
 export function readWhatsAppCloudConfig(env: Readonly<Record<string, string | undefined>> = process.env): WhatsAppCloudConfig {
   const accessToken = env.WHATSAPP_CLOUD_API_TOKEN?.trim();
   const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+  const businessAccountId = env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim();
+  const businessPhoneNumber = env.WHATSAPP_BUSINESS_PHONE_NUMBER?.trim();
   const webhookVerifyToken = env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim();
   const appSecret = (env.WHATSAPP_META_APP_SECRET ?? env.META_APP_SECRET)?.trim();
   const requestedVersion = env.WHATSAPP_GRAPH_API_VERSION?.trim() ?? '';
@@ -31,5 +35,6 @@ export function isWhatsAppWebhookConfigured(config: WhatsAppCloudConfig): boolea
 }
 
 export function isWhatsAppSendingReady(config: WhatsAppCloudConfig): boolean {
-  return config.enabled && Boolean(config.accessToken && config.phoneNumberId && config.appSecret && config.webhookVerifyToken);
+  const hasPhoneTarget = Boolean(config.phoneNumberId || (config.businessAccountId && config.businessPhoneNumber));
+  return config.enabled && Boolean(config.accessToken && hasPhoneTarget && config.appSecret && config.webhookVerifyToken);
 }
