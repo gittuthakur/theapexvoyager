@@ -107,28 +107,48 @@ function packageMatchesDestinations(pkg: TravelPackage, destinations: readonly s
   });
 }
 
+function allMatches(pattern: RegExp, text: string): RegExpExecArray[] {
+  const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
+  const expression = new RegExp(pattern.source, flags);
+  const matches: RegExpExecArray[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = expression.exec(text)) !== null) {
+    matches.push(match);
+    if (!match[0].length) expression.lastIndex += 1;
+  }
+  return matches;
+}
+
 function findMonth(text: string): { monthYear?: string; monthOnly?: string } {
-  const iso = /\b(20\d{2})-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\d|3[01]))?\b/.exec(text);
-  if (iso) {
-    const year = Number(iso[1]), month = Number(iso[2]);
-    const monthName = ['January','February','March','April','May','June','July','August','September','October','November','December'][month - 1];
-    return { monthYear: monthName + ' ' + year };
-  }
+  const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const monthAlternation = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|');
-  const monthFirst = new RegExp('\\b(?:\\d{1,2}(?:st|nd|rd|th)?\\s+)?(' + monthAlternation + ')\\b[\\s,/-]*(20\\d{2})\\b', 'i').exec(text);
-  const yearFirst = new RegExp('\\b(20\\d{2})[\\s,/-]+(' + monthAlternation + ')\\b', 'i').exec(text);
-  const match = monthFirst ?? yearFirst;
-  if (match) {
-    const monthName = MONTHS[(monthFirst ? match[1] : match[2]).toLowerCase()];
-    const year = Number(monthFirst ? match[2] : match[1]);
-    return { monthYear: monthName + ' ' + year };
+  const fullDates: Array<{ index: number; monthYear: string }> = [];
+
+  for (const match of allMatches(/\\b(20\\d{2})-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\\d|3[01]))?\\b/i, text)) {
+    fullDates.push({ index: match.index ?? 0, monthYear: monthNames[Number(match[2]) - 1] + ' ' + match[1] });
   }
-  const monthOnly = new RegExp('\\b(' + monthAlternation + ')\\b', 'i').exec(text);
-  return monthOnly ? { monthOnly: MONTHS[monthOnly[1].toLowerCase()] } : {};
+  const monthFirstPattern = new RegExp('\\\\b(?:\\\\d{1,2}(?:st|nd|rd|th)?\\\\s+)?(' + monthAlternation + ')\\\\b[\\\\s,/-]*(20\\\\d{2})\\\\b', 'ig');
+  for (const match of allMatches(monthFirstPattern, text)) {
+    fullDates.push({ index: match.index ?? 0, monthYear: MONTHS[match[1].toLowerCase()] + ' ' + match[2] });
+  }
+  const yearFirstPattern = new RegExp('\\\\b(20\\\\d{2})[\\\\s,/-]+(' + monthAlternation + ')\\\\b', 'ig');
+  for (const match of allMatches(yearFirstPattern, text)) {
+    fullDates.push({ index: match.index ?? 0, monthYear: MONTHS[match[2].toLowerCase()] + ' ' + match[1] });
+  }
+  if (fullDates.length) {
+    fullDates.sort((a, b) => b.index - a.index);
+    return { monthYear: fullDates[0].monthYear };
+  }
+
+  const monthOnlyPattern = new RegExp('\\\\b(' + monthAlternation + ')\\\\b', 'ig');
+  const months = allMatches(monthOnlyPattern, text);
+  const latest = months[months.length - 1];
+  return latest ? { monthOnly: MONTHS[latest[1].toLowerCase()] } : {};
 }
 
 function countMatch(text: string, pattern: RegExp): number | undefined {
-  const match = pattern.exec(text);
+  const matches = allMatches(pattern, text);
+  const match = matches[matches.length - 1];
   if (!match) return undefined;
   const value = Number(match[1]);
   return Number.isInteger(value) && value >= 0 && value <= 100 ? value : undefined;
