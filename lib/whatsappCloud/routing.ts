@@ -23,9 +23,9 @@ export function isPersonalWhatsAppContact(
   return contacts.includes(sender);
 }
 
-const TRAVEL_CONTEXT = /\b(?:trip|travel|tour|holiday|vacation|journey|itinerary|destination|package|hotel|homestay|cab|taxi|trek|trekking|honeymoon|family vacation)\b/i;
+const TRAVEL_CONTEXT = /\b(?:trip|travel|tour|holiday|vacation|journey|itinerary|destination|package|hotel|homestay|cab|taxi|trek|trekking|honeymoon|family vacation|ghoomna|ghumna|ghoomne|jana|jaana|sightseeing)\b/i;
 const KNOWN_DESTINATION = /\b(?:spiti|kinnaur|manali|shimla|himachal|kashmir|jibhi|tirthan|dalhousie|dharamshala|srinagar|gulmarg|pahalgam|uttarakhand|rishikesh|mussoorie|nainital)\b/i;
-const CUSTOMER_REQUEST = /\b(?:i(?:'m| am)? (?:looking|interested|planning|want|need)|we (?:are looking|want|need|plan)|please (?:suggest|share|send|help)|can you (?:suggest|share|help)|do you have|looking for|need details|plan my trip|book my|mujhe .{0,50}(?:chahiye|jana|ghoomna|plan)|hum .{0,50}(?:travel|jana|ghoomna|plan))\b/i;
+const CUSTOMER_REQUEST = /\b(?:i(?:'m| am)? (?:looking|interested|planning|want|need)|we (?:are looking|want|need|plan)|please (?:suggest|share|send|help)|can you (?:suggest|share|help)|do you have|looking for|need details|plan my trip|book my|mujhe .{0,50}(?:chahiye|jana|ghoomna|ghoomne|ghumna|plan)|hum .{0,50}(?:travel|jana|ghoomna|ghoomne|ghumna|plan)|(?:main|mai|mein) .{0,80}(?:ghoomna|ghoomne|ghumna|jana|jaana|travel|visit|plan))\b/i;
 
 const SYSTEM_NOTIFICATION = [
   /\b(?:your )?(?:otp|one[- ]time password|verification code|login code)\b/i,
