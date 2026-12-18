@@ -161,7 +161,17 @@ export function buildWhatsAppRuleAnswer(
     'Ye hamare abhi published journeys mein se matching options hain:'
   ];
   matches.forEach((pkg, index) => {
-    lines.push('', (index + 1) + '. ' + pkg.name, pkg.destination + ' · ' + pkg.duration, 'Details: https://www.theapexvoyager.in/journeys/' + encodeURIComponent(pkg.slug));
+    const dayPreview = (pkg.itinerary ?? []).slice(0, 3).map(day =>
+      'Day ' + day.day + ': ' + day.title + (day.description ? ' — ' + day.description.replace(/\\s+/g, ' ').trim().slice(0, 140) : '')
+    );
+    lines.push('', (index + 1) + '. ' + pkg.name, pkg.destination + ' · ' + pkg.duration);
+    if (dayPreview.length) {
+      lines.push('Day-wise itinerary preview: ' + dayPreview.join(' | '));
+      if (pkg.itinerary.length > dayPreview.length) lines.push('Full itinerary: open the journey details link.');
+    } else {
+      lines.push('Day-wise itinerary: open the journey details link.');
+    }
+    lines.push('Details: https://www.theapexvoyager.in/journeys/' + encodeURIComponent(pkg.slug));
   });
   if (traveller.adults === undefined) {
     lines.push('', 'Final quotation se pehle kripya adults ki sankhya bata dein.');
