@@ -275,7 +275,6 @@ export async function processWhatsAppInbound(input: {
         conversation.stage = 'DISCOVERY';
       }
     }
-    const command = text.toLowerCase();
     if (isNewInbound) {
       const now = new Date();
       conversation.lastInboundAt = now;
