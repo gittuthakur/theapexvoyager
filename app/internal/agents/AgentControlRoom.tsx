@@ -77,9 +77,15 @@ interface WhatsAppReviewItem {
   receivedAt: string | null;
   reason: string;
 }
+interface WhatsAppPersonalContact {
+  waId: string;
+  profileName: string;
+  updatedAt: string | null;
+}
 
 function WhatsAppReviewQueue() {
   const [items, setItems] = useState<WhatsAppReviewItem[]>([]);
+  const [personalContacts, setPersonalContacts] = useState<WhatsAppPersonalContact[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyWaId, setBusyWaId] = useState('');
   const [error, setError] = useState('');
@@ -87,8 +93,9 @@ function WhatsAppReviewQueue() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await request<{ items: WhatsAppReviewItem[] }>('/api/internal/whatsapp-review');
+      const data = await request<{ items: WhatsAppReviewItem[]; personalContacts: WhatsAppPersonalContact[] }>('/api/internal/whatsapp-review');
       setItems(data.items);
+      setPersonalContacts(data.personalContacts ?? []);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to load review messages');
@@ -99,7 +106,7 @@ function WhatsAppReviewQueue() {
 
   useEffect(() => { void load(); }, [load]);
 
-  async function decide(waId: string, action: 'approve' | 'dismiss') {
+  async function decide(waId: string, action: 'approve' | 'dismiss' | 'personal' | 'unmark_personal') {
     if (busyWaId) return;
     setBusyWaId(waId);
     try {
@@ -121,7 +128,7 @@ function WhatsAppReviewQueue() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900">WhatsApp messages for owner review</h2>
-          <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">Greetings and unclear messages are held here. No AI reply, model usage or CRM lead is created until you approve a contact as a customer. For family/friends, add their international-format numbers privately in Vercel Production as WHATSAPP_PERSONAL_CONTACTS (comma-separated digits); never enter them in chat.</p>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">Greetings and unclear messages are held here. No AI reply, model usage or CRM lead is created until you approve a contact as a customer. Family, friends or other personal chats can be marked Personal once; no number list or Vercel setting is needed.</p>
         </div>
         <Button type="button" size="sm" variant="secondary" disabled={loading} onClick={() => void load()}><RefreshCw size={14} />Refresh</Button>
       </div>
@@ -142,11 +149,28 @@ function WhatsAppReviewQueue() {
             <div className="mt-3 flex flex-wrap gap-2">
               <a href={'https://wa.me/' + item.waId} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"><ExternalLink size={14} />Open WhatsApp chat</a>
               <Button type="button" size="sm" disabled={Boolean(busyWaId)} onClick={() => void decide(item.waId, 'approve')}><UserCheck size={14} />{busyWaId === item.waId ? 'Saving…' : 'Approve as customer'}</Button>
+              <Button type="button" size="sm" variant="secondary" disabled={Boolean(busyWaId)} onClick={() => void decide(item.waId, 'personal')}><Users size={14} />Mark personal</Button>
               <Button type="button" size="sm" variant="secondary" disabled={Boolean(busyWaId)} onClick={() => void decide(item.waId, 'dismiss')}><XCircle size={14} />Dismiss</Button>
             </div>
           </article>
         ))}
       </div>
+      {personalContacts.length > 0 ? (
+        <div className="border-t border-slate-100 pt-3">
+          <h3 className="text-sm font-semibold text-slate-800">Personal contacts — AI replies disabled</h3>
+          <div className="mt-2 space-y-2">
+            {personalContacts.map(contact => (
+              <div key={contact.waId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-2">
+                <div>
+                  <p className="text-sm font-medium text-slate-800">{contact.profileName}</p>
+                  <p className="text-xs text-slate-500">+{contact.waId}</p>
+                </div>
+                <Button type="button" size="sm" variant="secondary" disabled={Boolean(busyWaId)} onClick={() => void decide(contact.waId, 'unmark_personal')}>Unmark personal</Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
