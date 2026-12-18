@@ -53,6 +53,12 @@ describe('WhatsApp grounded natural reply guard', () => {
     expect(isGroundedWhatsAppReply(reply, approved, [spiti])).toBe(false);
   });
 
+  it('keeps an explicit AI disclosure when the customer directly asks about identity', () => {
+    const identitySource = 'Main The Apex Voyager ka AI-powered travel assistant hoon. Main aapki trip planning mein madad kar sakta hoon.';
+    expect(isGroundedWhatsAppReply('Main The Apex Voyager ki travel team hoon.', identitySource)).toBe(false);
+    expect(isGroundedWhatsAppReply('Main The Apex Voyager ka AI assistant hoon aur aapki trip planning mein madad kar sakta hoon.', identitySource)).toBe(true);
+  });
+
   it('includes clear rules for truthful identity, memory and natural language matching', () => {
     expect(WHATSAPP_CONVERSATION_SYSTEM_PROMPT).toContain('answer honestly');
     expect(WHATSAPP_CONVERSATION_SYSTEM_PROMPT).toContain('Never ask again');
