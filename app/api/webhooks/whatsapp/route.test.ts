@@ -73,6 +73,13 @@ describe('WhatsApp Cloud webhook route', () => {
     expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ phoneNumberId: PHONE_ID }));
   });
 
+  it('accepts a valid shared Meta signature when the WhatsApp-specific secret is configured for another app', async () => {
+    vi.stubEnv('WHATSAPP_META_APP_SECRET', 'synthetic-different-whatsapp-app-secret');
+    const response = await post(payload);
+    expect(response.status).toBe(200);
+    expect(mocks.process).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects missing/bad signatures before invoking the message processor', async () => {
     expect((await post(payload, false)).status).toBe(403);
     const raw = JSON.stringify(payload);
