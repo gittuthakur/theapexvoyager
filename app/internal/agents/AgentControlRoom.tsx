@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, AlertTriangle, Bot, CheckCircle2, Clock3, RefreshCw, Sparkles, Users } from 'lucide-react';
+import { Activity, AlertTriangle, Bot, CheckCircle2, Clock3, ExternalLink, RefreshCw, Sparkles, Users, UserCheck, XCircle } from 'lucide-react';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import type { AgentTeamReport, AgentOutput, AgentFinding } from '@/lib/agents/team';
 
@@ -67,6 +67,87 @@ function PriorityTask({ task }: { task: AgentFinding }) {
       </div>
       {task.href ? <ButtonLink href={task.href} variant="secondary" size="sm" className="shrink-0">Open module</ButtonLink> : null}
     </article>
+  );
+}
+
+interface WhatsAppReviewItem {
+  waId: string;
+  profileName: string;
+  message: string;
+  receivedAt: string | null;
+  reason: string;
+}
+
+function WhatsAppReviewQueue() {
+  const [items, setItems] = useState<WhatsAppReviewItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyWaId, setBusyWaId] = useState('');
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await request<{ items: WhatsAppReviewItem[] }>('/api/internal/whatsapp-review');
+      setItems(data.items);
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to load review messages');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function decide(waId: string, action: 'approve' | 'dismiss') {
+    if (busyWaId) return;
+    setBusyWaId(waId);
+    try {
+      await request('/api/internal/whatsapp-review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ waId, action })
+      });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to update review item');
+    } finally {
+      setBusyWaId('');
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">WhatsApp messages for owner review</h2>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">Greetings and unclear messages are held here. No AI reply, model usage or CRM lead is created until you approve a contact as a customer.</p>
+        </div>
+        <Button type="button" size="sm" variant="secondary" disabled={loading} onClick={() => void load()}><RefreshCw size={14} />Refresh</Button>
+      </div>
+      {error ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800">{error}</p> : null}
+      {loading ? <p role="status" className="text-sm text-slate-500">Loading owner-review messages…</p> : null}
+      {!loading && items.length === 0 ? <p className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500">No messages are waiting for review.</p> : null}
+      <div className="space-y-2">
+        {items.map(item => (
+          <article key={item.waId} className="rounded-xl border border-slate-200 p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-semibold text-slate-900">{item.profileName}</p>
+                <p className="text-xs text-slate-500">+{item.waId} · {item.receivedAt ? new Date(item.receivedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Time unavailable'}</p>
+              </div>
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold uppercase text-amber-800">{item.reason.replace(/_/g, ' ')}</span>
+            </div>
+            <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{item.message || 'Non-text message received.'}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <a href={'https://wa.me/' + item.waId} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"><ExternalLink size={14} />Open WhatsApp chat</a>
+              <Button type="button" size="sm" disabled={Boolean(busyWaId)} onClick={() => void decide(item.waId, 'approve')}><UserCheck size={14} />{busyWaId === item.waId ? 'Saving…' : 'Approve as customer'}</Button>
+              <Button type="button" size="sm" variant="secondary" disabled={Boolean(busyWaId)} onClick={() => void decide(item.waId, 'dismiss')}><XCircle size={14} />Dismiss</Button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -302,6 +383,7 @@ export default function AgentControlRoom({ adminEmail }: { adminEmail: string })
       </section>
 
       <IntegrationReadinessPanel />
+      <WhatsAppReviewQueue />
 
       {error ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><AlertTriangle className="mr-2 inline" size={16} />{error}</div> : null}
       {loading ? <p role="status" className="py-8 text-center text-sm text-slate-500">Loading agent workspace…</p> : report ? <ReportView report={report} /> : (
