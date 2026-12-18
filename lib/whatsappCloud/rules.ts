@@ -70,13 +70,15 @@ function sameDestinationSet(left: readonly string[], right: readonly string[]): 
  */
 function activeTripUserHistory(
   history: readonly { role: string; content: string }[]
-): { messages: string[]; destinations: string[] } {
-  const userMessages = history.filter(item => item.role === 'user').map(item => item.content);
+): { messages: string[]; destinations: string[]; historyStartIndex: number } {
+  const userEntries = history
+    .map((item, historyIndex) => ({ ...item, historyIndex }))
+    .filter(item => item.role === 'user');
   let activeDestinations: string[] = [];
   let contextStart = 0;
 
-  userMessages.forEach((message, index) => {
-    const mentioned = findDestinations(message);
+  userEntries.forEach((entry, index) => {
+    const mentioned = findDestinations(entry.content);
     if (!mentioned.length) return;
     if (activeDestinations.length && !sameDestinationSet(activeDestinations, mentioned)) {
       contextStart = index;
@@ -85,9 +87,22 @@ function activeTripUserHistory(
   });
 
   return {
-    messages: userMessages.slice(contextStart),
-    destinations: activeDestinations
+    messages: userEntries.slice(contextStart).map(item => item.content),
+    destinations: activeDestinations,
+    historyStartIndex: userEntries[contextStart]?.historyIndex ?? 0
   };
+}
+
+/**
+ * Return only the conversation from the start of the active trip. This keeps the
+ * language model from seeing a previous destination's assistant messages after a
+ * customer has explicitly switched destinations.
+ */
+export function getWhatsAppActiveTripConversationHistory<T extends { role: string; content: string }>(
+  history: readonly T[]
+): T[] {
+  const context = activeTripUserHistory(history);
+  return history.slice(context.historyStartIndex);
 }
 
 function packageMatchesDestinations(pkg: TravelPackage, destinations: readonly string[]): boolean {
