@@ -229,7 +229,6 @@ export async function processWhatsAppInbound(input: {
         conversation.serviceWindowExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
         addHistory(conversation, 'user', text);
       }
-      conversation.routingStatus = 'CUSTOMER';
       conversation.routingReason = 'identity_question';
       conversation.nextFollowUpAt = undefined;
       await conversation.save();
