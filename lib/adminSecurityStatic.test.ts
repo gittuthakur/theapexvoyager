@@ -16,7 +16,7 @@ const walk = (dir: string): string[] => readdirSync(join(root, dir)).flatMap(n =
 });
 
 describe('internal route inventory: only authenticated CRM + auth + quotations + supplier management + owner agent + WhatsApp review routes are enabled in production', () => {
-  const ENABLED = /^app\/(api\/)?internal\/(agents|leads|auth|login|payments|quotations|supplier-management)\//;
+  const ENABLED = /^app\/(api\/)?internal\/(agents|leads|auth|login|payments|quotations|supplier-management|whatsapp-review)\//;
   const others = [...walk('app/internal'), ...walk('app/api/internal')].filter(f => /(page|route)\.tsx?$/.test(f) && !ENABLED.test(f));
 
   it('finds the existing tools to check', () => expect(others.length).toBeGreaterThanOrEqual(14));
