@@ -19,7 +19,7 @@ export function buildWhatsAppSmallTalkReply(message: string, hasPreviouslyShared
       : "I'm here and ready to help 😊 How are you doing?";
   }
 
-  if (/\b(?:what are you doing|what r u doing|tum .{0,20}(?:kya|kiya) (?:kar|kr) rahe ho|aap .{0,20}kya kar rahe hain|kya kar rahe ho|kya kr rhe ho)\b/i.test(text)) {
+  if (/\b(?:what are you doing|what r u doing|tum .{0,20}(?:kya|kiya) (?:kar|kr) (?:rahe|rhe) ho|aap .{0,20}kya kar rahe hain|kya kar rahe ho|kya kr rhe ho)\b/i.test(text)) {
     return isHindiOrHinglish
       ? 'Main yahin hoon, The Apex Voyager ki travel planning mein aapki madad ke liye 😊 Aap bataiye, main kya help karun?'
       : "I'm here to help with your travel plans 😊 What can I help you with?";
