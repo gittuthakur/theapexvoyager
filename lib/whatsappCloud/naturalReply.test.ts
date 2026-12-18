@@ -119,6 +119,6 @@ describe('WhatsApp grounded natural reply guard', () => {
   it('includes clear rules for truthful identity, memory and natural language matching', () => {
     expect(WHATSAPP_CONVERSATION_SYSTEM_PROMPT).toContain('answer honestly');
     expect(WHATSAPP_CONVERSATION_SYSTEM_PROMPT).toContain('Never ask again');
-    expect(WHATSAPP_CONVERSATION_SYSTEM_PROMPT).toContain('Match the customer language');
+    expect(WHATSAPP_CONVERSATION_SYSTEM_PROMPT).toContain('Match the language and level of formality used in the latest customer message');
   });
 });
