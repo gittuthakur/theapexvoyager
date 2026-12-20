@@ -8,14 +8,14 @@ import { watchImageFailure } from '@/lib/imageFailureWatch';
 import { images } from '@/config/images.config';
 
 const LOCAL_GOOGLE_PHOTO_FALLBACKS: Array<{ match: RegExp; src: string }> = [
-  { match: /\\b(spiti|kaza|tabo|dhankar|kibber)\\b/i, src: images.destinations.spitiValley },
-  { match: /\\b(kinnaur|sangla|chitkul)\\b/i, src: images.destinations.kinnaur },
-  { match: /\\b(manali|solang|naggar|kullu)\\b/i, src: images.destinations.manali },
-  { match: /\\b(shimla|kufri|narkanda|mashobra)\\b/i, src: images.destinations.shimla },
-  { match: /\\b(kasol|parvati|manikaran)\\b/i, src: images.destinations.kasol },
-  { match: /\\b(dharamshala|mcleod|kangra|palampur)\\b/i, src: images.destinations.dharamshala },
-  { match: /\\b(srinagar|gulmarg|pahalgam|sonamarg|kashmir)\\b/i, src: images.destinations.srinagar },
-  { match: /\\b(rishikesh|haridwar|mussoorie|uttarakhand)\\b/i, src: images.destinations.rishikesh }
+  { match: /\b(spiti|kaza|tabo|dhankar|kibber)\b/i, src: images.destinations.spitiValley },
+  { match: /\b(kinnaur|sangla|chitkul)\b/i, src: images.destinations.kinnaur },
+  { match: /\b(manali|solang|naggar|kullu)\b/i, src: images.destinations.manali },
+  { match: /\b(shimla|kufri|narkanda|mashobra)\b/i, src: images.destinations.shimla },
+  { match: /\b(kasol|parvati|manikaran)\b/i, src: images.destinations.kasol },
+  { match: /\b(dharamshala|mcleod|kangra|palampur)\b/i, src: images.destinations.dharamshala },
+  { match: /\b(srinagar|gulmarg|pahalgam|sonamarg|kashmir)\b/i, src: images.destinations.srinagar },
+  { match: /\b(rishikesh|haridwar|mussoorie|uttarakhand)\b/i, src: images.destinations.rishikesh }
 ];
 
 function localGooglePhotoFallback(alt?: string): string {
@@ -48,7 +48,8 @@ export function SafeImage({ alt, className, fill, unoptimized, src, fallback = '
   // In local mode, Google photo proxy URLs are replaced during render by an existing, curated public image.
   // This means the browser never requests the Vercel proxy route (and therefore never starts a Function or Google call).
   // Keep the live mode available as an explicit, owner-controlled opt-in for a later time.
-  const useLocalGooglePhotos = process.env.NEXT_PUBLIC_GOOGLE_PHOTOS_MODE?.trim().toLowerCase() === 'local';
+  const configuredPhotoMode = process.env.NEXT_PUBLIC_GOOGLE_PHOTOS_MODE?.trim().toLowerCase();
+  const useLocalGooglePhotos = process.env.NODE_ENV === 'production' ? configuredPhotoMode !== 'live' : configuredPhotoMode === 'local';
   const renderedSrc = useLocalGooglePhotos && isGooglePhotoProxySrc(src) ? localGooglePhotoFallback(alt) : src;
 
   // Keyed by the effective source, so switching between Google and local mode cannot inherit an old failure state.
