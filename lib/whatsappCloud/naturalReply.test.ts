@@ -5,7 +5,17 @@ import type { TravelPackage } from '@/types/package';
 const spiti = {
   slug: 'spiti-expedition',
   name: 'Kinnaur Spiti Expedition',
+  destination: 'Spiti Valley, Himachal Pradesh',
+  image: '/test.jpg',
   duration: '8 Days / 7 Nights',
+  price: 25000,
+  category: 'Adventure',
+  shortDescription: 'Published Spiti journey',
+  highlights: ['High-altitude villages', 'Monastery visits'],
+  inclusions: ['Hotel accommodation', 'Breakfast'],
+  exclusions: ['Personal expenses'],
+  stayOptions: [{ id: 'standard', label: 'Standard homestay', extraPrice: 0 }],
+  addOns: [],
   itinerary: [
     { day: 1, title: 'Shimla to Kalpa', description: 'Drive through Kinnaur.' },
     { day: 2, title: 'Kalpa to Tabo', description: 'Visit the monastery.' },
