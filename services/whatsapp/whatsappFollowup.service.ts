@@ -39,7 +39,7 @@ export async function sendDueWhatsAppFollowUps(now = new Date(), limit = 25): Pr
         serviceWindowExpiresAt: { $gt: now }
       },
       { $set: { followUpLockToken: token, followUpLockedUntil: new Date(now.getTime() + FOLLOW_UP_LEASE_MS) } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!claimed) {
       skipped += 1;
