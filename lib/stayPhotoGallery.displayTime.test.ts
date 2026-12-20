@@ -21,8 +21,9 @@ function setup(env: Record<string, string | undefined>, respond: () => Promise<R
   const fetchImpl = vi.fn(respond);
   const fetcher = createFreshPhotoFetcher({ fetchImpl: fetchImpl as unknown as typeof fetch, isLocalDev: () => false });
   const fetchPhotos = vi.fn(fetcher);
-  const deps: StayGalleryDeps = { env, getClientKey: async () => '203.0.113.7', fetchPhotos };
-  return { fetchImpl, fetchPhotos, deps };
+  const getClientKey = vi.fn(async () => '203.0.113.7');
+  const deps: StayGalleryDeps = { env, getClientKey, fetchPhotos };
+  return { fetchImpl, fetchPhotos, getClientKey, deps };
 }
 
 const DISPLAY = { GOOGLE_PHOTO_DISPLAY_MODE: 'display-time', GOOGLE_PLACES_API_KEY: KEY };
