@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GOOGLE_PHOTO_IMG_SELECTOR } from '@/lib/photoImageProps';
+import { shouldUseLocalGooglePhotoFallback } from '@/lib/googlePhotoDisplay';
 
 /**
  * Shows a photo credit only while the photo it credits is actually on screen. A credit for a photo that failed to load (Google
@@ -15,8 +16,10 @@ import { GOOGLE_PHOTO_IMG_SELECTOR } from '@/lib/photoImageProps';
 export function PhotoCreditGate({ children }: { children: ReactNode }) {
   const marker = useRef<HTMLSpanElement>(null);
   const [failed, setFailed] = useState(false);
+  const useLocalGooglePhotos = shouldUseLocalGooglePhotoFallback();
 
   useEffect(() => {
+    if (useLocalGooglePhotos) return;
     const scope = marker.current?.closest('[data-photo-credit-scope]');
     if (!scope) return;
     const images = Array.from(scope.querySelectorAll<HTMLImageElement>(GOOGLE_PHOTO_IMG_SELECTOR));
@@ -45,9 +48,9 @@ export function PhotoCreditGate({ children }: { children: ReactNode }) {
       for (const cleanup of cleanups) cleanup();
       observer.disconnect();
     };
-  }, []);
+  }, [useLocalGooglePhotos]);
 
-  if (failed) return null;
+  if (useLocalGooglePhotos || failed) return null;
   return (
     <>
       <span ref={marker} hidden />
