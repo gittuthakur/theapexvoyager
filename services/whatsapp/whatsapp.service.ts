@@ -5,6 +5,7 @@ import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from
 import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
 import { naturalizeWhatsAppReply } from '@/lib/whatsappCloud/naturalReply';
 import { classifyWhatsAppInbound } from '@/lib/whatsappCloud/routing';
+import { scheduleNextWhatsAppFollowUp } from '@/lib/whatsappCloud/followupPolicy';
 import { buildWhatsAppSmallTalkReply } from '@/lib/whatsappCloud/smallTalk';
 import { firstCustomerThankYouText, shouldSendFirstCustomerThankYou } from '@/lib/whatsappCloud/welcome';
 import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
@@ -335,7 +336,7 @@ export async function processWhatsAppInbound(input: {
       conversation.lastInboundMessageId = input.id;
       conversation.serviceWindowExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
       conversation.followUpStep = 0;
-      conversation.nextFollowUpAt = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+      conversation.nextFollowUpAt = scheduleNextWhatsAppFollowUp(now);
       if (text) addHistory(conversation, 'user', text);
     }
 
