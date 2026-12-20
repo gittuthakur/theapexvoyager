@@ -9,6 +9,7 @@ import { FOCUSABLE_SELECTOR, SWIPE_THRESHOLD_PX, announceSlide, createFocusResto
 import { withPhotoWidth } from '@/lib/placePhotoUrl';
 import type { CreditedGalleryPhoto } from '@/lib/stayPhotoGallery';
 import { cn } from '@/lib/utils';
+import { localGooglePhotoFallback, shouldUseLocalGooglePhotoFallback } from '@/lib/googlePhotoDisplay';
 
 /**
  * The credited Google photo gallery (D1-3b). Used ONLY when GOOGLE_PHOTO_METADATA_MODE=fresh (see
@@ -35,6 +36,27 @@ export function CreditedPhotoGallery({ photos: allPhotos, propertyName }: Credit
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   const markFailed = useCallback((src: string) => setFailed((current) => new Set(current).add(src)), []);
+  const useLocalGooglePhotos = shouldUseLocalGooglePhotoFallback();
+  if (useLocalGooglePhotos) {
+    return (
+      <section aria-label={`Photos of ${propertyName}`} className="min-w-0 max-w-full">
+        <figure className="m-0 min-w-0 max-w-full overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white">
+          <div className="relative aspect-[4/3] w-full bg-slate-100 sm:aspect-[16/9]">
+            <SafeImage
+              src={localGooglePhotoFallback(propertyName)}
+              alt="Representative Himalayan stay image"
+              fill
+              sizes="(min-width: 1024px) 800px, 100vw"
+              className="object-cover"
+            />
+          </div>
+          <figcaption className="border-t border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-600 sm:px-5">
+            Representative local image
+          </figcaption>
+        </figure>
+      </section>
+    );
+  }
   // A photo that fails to load is dropped together with its own credit: the gallery steps only through photos that work,
   // and each one still carries its own author credit and Google Maps link, exactly as before.
   const photos = allPhotos.filter((photo) => !failed.has(photo.src));
