@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The hero's two action buttons need the Next.js router, which is not mounted in a static render; they are unrelated to photos.
 vi.mock('@/components/modules/DestinationPlanJourneyButton', () => ({ default: () => null }));
@@ -242,6 +242,6 @@ describe('production local Google photo fallback', () => {
     const html = renderToStaticMarkup(render(credited));
     expect(html).not.toContain('/api/places/photo');
     expect(html).not.toContain('Photo by Asha Verma');
-    expect(html).toContain('destination');
+    expect(html).toContain('Villas-and-Cottages.jpg');
   });
 });
