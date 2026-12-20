@@ -50,7 +50,7 @@ async function ensureConversation(waId: string, phoneNumberId: string, profileNa
     const result = await WhatsAppConversation.findOneAndUpdate(
       { waId },
       { $setOnInsert: { waId, phoneNumberId, routingStatus: 'REVIEW', stage: 'DISCOVERY', history: [], offeredPackages: [], followUpStep: 0, optedOut: false }, ...(profileName ? { $set: { profileName } } : {}) },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
     if (result) return result;
   } catch (error) {
@@ -153,7 +153,7 @@ async function claimInbound(messageId: string): Promise<boolean> {
   const claimed = await WhatsAppInboundEvent.findOneAndUpdate(
     { messageId, $or: [{ status: 'FAILED' }, { status: 'PROCESSING', lockedUntil: { $lte: now } }, { status: 'PROCESSING', lockedUntil: { $exists: false } }] },
     { $set: { status: 'PROCESSING', lockedUntil: new Date(now.getTime() + EVENT_LEASE_MS) }, $inc: { attempts: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   return Boolean(claimed);
 }
@@ -413,7 +413,18 @@ export async function processWhatsAppInbound(input: {
     await finishInbound(input.id, 'FAILED').catch(() => {});
     const errorName = error instanceof Error ? error.name : 'UnknownError';
     const errorCode = error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code).slice(0, 40) : undefined;
-    console.error('[whatsapp-cloud] inbound processing failed', { errorName, errorCode });
+    // Record only Mongoose validation field paths, never customer values or document contents.
+    const validationErrors = error && typeof error === 'object' && 'errors' in error
+      ? (error as { errors?: Record<string, unknown> }).errors
+      : undefined;
+    const validationPaths = errorName === 'ValidationError' && validationErrors && typeof validationErrors === 'object'
+      ? Object.keys(validationErrors).slice(0, 10).map((path) => path.slice(0, 80))
+      : undefined;
+    console.error('[whatsapp-cloud] inbound processing failed', {
+      errorName,
+      errorCode,
+      ...(validationPaths?.length ? { validationPaths } : {})
+    });
     throw new Error('WHATSAPP_INBOUND_PROCESSING_FAILED');
   }
 }
