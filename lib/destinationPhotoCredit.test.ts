@@ -59,6 +59,15 @@ describe('resolveDestinationPhoto', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it('Production local image mode prevents a server-side Place Details lookup even when display-time is configured', async () => {
+    expect(await resolveDestinationPhoto(PLACE, true, {
+      ...ENV,
+      NODE_ENV: 'production',
+      NEXT_PUBLIC_GOOGLE_PHOTOS_MODE: undefined
+    })).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('makes NO request when the caller has not established the place is not owner-excluded', async () => {
     expect(await resolveDestinationPhoto(PLACE, false, ENV)).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
