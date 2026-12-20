@@ -61,7 +61,10 @@ export function clientKey(headers: Pick<Headers, 'get'>): string {
 
 /** Kill switch: anything other than an explicit "disabled" keeps today's behaviour. */
 export function isPhotoProxyDisabled(env: Record<string, string | undefined>): boolean {
-  return env.GOOGLE_PHOTO_PROXY_MODE?.trim().toLowerCase() === 'disabled';
+  const mode = env.GOOGLE_PHOTO_PROXY_MODE?.trim().toLowerCase();
+  // Production is closed by default while local curated images are active. An owner must explicitly set "enabled"
+  // to restore live Google photo proxy traffic; "disabled" remains an unconditional kill switch in every environment.
+  return mode === 'disabled' || (env.NODE_ENV === 'production' && mode !== 'enabled');
 }
 
 export const DEFAULT_PER_CLIENT_PER_MINUTE = 240;
