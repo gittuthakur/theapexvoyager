@@ -3,9 +3,8 @@ import { readWhatsAppCloudConfig, isWhatsAppSendingReady } from '@/lib/whatsappC
 import { sendWhatsAppText } from '@/lib/whatsappCloud/client';
 import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from '@/lib/whatsappCloud/phoneNumber';
 import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
-import { naturalizeWhatsAppReply } from '@/lib/whatsappCloud/naturalReply';
 import { classifyWhatsAppInbound } from '@/lib/whatsappCloud/routing';
-import { buildWhatsAppSmallTalkReply } from '@/lib/whatsappCloud/smallTalk';
+import { scheduleNextWhatsAppFollowUp } from '@/lib/whatsappCloud/followupPolicy';
 import { firstCustomerThankYouText, shouldSendFirstCustomerThankYou } from '@/lib/whatsappCloud/welcome';
 import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { sanitizeStoredWhatsAppReferral } from '@/lib/metaWhatsAppReferral';
@@ -118,7 +117,7 @@ async function askAssistant(history: WhatsAppConversationDocument['history']): P
     url: APP_URL + '/journeys/' + encodeURIComponent(pkg.slug)
   }));
   return {
-    text: await naturalizeWhatsAppReply(history, result.text, result.packages),
+    text: result.text,
     packages: offered,
     handoff: result.handoff,
     leadPatch: {
@@ -232,36 +231,21 @@ export async function processWhatsAppInbound(input: {
     const needsFirstThankYou = shouldSendFirstCustomerThankYou(conversation);
 
     if (routing.route === 'INFO') {
-      if (conversation.optedOut || conversation.stage === 'STOPPED' || conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
-        if (isNewInbound) {
-          conversation.lastInboundAt = new Date();
-          conversation.lastInboundMessageId = input.id;
-          addHistory(conversation, 'user', text);
-        }
-        await conversation.save();
-        await finishInbound(input.id, 'SENT');
-        return 'ignored';
-      }
+      // Identity and other non-package messages are deliberately not auto-replied to.
       if (isNewInbound) {
         conversation.lastInboundAt = new Date();
         conversation.lastInboundMessageId = input.id;
-        conversation.serviceWindowExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
         addHistory(conversation, 'user', text);
       }
-      conversation.routingReason = 'identity_question';
+      conversation.routingReason = routing.reason;
+      conversation.nextFollowUpAt = undefined;
       if (!conversation.leadId && conversation.routingStatus === 'REVIEW') {
         conversation.routingStatus = 'DISMISSED';
         conversation.reviewedAt = new Date();
       }
-      conversation.nextFollowUpAt = undefined;
       await conversation.save();
-      await deliver(
-        conversation,
-        input.from,
-        'Main The Apex Voyager ka AI-powered travel assistant hoon. Main aapki trip planning aur published packages samajhne mein madad karta hoon; zaroorat padne par hamari human team bhi aapse baat kar sakti hai.'
-      );
       await finishInbound(input.id, 'SENT');
-      return 'processed';
+      return 'ignored';
     }
 
     // A bare greeting or ambiguous non-trip message is stored for owner review,
@@ -291,19 +275,8 @@ export async function processWhatsAppInbound(input: {
     }
 
     if (routing.route === 'SMALL_TALK') {
-      // Existing customers may exchange a brief greeting or courtesy message,
-      // but never receive the old package list merely because it exists in history.
-      if (conversation.optedOut || conversation.stage === 'STOPPED' || conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
-        if (isNewInbound) {
-          conversation.lastInboundAt = new Date();
-          conversation.lastInboundMessageId = input.id;
-          addHistory(conversation, 'user', text);
-        }
-        conversation.nextFollowUpAt = undefined;
-        await conversation.save();
-        await finishInbound(input.id, 'SENT');
-        return 'ignored';
-      }
+      // Only explicit travel/package enquiries receive an automatic reply.
+      // Courtesy messages and greetings are recorded without sending a response.
       if (isNewInbound) {
         const now = new Date();
         conversation.lastInboundAt = now;
@@ -314,10 +287,8 @@ export async function processWhatsAppInbound(input: {
       conversation.routingReason = routing.reason;
       conversation.nextFollowUpAt = undefined;
       await conversation.save();
-      const reply = buildWhatsAppSmallTalkReply(text, (conversation.offeredPackages ?? []).length > 0);
-      await deliver(conversation, input.from, reply);
       await finishInbound(input.id, 'SENT');
-      return 'processed';
+      return 'ignored';
     }
 
     if (routing.route === 'CUSTOMER') {
@@ -335,7 +306,7 @@ export async function processWhatsAppInbound(input: {
       conversation.lastInboundMessageId = input.id;
       conversation.serviceWindowExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
       conversation.followUpStep = 0;
-      conversation.nextFollowUpAt = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+      conversation.nextFollowUpAt = scheduleNextWhatsAppFollowUp(now);
       if (text) addHistory(conversation, 'user', text);
     }
 

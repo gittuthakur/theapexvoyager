@@ -70,18 +70,26 @@ export function classifyWhatsAppInbound(
   const text = input.text.replace(/\s+/g, ' ').trim();
   if (!text) return { route: 'REVIEW', reason: 'empty_or_non_text_message' };
 
+  const hasDirectTravelAsk =
+    CUSTOMER_REQUEST.test(text) ||
+    /\b(?:any|what|which|how much|how many|can you|could you|do you have|is there|send|share|show|need|want|looking for|mujhe|hume|chahiye|bhejo|batao|bataiye|kitna|kitne)\b/i.test(text);
+  const isPromotion = PROMOTIONAL.some(pattern => pattern.test(text));
+  const hasCompactPackageAsk =
+    KNOWN_DESTINATION.test(text) &&
+    /\b(?:packages?|itinerary|tour package|trip package|trip details|tour details)\b/i.test(text) &&
+    !isPromotion;
   const hasCustomerTravelIntent =
-    (KNOWN_DESTINATION.test(text) && (CUSTOMER_REQUEST.test(text) || /\?/.test(text) || /\b(?:details|itinerary|duration|options)\b/i.test(text))) ||
-    (TRAVEL_CONTEXT.test(text) && CUSTOMER_REQUEST.test(text));
+    (KNOWN_DESTINATION.test(text) && (hasDirectTravelAsk || /\b(?:details|itinerary|duration|options)\b/i.test(text) || (!isPromotion && /\?/.test(text)))) ||
+    (TRAVEL_CONTEXT.test(text) && hasDirectTravelAsk);
 
   if (SYSTEM_NOTIFICATION.some(pattern => pattern.test(text))) {
     return { route: 'SYSTEM', reason: 'transactional_or_security_notification' };
   }
   if (IDENTITY_QUESTION.test(text)) return { route: 'INFO', reason: 'identity_question' };
-  if (PROMOTIONAL.some(pattern => pattern.test(text)) && !hasCustomerTravelIntent) {
+  if (isPromotion && !hasDirectTravelAsk) {
     return { route: 'PROMOTIONAL', reason: 'non_travel_marketing_content' };
   }
-  if (hasCustomerTravelIntent) return { route: 'CUSTOMER', reason: 'travel_intent_detected' };
+  if (hasCustomerTravelIntent || hasCompactPackageAsk) return { route: 'CUSTOMER', reason: 'travel_intent_detected' };
   if (GREETING_ONLY.test(text) || CASUAL_CHAT.test(text) || THANKS_ONLY.test(text)) {
     return { route: 'SMALL_TALK', reason: GREETING_ONLY.test(text) ? 'greeting' : THANKS_ONLY.test(text) ? 'courtesy' : 'casual_conversation' };
   }
