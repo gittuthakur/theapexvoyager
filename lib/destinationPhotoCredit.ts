@@ -2,6 +2,7 @@ import { eligiblePlaceIdForAllowlisted, fetchFreshPlacePhotos } from '@/lib/goog
 import { photoDisplayKey } from '@/lib/photoDisplayKey';
 import { isPlaceIdExplicitlyAllowedForDisplay } from '@/lib/photoDisplayMode';
 import type { DestinationPhotoCredit } from '@/types/destination';
+import { shouldUseLocalGooglePhotoFallback } from '@/lib/googlePhotoDisplay';
 
 /**
  * Resolves WHICH Google photo a destination shows and WHO it must be credited to, in memory, for one response. Nothing here is
@@ -57,6 +58,8 @@ export function pickCreditedPhoto(photos: ReadonlyArray<CreditablePhoto>): Resol
  * Any failure (rate limit, timeout, no photos, no complete credit) is null: the caller then shows the fallback image.
  */
 export async function resolveDestinationPhoto(placeId: string, notExcluded: boolean, env: Record<string, string | undefined> = process.env): Promise<ResolvedDestinationPhoto | null> {
+  // Local imagery mode is a hard no-Google-photos policy, including server-side credit resolution.
+  if (shouldUseLocalGooglePhotoFallback(env.NODE_ENV, env.NEXT_PUBLIC_GOOGLE_PHOTOS_MODE)) return null;
   if (!isPlaceIdExplicitlyAllowedForDisplay(placeId, env)) return null;
   const eligible = eligiblePlaceIdForAllowlisted(placeId, { explicitlyAllowlisted: true, notExcluded });
   if (!eligible) return null;
