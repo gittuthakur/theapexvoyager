@@ -30,6 +30,18 @@ const DISPLAY = { GOOGLE_PHOTO_DISPLAY_MODE: 'display-time', GOOGLE_PLACES_API_K
 afterEach(() => vi.restoreAllMocks());
 
 describe('display-time detail gallery (no GOOGLE_PHOTO_METADATA_MODE needed)', () => {
+  it('Production local image mode returns the existing gallery before reading request headers or fetching Google photos', async () => {
+    const { deps, fetchImpl, fetchPhotos, getClientKey } = setup({
+      ...DISPLAY,
+      NODE_ENV: 'production',
+      NEXT_PUBLIC_GOOGLE_PHOTOS_MODE: undefined
+    });
+    expect(await resolveStayGallery({ eligiblePlaceId: PLACE }, deps)).toEqual({ kind: 'legacy' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(fetchPhotos).not.toHaveBeenCalled();
+    expect(getClientKey).not.toHaveBeenCalled();
+  });
+
   it('builds credited photos whose image URLs are by-place URLs: place ID, position and a one-way key, never a photo name', async () => {
     const { deps, fetchImpl } = setup(DISPLAY);
     const result = await resolveStayGallery({ eligiblePlaceId: PLACE }, deps);
