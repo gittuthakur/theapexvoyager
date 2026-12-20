@@ -5,43 +5,7 @@ import Image, { type ImageProps } from 'next/image';
 import { PhotoFallback } from '@/components/ui/PhotoFallback';
 import { isGooglePhotoProxySrc, withoutPreload } from '@/lib/photoImageProps';
 import { watchImageFailure } from '@/lib/imageFailureWatch';
-import { images } from '@/config/images.config';
-
-const LOCAL_GOOGLE_PHOTO_FALLBACKS: Array<{ match: RegExp; src: string }> = [
-  { match: /\b(spiti|kaza|tabo|dhankar|kibber)\b/i, src: images.destinations.spitiValley },
-  { match: /\b(kinnaur|sangla|chitkul)\b/i, src: images.destinations.kinnaur },
-  { match: /\b(manali|solang|naggar|kullu)\b/i, src: images.destinations.manali },
-  { match: /\b(shimla|kufri|narkanda|mashobra)\b/i, src: images.destinations.shimla },
-  { match: /\b(kasol|parvati|manikaran)\b/i, src: images.destinations.kasol },
-  { match: /\b(dharamshala|mcleod|kangra|palampur)\b/i, src: images.destinations.dharamshala },
-  { match: /\b(srinagar|kashmir)\b/i, src: images.destinations.srinagar },
-  { match: /\b(gulmarg)\b/i, src: images.destinations.gulmarg },
-  { match: /\b(pahalgam)\b/i, src: images.destinations.pahalgam },
-  { match: /\b(sonamarg)\b/i, src: images.destinations.sonamarg },
-  { match: /\b(dalhousie)\b/i, src: images.destinations.dalhousie },
-  { match: /\b(khajjiar)\b/i, src: images.destinations.khajjiar },
-  { match: /\b(chamba|bharmour)\b/i, src: images.destinations.chamba },
-  { match: /\b(bir[ -]?billing)\b/i, src: images.destinations.birBilling },
-  { match: /\b(tirthan|jibhi|banjar)\b/i, src: images.experiences.riversideCamp },
-  { match: /\b(munsiyari)\b/i, src: images.destinations.munsiyari },
-  { match: /\b(jammu)\b/i, src: images.destinations.jammu },
-  { match: /\b(katra)\b/i, src: images.destinations.katra },
-  { match: /\b(rishikesh)\b/i, src: images.destinations.rishikesh },
-  { match: /\b(haridwar)\b/i, src: images.destinations.haridwar },
-  { match: /\b(mussoorie)\b/i, src: images.destinations.mussoorie },
-  { match: /\b(auli)\b/i, src: images.destinations.auli },
-  { match: /\b(nainital)\b/i, src: images.destinations.nainital },
-  { match: /\b(dehradun)\b/i, src: images.destinations.dehradun },
-  { match: /\b(joshimath)\b/i, src: images.destinations.joshimath },
-  { match: /\b(almora|mukteshwar|ranikhet|kausani)\b/i, src: images.destinations.almora },
-  { match: /\b(lansdowne)\b/i, src: images.destinations.lansdowne },
-  { match: /\b(kasauli)\b/i, src: images.destinations.kasauli }
-];
-
-function localGooglePhotoFallback(alt?: string): string {
-  const label = typeof alt === 'string' ? alt : '';
-  return LOCAL_GOOGLE_PHOTO_FALLBACKS.find(({ match }) => match.test(label))?.src ?? images.experiences.hillCottage;
-}
+import { localGooglePhotoFallback, shouldUseLocalGooglePhotoFallback } from '@/lib/googlePhotoDisplay';
 
 export type SafeImageProps = Omit<ImageProps, 'onError'> & {
   /**
@@ -68,8 +32,7 @@ export function SafeImage({ alt, className, fill, unoptimized, src, fallback = '
   // In local mode, Google photo proxy URLs are replaced during render by an existing, curated public image.
   // This means the browser never requests the Vercel proxy route (and therefore never starts a Function or Google call).
   // Keep the live mode available as an explicit, owner-controlled opt-in for a later time.
-  const configuredPhotoMode = process.env.NEXT_PUBLIC_GOOGLE_PHOTOS_MODE?.trim().toLowerCase();
-  const useLocalGooglePhotos = process.env.NODE_ENV === 'production' ? configuredPhotoMode !== 'live' : configuredPhotoMode === 'local';
+  const useLocalGooglePhotos = shouldUseLocalGooglePhotoFallback();
   const renderedSrc = useLocalGooglePhotos && isGooglePhotoProxySrc(src) ? localGooglePhotoFallback(alt) : src;
 
   // Keyed by the effective source, so switching between Google and local mode cannot inherit an old failure state.
