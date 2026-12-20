@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // The hero's two action buttons need the Next.js router, which is not mounted in a static render; they are unrelated to photos.
 vi.mock('@/components/modules/DestinationPlanJourneyButton', () => ({ default: () => null }));
@@ -21,6 +21,8 @@ const base: Destination = { slug: 'hadimba', title: 'Hadimba Temple', category: 
 const credited: Destination = { ...base, image: BY_PLACE, photoCredit: CREDIT };
 const uncredited: Destination = { ...base, image: BY_PLACE };
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('destinationImageState', () => {
   it('curated image -> curated; by-place + complete credit -> credited; by-place without one -> blocked', () => {
@@ -214,5 +216,32 @@ describe('"Google Maps" is protected from browser translation', () => {
     expect(occurrences(out)).toBe(1);
     expect(out).toMatch(/<a href="https:\/\/www\.google\.com\/local\/imagery\/report[^"]*" target="_blank" rel="noopener noreferrer" class="whitespace-nowrap underline">Report<\/a>/);
     expect(out).not.toMatch(/translate="no"[^>]*>Asha Verma/);
+  });
+});
+
+
+describe('production local Google photo fallback', () => {
+  beforeEach(() => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_GOOGLE_PHOTOS_MODE', '');
+  });
+
+  it('treats Google photo URLs as local editorial images without requiring a Google photo credit', () => {
+    expect(destinationImageState(credited)).toBe('curated');
+    expect(destinationImageState(uncredited)).toBe('curated');
+    expect(canShowImageWithoutCredit(credited)).toBe(true);
+  });
+
+  it.each([
+    ['DestinationCard', (d: Destination) => <DestinationCard destination={d} />],
+    ['PopularDestinationCard', (d: Destination) => <PopularDestinationCard destination={d} />],
+    ['DestinationHero', (d: Destination) => <DestinationHero destination={d} />],
+    ['SeasonalDiscovery', (d: Destination) => <SeasonalDiscovery destinations={[{ ...d, seasons: [seasons[1].label] }]} />],
+    ['DestinationStayCard', (d: Destination) => <DestinationStayCard destinations={[d]} />]
+  ] as const)('%s uses a local image and omits Google photo proxy URLs and stale credits', (_name, render) => {
+    const html = renderToStaticMarkup(render(credited));
+    expect(html).not.toContain('/api/places/photo');
+    expect(html).not.toContain('Photo by Asha Verma');
+    expect(html).toContain('destination');
   });
 });
