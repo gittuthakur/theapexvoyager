@@ -49,7 +49,7 @@ export async function sendDueWhatsAppFollowUps(now = new Date(), limit = 25): Pr
     const step = claimed.followUpStep;
     const body = claimed.stage === 'OPTIONS_SENT'
       ? 'Namaste! Kya aapko bheje gaye journey options mein se koi package pasand aaya? Option number ya package ka exact naam bhej dein. Pricing hamari team manually share karegi.'
-      : 'Namaste! The Apex Voyager mein aapki trip planning continue karne ke liye pooch raha hoon—destination, travel month aur travellers ki sankhya bhej dein. Hamari team zaroor madad karegi.';
+      : 'Namaste! The Apex Voyager mein aapki trip enquiry par follow-up kar raha hoon. Kya aap apni planning continue karna chahenge? Aap bachi hui travel detail ya package ka naam yahin reply kar sakte hain.';
     try {
       await sendWhatsAppText(config, claimed.waId, body);
       await WhatsAppConversation.updateOne(
