@@ -133,6 +133,18 @@ describe('destination photos in display-time mode', () => {
     expect(m.cacheUpsert).not.toHaveBeenCalled();
   });
 
+  it('Production local image mode scrubs stored photo names and bypasses the server-side photo credit resolver', async () => {
+    setEnv({ ...DISPLAY, GOOGLE_PHOTO_DISPLAY_PILOT_PLACE_IDS: 'ChIJdest1' });
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_GOOGLE_PHOTOS_MODE', '');
+    m.resolve.mockResolvedValue(RESOLVED);
+    const google = { slug: 'a', title: 'Hadimba Temple', category: 'x', description: 'x', toursCount: 0, image: legacyUrl, photos: [legacyUrl], placeId: 'ChIJdest1' };
+    const result = await presentAtDisplayTime(google, new Set());
+    expect(result).toMatchObject({ image: '/fallback.jpg', photos: [] });
+    expect(result).not.toHaveProperty('photoCredit');
+    expect(m.resolve).not.toHaveBeenCalled();
+  });
+
   it('presentAtDisplayTime without the exclusion set resolves nothing (fail closed); curated destinations are untouched', async () => {
     setEnv({ ...DISPLAY, GOOGLE_PHOTO_DISPLAY_PILOT_PLACE_IDS: 'ChIJdest1' });
     const google = { slug: 'a', title: 'A', category: 'x', description: 'x', toursCount: 0, image: legacyUrl, placeId: 'ChIJdest1' };
