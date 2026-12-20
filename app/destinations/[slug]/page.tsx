@@ -27,6 +27,8 @@ import { getDestinationRatingsMap } from '@/lib/reviews';
 import { getRegionForState, getRegionHubSlug } from '@/lib/regions';
 import { formatINR } from '@/lib/pricing';
 import { images } from '@/config/images.config';
+import { isGooglePhotoProxySrc } from '@/lib/photoImageProps';
+import { localGooglePhotoFallback, shouldUseLocalGooglePhotoFallback } from '@/lib/googlePhotoDisplay';
 import { DESTINATIONS_WITHOUT_VERIFIED_IMAGE } from '@/config/destinationImageOverrides';
 import { siteConfig } from '@/config/site.config';
 import { buildBreadcrumbListSchema } from '@/lib/schema';
@@ -63,7 +65,11 @@ export async function generateMetadata({ params }: DestinationDetailPageProps): 
   // (see config/destinationImageOverrides.ts) — the generic site-wide hero image is used
   // for the social preview instead of a misattributed photo, same fallback the root
   // layout already uses for pages with no page-specific image.
-  const ogImage = DESTINATIONS_WITHOUT_VERIFIED_IMAGE.has(destination.slug) ? images.hero : destination.image;
+  const ogImage = DESTINATIONS_WITHOUT_VERIFIED_IMAGE.has(destination.slug)
+    ? images.hero
+    : shouldUseLocalGooglePhotoFallback() && isGooglePhotoProxySrc(destination.image)
+      ? localGooglePhotoFallback(destination.title)
+      : destination.image;
   return {
     title,
     description,
