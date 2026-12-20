@@ -20,9 +20,9 @@ describe('SafeImage local Google photo mode', () => {
 
 describe('Google photo mode policy', () => {
   it('defaults deployed builds to local images and requires explicit live opt-in', () => {
-    expect(shouldUseLocalGooglePhotoFallback({ NODE_ENV: 'production' })).toBe(true);
-    expect(shouldUseLocalGooglePhotoFallback({ NODE_ENV: 'production', NEXT_PUBLIC_GOOGLE_PHOTOS_MODE: 'live' })).toBe(false);
-    expect(shouldUseLocalGooglePhotoFallback({ NODE_ENV: 'test' })).toBe(false);
-    expect(shouldUseLocalGooglePhotoFallback({ NODE_ENV: 'test', NEXT_PUBLIC_GOOGLE_PHOTOS_MODE: 'local' })).toBe(true);
+    expect(shouldUseLocalGooglePhotoFallback('production', undefined)).toBe(true);
+    expect(shouldUseLocalGooglePhotoFallback('production', 'live')).toBe(false);
+    expect(shouldUseLocalGooglePhotoFallback('test', undefined)).toBe(false);
+    expect(shouldUseLocalGooglePhotoFallback('test', 'local')).toBe(true);
   });
 });
