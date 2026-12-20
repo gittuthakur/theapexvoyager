@@ -27,6 +27,16 @@ describe('WhatsApp inbound routing', () => {
     expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Special offer on Spiti tours! Flat 40% off. Book now.' }).route).toBe('PROMOTIONAL');
   });
 
+  it('recognises a concise package request even when the customer writes only the destination and package name', () => {
+    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Spiti package' }).route).toBe('CUSTOMER');
+    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Kinnaur itinerary' }).route).toBe('CUSTOMER');
+    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Manali tour package details' }).route).toBe('CUSTOMER');
+  });
+
+  it('does not treat a travel advertisement as a customer request merely because it names a package destination', () => {
+    expect(classifyWhatsAppInbound({ from: '919876543210', text: 'Special offer on Spiti tour packages! Flat 40% off. Book now.' }).route).toBe('PROMOTIONAL');
+  });
+
   it('suppresses company introduction and B2B travel service advertisements like a tourism brochure', () => {
     const message = [
       'Warm Greetings from THE RRR Navigators Tourism. We are delighted to connect with you.',
