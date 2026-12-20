@@ -5,9 +5,12 @@ import { images } from '@/config/images.config';
  * An explicit NEXT_PUBLIC_GOOGLE_PHOTOS_MODE=live opt-in is required to restore the live image path,
  * and the server proxy additionally requires GOOGLE_PHOTO_PROXY_MODE=enabled.
  */
-export function shouldUseLocalGooglePhotoFallback(env: Record<string, string | undefined> = process.env): boolean {
-  const configuredMode = env.NEXT_PUBLIC_GOOGLE_PHOTOS_MODE?.trim().toLowerCase();
-  return env.NODE_ENV === 'production' ? configuredMode !== 'live' : configuredMode === 'local';
+export function shouldUseLocalGooglePhotoFallback(
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+  configuredPhotoMode: string | undefined = process.env.NEXT_PUBLIC_GOOGLE_PHOTOS_MODE
+): boolean {
+  const configuredMode = configuredPhotoMode?.trim().toLowerCase();
+  return nodeEnv === 'production' ? configuredMode !== 'live' : configuredMode === 'local';
 }
 
 /** Pick an already-shipped editorial image using the visible image label, never a remote lookup. */
