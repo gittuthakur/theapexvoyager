@@ -5,7 +5,6 @@ import { resolveWhatsAppPhoneNumberId, WhatsAppPhoneNumberResolutionError } from
 import { buildWhatsAppRuleAnswer } from '@/lib/whatsappCloud/rules';
 import { classifyWhatsAppInbound } from '@/lib/whatsappCloud/routing';
 import { scheduleNextWhatsAppFollowUp } from '@/lib/whatsappCloud/followupPolicy';
-import { buildWhatsAppSmallTalkReply } from '@/lib/whatsappCloud/smallTalk';
 import { firstCustomerThankYouText, shouldSendFirstCustomerThankYou } from '@/lib/whatsappCloud/welcome';
 import type { WhatsAppReferral } from '@/lib/metaWhatsAppReferral';
 import { sanitizeStoredWhatsAppReferral } from '@/lib/metaWhatsAppReferral';
@@ -232,36 +231,21 @@ export async function processWhatsAppInbound(input: {
     const needsFirstThankYou = shouldSendFirstCustomerThankYou(conversation);
 
     if (routing.route === 'INFO') {
-      if (conversation.optedOut || conversation.stage === 'STOPPED' || conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
-        if (isNewInbound) {
-          conversation.lastInboundAt = new Date();
-          conversation.lastInboundMessageId = input.id;
-          addHistory(conversation, 'user', text);
-        }
-        await conversation.save();
-        await finishInbound(input.id, 'SENT');
-        return 'ignored';
-      }
+      // Identity and other non-package messages are deliberately not auto-replied to.
       if (isNewInbound) {
         conversation.lastInboundAt = new Date();
         conversation.lastInboundMessageId = input.id;
-        conversation.serviceWindowExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
         addHistory(conversation, 'user', text);
       }
-      conversation.routingReason = 'identity_question';
+      conversation.routingReason = routing.reason;
+      conversation.nextFollowUpAt = undefined;
       if (!conversation.leadId && conversation.routingStatus === 'REVIEW') {
         conversation.routingStatus = 'DISMISSED';
         conversation.reviewedAt = new Date();
       }
-      conversation.nextFollowUpAt = undefined;
       await conversation.save();
-      await deliver(
-        conversation,
-        input.from,
-        'Main The Apex Voyager ka AI-powered travel assistant hoon. Main aapki trip planning aur published packages samajhne mein madad karta hoon; zaroorat padne par hamari human team bhi aapse baat kar sakti hai.'
-      );
       await finishInbound(input.id, 'SENT');
-      return 'processed';
+      return 'ignored';
     }
 
     // A bare greeting or ambiguous non-trip message is stored for owner review,
@@ -291,19 +275,8 @@ export async function processWhatsAppInbound(input: {
     }
 
     if (routing.route === 'SMALL_TALK') {
-      // Existing customers may exchange a brief greeting or courtesy message,
-      // but never receive the old package list merely because it exists in history.
-      if (conversation.optedOut || conversation.stage === 'STOPPED' || conversation.stage === 'HANDOFF' || conversation.stage === 'PACKAGE_SELECTED') {
-        if (isNewInbound) {
-          conversation.lastInboundAt = new Date();
-          conversation.lastInboundMessageId = input.id;
-          addHistory(conversation, 'user', text);
-        }
-        conversation.nextFollowUpAt = undefined;
-        await conversation.save();
-        await finishInbound(input.id, 'SENT');
-        return 'ignored';
-      }
+      // Only explicit travel/package enquiries receive an automatic reply.
+      // Courtesy messages and greetings are recorded without sending a response.
       if (isNewInbound) {
         const now = new Date();
         conversation.lastInboundAt = now;
@@ -314,10 +287,8 @@ export async function processWhatsAppInbound(input: {
       conversation.routingReason = routing.reason;
       conversation.nextFollowUpAt = undefined;
       await conversation.save();
-      const reply = buildWhatsAppSmallTalkReply(text, (conversation.offeredPackages ?? []).length > 0);
-      await deliver(conversation, input.from, reply);
       await finishInbound(input.id, 'SENT');
-      return 'processed';
+      return 'ignored';
     }
 
     if (routing.route === 'CUSTOMER') {
