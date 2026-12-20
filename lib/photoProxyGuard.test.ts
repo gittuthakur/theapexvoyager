@@ -59,10 +59,13 @@ describe('clientKey', () => {
 });
 
 describe('kill switch and limits configuration', () => {
-  it('is only on for an explicit "disabled"', () => {
+  it('keeps development opt-in by default and production closed unless explicitly enabled', () => {
     expect(isPhotoProxyDisabled({})).toBe(false);
     expect(isPhotoProxyDisabled({ GOOGLE_PHOTO_PROXY_MODE: 'enabled' })).toBe(false);
     expect(isPhotoProxyDisabled({ GOOGLE_PHOTO_PROXY_MODE: ' Disabled ' })).toBe(true);
+    expect(isPhotoProxyDisabled({ NODE_ENV: 'production' })).toBe(true);
+    expect(isPhotoProxyDisabled({ NODE_ENV: 'production', GOOGLE_PHOTO_PROXY_MODE: 'local' })).toBe(true);
+    expect(isPhotoProxyDisabled({ NODE_ENV: 'production', GOOGLE_PHOTO_PROXY_MODE: 'enabled' })).toBe(false);
   });
 
   it('uses safe defaults for missing or invalid limits', () => {
