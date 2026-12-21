@@ -24,9 +24,9 @@ import { isCrawlerUserAgent, photoBotPolicy, recordPhotoMetric } from '@/lib/pho
  * route (1) checks the Place ID is a public, non-excluded stay we already hold (the same `getStayByPlaceIdResult` check the
  * detail page uses, which fails closed if the owner-exclusion list cannot be read), (2) asks Places API (New) Place Details
  * for ONE field, `photos` (lib/googlePhotoFetch.ts: fixed field mask, 3 s timeout, no retry, nothing cached or stored),
- * (3) fetches the image bytes for the freshly returned name, and (4) streams them back. The name lives only in local
- * variables of this one request: it is never written to MongoDB or any store, never logged and never returned to the client.
- *
+ * (3) requests the media endpoint with `skipHttpRedirect=true`, and (4) redirects the browser to Google's short-lived
+ * `photoUri`. The photo bytes never pass through a Vercel Function, reducing Fast Origin Transfer. The photo name and URI
+ * live only in local variables / the one redirect response: neither is written to MongoDB, stored in a cache or logged. *
  * Only photos whose author credit is fully readable are served (lib/googlePhotoFetch.ts drops the rest), and the credit is
  * returned in `X-Photo-Credit` so the response itself shows the photo is credited. The listing card links to the property
  * page, which shows the full credited gallery (author, photo-specific Google Maps link, report link, Google logo).
@@ -222,13 +222,18 @@ export async function GET(request: Request) {
     // has its Maps link, since only such a photo has a key). If it is no longer in the list, the 404 above is returned before any
     // media request, so that case costs no Place Photos request.
 
-    // Request 2 of 2: the image, from the name Google returned a moment ago. The key travels only in a header.
+    // Request 2 of 2: ask Google for its short-lived photoUri instead of downloading the image into this Vercel Function.
+    // The browser then fetches the image directly from Google's CDN; only the small JSON/redirect crosses Vercel's origin.
     console.info('[photo-display] google-request kind=photo-media');
     recordPhotoMetric('by-place', 'upstreamMedia');
     let res: Response;
     try {
       res = await withGoogleBudgetShadow('photo-media', () =>
-        fetch(`${PLACES_API_BASE}/${photo.name}/media?maxWidthPx=${width}`, { signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS), cache: 'no-store', headers: { 'X-Goog-Api-Key': apiKey } })
+        fetch(`${PLACES_API_BASE}/${photo.name}/media?maxWidthPx=${width}&skipHttpRedirect=true`, {
+          signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS),
+          cache: 'no-store',
+          headers: { 'X-Goog-Api-Key': apiKey }
+        })
       );
     } catch (failure) {
       console.error(`[photo-display] photo-media request failed (${failure instanceof Error ? failure.name : 'unknown error'})`);
@@ -238,20 +243,38 @@ export async function GET(request: Request) {
       console.error(`[photo-display] photo-media failed status=${res.status}`);
       return error(res.status === 404 ? 404 : 502, res.status === 404 ? 'Photo not found' : 'Photo temporarily unavailable', res.status === 404 ? SHORT_NOT_FOUND : SHORT_ERROR);
     }
-    const contentType = res.headers.get('content-type') ?? '';
-    if (!contentType.toLowerCase().startsWith('image/')) return error(502, 'Photo temporarily unavailable', SHORT_ERROR);
-    const buffer = await res.arrayBuffer();
+
+    // Google documents photoUri as a short-lived URI for rendering. Never persist it, cache it, or log it.
+    let photoUri: unknown;
+    try {
+      const media = await res.json() as { photoUri?: unknown };
+      photoUri = media?.photoUri;
+    } catch {
+      return error(502, 'Photo temporarily unavailable', SHORT_ERROR);
+    }
+    if (typeof photoUri !== 'string' || photoUri.length > 2048) return error(502, 'Photo temporarily unavailable', SHORT_ERROR);
+
+    let destination: URL;
+    try {
+      destination = new URL(photoUri);
+    } catch {
+      return error(502, 'Photo temporarily unavailable', SHORT_ERROR);
+    }
+    // Prevent this endpoint from ever becoming an open redirect: only HTTPS Google photo CDN URLs are accepted.
+    if (destination.protocol !== 'https:' || !destination.hostname.toLowerCase().endsWith('.googleusercontent.com') || destination.username || destination.password || destination.port) {
+      return error(502, 'Photo temporarily unavailable', SHORT_ERROR);
+    }
 
     recordPhotoMetric('by-place', 'served');
     const credit = photo.authorAttributions
       .map((author) => author.displayName)
       .join(', ')
       .slice(0, MAX_CREDIT_CHARS);
-    return new NextResponse(buffer, {
-      status: 200,
+    return NextResponse.redirect(destination, {
+      status: 302,
       headers: {
-        'Content-Type': contentType,
         'Cache-Control': NO_STORE,
+        'Referrer-Policy': 'no-referrer',
         'X-Content-Type-Options': 'nosniff',
         ...(credit ? { 'X-Photo-Credit': encodeURIComponent(credit) } : {})
       }
