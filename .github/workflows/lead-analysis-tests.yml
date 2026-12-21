@@ -35,3 +35,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # Build with the CI MongoDB service because the homepage prerender reads the catalogue.
+      # Live Google Places calls are disabled for CI builds to avoid test-run API spend.
+      - name: Build Next.js standalone output
+        run: npm run build
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017/apex_build_ci
+          GOOGLE_DESTINATION_LIVE_SEARCH: disabled
+          GOOGLE_REGION_ATTRACTIONS_MODE: disabled
+          GOOGLE_PHOTO_PROXY_MODE: disabled
+          GOOGLE_PHOTO_DISPLAY_MODE: display-time
+          NEXT_PUBLIC_WHATSAPP_NUMBER: "917307521100"
+      - name: Build Cloud Run runtime image
+        run: docker build --tag apex-voyager-ci:github-actions .
