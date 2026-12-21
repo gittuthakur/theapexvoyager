@@ -23,7 +23,7 @@ let metrics: typeof import('@/lib/photoRouteMetrics');
 const req = (query = `placeId=${PLACE}&i=0&w=640`, userAgent = BROWSER) => new Request(`http://localhost/api/places/photo/by-place?${query}`, { headers: { 'user-agent': userAgent, 'x-forwarded-for': '203.0.113.9' } });
 const details = () =>
   new Response(JSON.stringify({ photos: [{ name: PHOTO_NAME, widthPx: 800, heightPx: 600, googleMapsUri: 'https://www.google.com/maps/place/@1,1,3a/photos/one', authorAttributions: [{ displayName: 'Jane Doe', uri: 'https://maps.google.com/contrib/1' }] }] }), { status: 200, headers: { 'content-type': 'application/json' } });
-const image = () => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+const image = () => new Response(JSON.stringify({ photoUri: 'https://lh3.googleusercontent.com/a-/short-lived-photo' }), { status: 200, headers: { 'content-type': 'application/json' } });
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -63,7 +63,7 @@ afterEach(() => {
 });
 
 describe('in-flight sharing (not a cache)', () => {
-  it('overlapping requests for the same photo make ONE Place Details call and ONE media call, and every one gets the image and the credit header', async () => {
+  it('overlapping requests for the same photo share ONE Place Details call and ONE media metadata call, and each gets a no-store redirect and credit', async () => {
     await load();
     const gate = deferred<Response>();
     const fetchSpy = googleBy({ details: () => gate.promise, media: async () => image() });
@@ -74,8 +74,8 @@ describe('in-flight sharing (not a cache)', () => {
     expect(callsTo(fetchSpy, '/media')).toBe(1); // exactly one media call
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     for (const response of responses) {
-      expect(response.status).toBe(200);
-      expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([1, 2, 3]);
+      expect(response.status).toBe(302);
+      expect(response.headers.get('location')).toBe('https://lh3.googleusercontent.com/a-/short-lived-photo');
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(decodeURIComponent(response.headers.get('x-photo-credit') ?? '')).toBe('Jane Doe');
     }
@@ -118,7 +118,7 @@ describe('crawler policy', () => {
   it('default (allow): a crawler is served like a visitor and only counted', async () => {
     await load();
     googleBy({ details: async () => details(), media: async () => image() });
-    expect((await GET(req(undefined, BOT))).status).toBe(200);
+    expect((await GET(req(undefined, BOT))).status).toBe(302);
     expect(metrics.photoMetricsSnapshot('by-place')).toMatchObject({ botSeen: 1, botBlocked: 0 });
   });
 
@@ -131,7 +131,7 @@ describe('crawler policy', () => {
     expect(lookup).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(metrics.photoMetricsSnapshot('by-place')).toMatchObject({ botSeen: 1, botBlocked: 1 });
-    expect((await GET(req())).status).toBe(200);
+    expect((await GET(req())).status).toBe(302);
   });
 });
 
