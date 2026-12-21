@@ -1,0 +1,27 @@
+[Unit]
+Description=The Apex Voyager India Next.js application
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=apexvoyager
+Group=apexvoyager
+WorkingDirectory=/opt/theapexvoyager/app/.next/standalone
+EnvironmentFile=/etc/theapexvoyager/app.env
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+Environment=NEXT_TELEMETRY_DISABLED=1
+ExecStart=/usr/bin/node /opt/theapexvoyager/app/.next/standalone/server.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGINT
+LimitNOFILE=65535
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
