@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Required by the Cloud Run container packaging; Vercel also supports this output mode.
+  output: 'standalone',
   reactStrictMode: true,
   allowedDevOrigins: ['192.168.1.3'],
   // Narrow, framework-native headers with no known compatibility risk for this app
