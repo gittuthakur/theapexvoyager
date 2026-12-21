@@ -91,7 +91,7 @@ describe('in-flight sharing (not a cache)', () => {
     await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(1));
     const second = GET(req());
     gate.resolve(details());
-    expect((await first).status).toBe(200);
+    expect((await first).status).toBe(302);
     expect((await second).status).toBe(404);
     expect(lookup).toHaveBeenCalledTimes(2);
   });
