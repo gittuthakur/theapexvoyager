@@ -160,7 +160,7 @@ jobs:
             --min=0 \
             --max=1 \
             --timeout=300 \
-            --update-env-vars="GOOGLE_PHOTO_DISPLAY_MODE=display-time,GOOGLE_PHOTO_PERSISTENCE_MODE=enforce" \
+            --update-env-vars="CLOUD_RUN_PREVIEW=true,GOOGLE_PHOTO_PROXY_MODE=disabled,GOOGLE_DESTINATION_LIVE_SEARCH=disabled,GOOGLE_REGION_ATTRACTIONS_MODE=disabled,AI_ASSISTANT_MODE=off,WHATSAPP_AI_MODE=off,WHATSAPP_AUTOREPLY_ENABLED=false,JOURNEY_BOOKING_CREATION_ENABLED=false,BOOKING_API_ENABLED=false,HBX_PRODUCTION_CONFIRMED=false" \
             --set-secrets="$secret_map" \
             --quiet
 
