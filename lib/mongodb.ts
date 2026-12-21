@@ -25,7 +25,13 @@ export async function connectDB(): Promise<typeof mongoose> {
     if (!MONGODB_URI) {
       throw new Error('Missing MONGODB_URI environment variable');
     }
-    cache.promise = mongoose.connect(MONGODB_URI, { bufferCommands: false });
+    cache.promise = mongoose.connect(MONGODB_URI, {
+      bufferCommands: false,
+      // A Cloud Run preview uses a read-only catalogue database account. Disable
+      // Mongoose's automatic index creation there; production schema/index migrations
+      // remain an explicit owner-controlled operation.
+      autoIndex: process.env.CLOUD_RUN_PREVIEW !== 'true'
+    });
   }
 
   try {
