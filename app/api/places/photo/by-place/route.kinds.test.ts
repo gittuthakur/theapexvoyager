@@ -20,7 +20,7 @@ let GET: (request: Request) => Promise<Response>;
 const call = (path: string) => GET(new Request(`http://localhost${path}`));
 const details = (id: string) =>
   new Response(JSON.stringify({ photos: [{ name: NAME(id), authorAttributions: [{ displayName: 'Jane Doe', uri: 'https://maps.google.com/contrib/1' }], googleMapsUri: 'https://www.google.com/maps/photo/1' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
-const image = () => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+const image = () => new Response(JSON.stringify({ photoUri: 'https://lh3.googleusercontent.com/a-/short-lived-photo' }), { status: 200, headers: { 'content-type': 'application/json' } });
 const googleOk = (id: string) => vi.spyOn(global, 'fetch').mockResolvedValueOnce(details(id)).mockResolvedValueOnce(image());
 
 async function load(env: Record<string, string | undefined> = {}) {
@@ -61,8 +61,8 @@ describe.each([
     expect(url).toContain(`kind=${kind}`);
     const fetchSpy = googleOk(id);
     const res = await call(url);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('image/jpeg');
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('https://lh3.googleusercontent.com/a-/short-lived-photo');
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(decodeURIComponent(res.headers.get('x-photo-credit') ?? '')).toBe('Jane Doe');
     expect(fetchSpy).toHaveBeenCalledTimes(2); // Place Details + media, nothing more
@@ -142,7 +142,7 @@ describe.each([
     expect(url).toContain('i=0');
     const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(list([photoB, photoA])).mockResolvedValueOnce(image());
     const res = await call(url);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect(decodeURIComponent(res.headers.get('x-photo-credit') ?? '')).toBe('Author A');
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     const mediaUrl = String(fetchSpy.mock.calls[1][0]);
