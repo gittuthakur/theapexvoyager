@@ -32,9 +32,9 @@ import { isCrawlerUserAgent, photoBotPolicy, recordPhotoMetric } from '@/lib/pho
  * returned in `X-Photo-Credit` so the response itself shows the photo is credited. The listing card links to the property
  * page, which shows the full credited gallery (author, photo-specific Google Maps link, report link, Google logo).
  *
- * Caching: the image response is `no-store`. Google's applicable terms for caching Places photo BYTES could not be read
- * (the Service Specific Terms page did not load), so no cache lifetime is claimed. Errors carry short lifetimes because
- * they contain no Google content.
+ * Caching: the redirect response is `no-store`; the short-lived photo URI is never cached or persisted. The browser
+ * follows the redirect to Google's CDN, so image bytes no longer pass through the Vercel Function. Errors carry short
+ * lifetimes because they contain no Google content.
  *
  * `&kind=destination|attraction` (absent = Stay, the rules above): a Destination or Region attraction has no Stay record, so the
  * Stay eligibility lookup would always answer "not found". Those two kinds are instead served only when the Place ID is NAMED in
