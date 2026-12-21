@@ -116,7 +116,7 @@ describe('rejected before any Google call', () => {
   it('rate-limits per client before the database', async () => {
     await load({ GOOGLE_PHOTO_PROXY_MAX_PER_CLIENT_PER_MINUTE: '1' });
     mockGoogle();
-    expect((await GET(req(q(), { 'x-real-ip': '9.9.9.9' }))).status).toBe(200);
+    expect((await GET(req(q(), { 'x-real-ip': '9.9.9.9' }))).status).toBe(302);
     lookup.mockClear();
     const res = await GET(req(q(), { 'x-real-ip': '9.9.9.9' }));
     expect(res.status).toBe(429);
@@ -284,7 +284,7 @@ describe('detail-page match key (k)', () => {
     const fetchSpy = mockGoogle(detailsResponse(withMaps()));
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const res = await GET(req(q(`&k=${photoDisplayKey(MAPS)}`)));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
@@ -300,7 +300,7 @@ describe('detail-page match key (k)', () => {
     const fetchSpy = mockGoogle(detailsResponse([other, wanted]));
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const res = await GET(req(q(`&k=${photoDisplayKey(wanted.googleMapsUri)}`)));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect(decodeURIComponent(res.headers.get('x-photo-credit') ?? '')).toBe('Wanted Author');
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(String(fetchSpy.mock.calls[1][0])).toContain(`/${WANTED}/media`);
@@ -314,7 +314,7 @@ describe('detail-page match key (k)', () => {
     const fetchSpy = mockGoogle(detailsResponse(withMaps()));
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const res = await GET(req(`placeId=${PLACE}&i=5&w=640&k=${photoDisplayKey(MAPS)}`));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
@@ -325,7 +325,7 @@ describe('detail-page match key (k)', () => {
     const fetchSpy = mockGoogle(detailsResponse([a, b]));
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const res = await GET(req(`placeId=${PLACE}&i=1&w=640`));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect(String(fetchSpy.mock.calls[1][0])).toContain('/AVsecond/media');
   });
 
