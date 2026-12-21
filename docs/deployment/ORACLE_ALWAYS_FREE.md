@@ -62,6 +62,7 @@ sudo apt-get install -y git
 git clone https://github.com/gittuthakur/theapexvoyager.git
 cd theapexvoyager
 sudo bash deploy/oracle/bootstrap-ubuntu-arm64.sh
+sudo -u apexvoyager git clone https://github.com/gittuthakur/theapexvoyager.git /opt/theapexvoyager/app
 ```
 
 The bootstrap installs Node.js 24, Nginx, cron, UFW and Certbot, creates the unprivileged `apexvoyager` account, sets Asia/Kolkata time, and allows SSH/HTTP/HTTPS in the host firewall.
