@@ -1,0 +1,61 @@
+name: Oracle production build check
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "next.config.mjs"
+      - "deploy/oracle/**"
+      - ".github/workflows/oracle-production-check.yml"
+      - "app/**"
+      - "components/**"
+      - "lib/**"
+      - "models/**"
+      - "services/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "proxy.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping: 1}).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SUPPLIER_MONGO_TEST_URI: mongodb://127.0.0.1:27017/apex_supplier_test_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Run complete test suite
+        run: npm test
+      - name: Build Next.js standalone production server
+        run: npm run build
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017/apex_build_ci
+          GOOGLE_DESTINATION_LIVE_SEARCH: disabled
+          GOOGLE_REGION_ATTRACTIONS_MODE: disabled
+          GOOGLE_PHOTO_PROXY_MODE: disabled
+          GOOGLE_PHOTO_DISPLAY_MODE: display-time
+          NEXT_PUBLIC_WHATSAPP_NUMBER: "917307521100"
+      - name: Verify standalone output
+        run: |
+          test -s .next/standalone/server.js
+          test -d .next/static
