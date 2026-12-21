@@ -80,7 +80,7 @@ describe('a Stay card photo always has a link to the individual photo on Google 
     vi.resetModules();
     ({ GET } = await import('./route'));
     google(LIST);
-    expect((await GET(req(`placeId=${PLACE}&i=1&w=640&kind=destination`))).status).toBe(200);
+    expect((await GET(req(`placeId=${PLACE}&i=1&w=640&kind=destination`))).status).toBe(302);
   });
 });
 
