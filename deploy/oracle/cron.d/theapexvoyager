@@ -1,0 +1,13 @@
+# Install as /etc/cron.d/theapexvoyager (mode 0644).
+# All times are India Standard Time. The corresponding API endpoints validate CRON_SECRET.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+CRON_TZ=Asia/Kolkata
+
+# Customer-approved WhatsApp follow-up checks every 30 minutes.
+*/30 * * * * root /usr/bin/node --env-file=/etc/theapexvoyager/app.env /opt/theapexvoyager/app/deploy/oracle/run-cron.mjs whatsapp-followups >> /var/log/theapexvoyager-cron.log 2>&1
+
+# Existing daily jobs: 08:30 stays refresh, 10:00 lead analysis, 10:30 agent-team snapshot.
+30 8 * * * root /usr/bin/node --env-file=/etc/theapexvoyager/app.env /opt/theapexvoyager/app/deploy/oracle/run-cron.mjs refresh-stays >> /var/log/theapexvoyager-cron.log 2>&1
+0 10 * * * root /usr/bin/node --env-file=/etc/theapexvoyager/app.env /opt/theapexvoyager/app/deploy/oracle/run-cron.mjs lead-analysis >> /var/log/theapexvoyager-cron.log 2>&1
+30 10 * * * root /usr/bin/node --env-file=/etc/theapexvoyager/app.env /opt/theapexvoyager/app/deploy/oracle/run-cron.mjs agent-team >> /var/log/theapexvoyager-cron.log 2>&1
