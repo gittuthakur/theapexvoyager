@@ -8,7 +8,7 @@ umask 077
 : "${CLOUD_RUN_SERVICE_URL:?Set CLOUD_RUN_SERVICE_URL to the production Cloud Run URL}"
 
 SERVICE_URL="${CLOUD_RUN_SERVICE_URL%/}"
-if [[ ! "$SERVICE_URL" =~ ^https://[a-z0-9-]+-[a-z0-9-]+\.a\.run\.app$ && ! "$SERVICE_URL" =~ ^https://[a-z0-9-]+\.run\.app$ ]]; then
+if [[ ! "$SERVICE_URL" =~ ^https://[a-z0-9.-]+\.run\.app$ ]]; then
   echo "Refusing a non-Cloud-Run HTTPS service URL." >&2
   exit 1
 fi
