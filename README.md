@@ -14,6 +14,8 @@ Production website, lead CRM, booking enquiry workflows and Owner operations for
 
 Feature-specific implementation notes live in [docs/](docs/), including WhatsApp Cloud, Cashfree sandbox, Google Ads tracking, Google Ads Lead Forms, manual payment recording and the Agent Team.
 
+- [Cloud Run migration plan](docs/deployment/CLOUD_RUN_MIGRATION.md) — isolated read-only preview setup, cost warnings, scheduled-job migration and production cutover checklist.
+
 ## Repository boundary
 
 The operational website CRM is part of this repository under `app/internal/leads`, `app/api/internal/leads`, `services/leads` and related models. The separate `gittuthakur/theapexvoyagerCRM` repository is a synthetic local-only proof-of-concept and is not connected to live Apex customer data.
