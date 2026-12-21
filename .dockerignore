@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+.next/cache
+.next/trace
+coverage
+.env
+.env.*
+*.log
+.tmp
+.local-journey-costing
+playwright-report
+test-results

@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Required by the Cloud Run container packaging; Vercel also supports this output mode.
+  output: 'standalone',
   reactStrictMode: true,
   allowedDevOrigins: ['192.168.1.3'],
   // Narrow, framework-native headers with no known compatibility risk for this app
@@ -34,7 +36,7 @@ const nextConfig = {
     ];
   },
   async headers() {
-    return [
+    const rules = [
       {
         source: '/:path*',
         headers: [
@@ -59,6 +61,16 @@ const nextConfig = {
         ]
       }
     ];
+
+    // Cloud Run preview is a temporary, read-only review environment. Prevent search
+    // engines from indexing its generated run.app hostname.
+    if (process.env.CLOUD_RUN_PREVIEW === 'true') {
+      rules.push({
+        source: '/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }]
+      });
+    }
+    return rules;
   },
   images: {
     localPatterns: [

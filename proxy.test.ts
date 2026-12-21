@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 
 const { destinationExistsMock, regionExistsMock, journeyExistsMock } = vi.hoisted(() => ({
   destinationExistsMock: vi.fn(),
@@ -13,6 +13,12 @@ vi.mock('@/models/Region', () => ({ Region: { exists: regionExistsMock } }));
 vi.mock('@/models/Journey', () => ({ Journey: { exists: journeyExistsMock } }));
 
 const proxy = (await import('./proxy')).default;
+const originalCloudRunPreview = process.env.CLOUD_RUN_PREVIEW;
+
+afterEach(() => {
+  if (originalCloudRunPreview === undefined) delete process.env.CLOUD_RUN_PREVIEW;
+  else process.env.CLOUD_RUN_PREVIEW = originalCloudRunPreview;
+});
 
 beforeEach(() => {
   destinationExistsMock.mockReset();
@@ -76,5 +82,39 @@ describe('proxy — Journey existence check filters by status: published (Phase 
     const response = await proxy(request);
 
     expect(response?.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+});
+
+
+describe('proxy — Cloud Run preview is strictly read-only', () => {
+  it('blocks API mutation methods in preview before any database or provider work', async () => {
+    process.env.CLOUD_RUN_PREVIEW = 'true';
+    const request = new NextRequest('https://preview.example/api/contact', { method: 'POST' });
+
+    const response = await proxy(request);
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'This preview environment is read-only.' });
+    expect(destinationExistsMock).not.toHaveBeenCalled();
+    expect(regionExistsMock).not.toHaveBeenCalled();
+    expect(journeyExistsMock).not.toHaveBeenCalled();
+  });
+
+  it('allows the separately CRON_SECRET-protected scheduler endpoint through the proxy', async () => {
+    process.env.CLOUD_RUN_PREVIEW = 'true';
+    const request = new NextRequest('https://preview.example/api/cron/cloud-run-scheduler', { method: 'POST' });
+
+    const response = await proxy(request);
+
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+  });
+
+  it('leaves normal production API requests unchanged', async () => {
+    delete process.env.CLOUD_RUN_PREVIEW;
+    const request = new NextRequest('https://www.theapexvoyager.in/api/contact', { method: 'POST' });
+
+    const response = await proxy(request);
+
+    expect(response.headers.get('x-middleware-next')).toBe('1');
   });
 });

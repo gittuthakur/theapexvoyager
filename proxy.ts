@@ -37,11 +37,26 @@ import { Journey } from '@/models/Journey';
 // proxy.js's own "Execution order" docs), so those two paths are already redirected away
 // before Proxy ever sees them — no Journey lookup happens for either.
 export const config = {
-  matcher: ['/destinations/:slug', '/regions/:slug', '/journeys/:slug']
+  matcher: ['/destinations/:slug', '/regions/:slug', '/journeys/:slug', '/api/:path*']
 };
 
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Temporary Cloud Run preview is deliberately read-only. Public forms, booking
+  // requests, webhooks and CRM mutations must never write to the production database.
+  // The one scheduler endpoint is separately protected by CRON_SECRET in its handler.
+  if (
+    process.env.CLOUD_RUN_PREVIEW === 'true' &&
+    pathname.startsWith('/api/') &&
+    pathname !== '/api/cron/cloud-run-scheduler' &&
+    !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
+  ) {
+    return NextResponse.json(
+      { error: 'This preview environment is read-only.' },
+      { status: 503, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive' } }
+    );
+  }
 
   const destinationMatch = pathname.match(/^\/destinations\/([^/]+)$/);
   if (destinationMatch) {

@@ -29,7 +29,7 @@ const photo = (token: string, extra: Record<string, unknown> = {}) => ({
 const LIST = [photo('nolink'), photo('linked', { googleMapsUri: LINK })];
 
 const details = (photos: unknown[]) => new Response(JSON.stringify({ photos }), { status: 200, headers: { 'content-type': 'application/json' } });
-const image = () => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+const image = () => new Response(JSON.stringify({ photoUri: 'https://lh3.googleusercontent.com/a-/short-lived-photo' }), { status: 200, headers: { 'content-type': 'application/json' } });
 const req = (query: string) => new Request(`http://localhost/api/places/photo/by-place?${query}`, { headers: { 'user-agent': 'Mozilla/5.0 Chrome/120', 'x-forwarded-for': '203.0.113.7' } });
 
 function google(photos: unknown[]) {
@@ -63,7 +63,7 @@ describe('a Stay card photo always has a link to the individual photo on Google 
   it('a photo WITH its Google Maps link is served', async () => {
     await load();
     google(LIST);
-    expect((await GET(req(`placeId=${PLACE}&i=1&w=640`))).status).toBe(200);
+    expect((await GET(req(`placeId=${PLACE}&i=1&w=640`))).status).toBe(302);
   });
 
   it('a photo WITHOUT its Google Maps link is not served, and costs no media request (the card shows its own placeholder)', async () => {
@@ -80,7 +80,7 @@ describe('a Stay card photo always has a link to the individual photo on Google 
     vi.resetModules();
     ({ GET } = await import('./route'));
     google(LIST);
-    expect((await GET(req(`placeId=${PLACE}&i=1&w=640&kind=destination`))).status).toBe(200);
+    expect((await GET(req(`placeId=${PLACE}&i=1&w=640&kind=destination`))).status).toBe(302);
   });
 });
 
@@ -90,7 +90,7 @@ describe('the card and the property-page gallery agree on which photos exist', (
     google(LIST);
     const served: number[] = [];
     for (let position = 0; position < LIST.length; position += 1) {
-      if ((await GET(req(`placeId=${PLACE}&i=${position}&w=640`))).status === 200) served.push(position);
+      if ((await GET(req(`placeId=${PLACE}&i=${position}&w=640`))).status === 302) served.push(position);
     }
 
     const gallery = await resolveStayGallery(
