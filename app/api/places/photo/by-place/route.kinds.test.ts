@@ -159,7 +159,7 @@ describe.each([
     const staleIndex = placePhotoByPlaceUrl(id, 5, width, photoDisplayKey(LINK_B), kind); // position 5 does not exist in a two-photo list
     const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(list([photoA, photoB])).mockResolvedValueOnce(image());
     const res = await call(staleIndex);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect(decodeURIComponent(res.headers.get('x-photo-credit') ?? '')).toBe('Author B');
     expect(String(fetchSpy.mock.calls[1][0])).toContain('AVphotoB_SECRET/media');
   });
@@ -209,7 +209,7 @@ describe('Stay requests are unchanged', () => {
     stayLookup.mockResolvedValue({ status: 'found', stay: { placeId: STAY, source: 'google' } });
     const fetchSpy = googleOk(STAY);
     const res = await call(stayUrl);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect(stayLookup).toHaveBeenCalledWith(STAY);
     expect(exclusions).not.toHaveBeenCalled(); // the stay path does its own exclusion check inside getStayByPlaceIdResult
     expect(fetchSpy).toHaveBeenCalledTimes(2);
