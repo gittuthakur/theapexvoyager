@@ -26,7 +26,8 @@ import { isCrawlerUserAgent, photoBotPolicy, recordPhotoMetric } from '@/lib/pho
  * for ONE field, `photos` (lib/googlePhotoFetch.ts: fixed field mask, 3 s timeout, no retry, nothing cached or stored),
  * (3) requests the media endpoint with `skipHttpRedirect=true`, and (4) redirects the browser to Google's short-lived
  * `photoUri`. The photo bytes never pass through a Vercel Function, reducing Fast Origin Transfer. The photo name and URI
- * live only in local variables / the one redirect response: neither is written to MongoDB, stored in a cache or logged. *
+ * live only in local variables / the one redirect response: neither is written to MongoDB, stored in a cache or logged.
+ *
  * Only photos whose author credit is fully readable are served (lib/googlePhotoFetch.ts drops the rest), and the credit is
  * returned in `X-Photo-Credit` so the response itself shows the photo is credited. The listing card links to the property
  * page, which shows the full credited gallery (author, photo-specific Google Maps link, report link, Google logo).
