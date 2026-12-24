@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CreditedLightbox, CreditedPhotoGallery } from './CreditedPhotoGallery';
 import { PhotoCredit } from './PhotoCredit';
 import type { CreditedGalleryPhoto } from '@/lib/stayPhotoGallery';
@@ -317,5 +317,21 @@ describe('interaction wiring (the behaviour itself is tested in lightboxLogic.te
 
   it('makes no network request of its own and stores nothing', () => {
     expect(source).not.toMatch(/fetch\(|XMLHttpRequest|localStorage|sessionStorage|indexedDB|document\.cookie|maps\.googleapis/);
+  });
+});
+
+
+describe('CreditedPhotoGallery production fallback', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('shows one clearly labelled local image without stale Google photo credits or proxy requests', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_GOOGLE_PHOTOS_MODE', '');
+    const html = renderToStaticMarkup(<CreditedPhotoGallery photos={photos(3)} propertyName="Riverside Hotel" />);
+    expect(html).toContain('Representative local image');
+    expect(html).toContain('Villas-and-Cottages.jpg');
+    expect(html).not.toContain('/api/places/photo');
+    expect(textOf(html)).not.toContain('Photo by');
+    expect(html).not.toContain('GoogleMaps_Logo');
   });
 });

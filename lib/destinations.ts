@@ -8,6 +8,7 @@ import { destinationForPersistence, scrubDocumentForPersistence, storedDestinati
 import { isPlaceIdExplicitlyAllowedForDisplay, photoDisplayMode } from '@/lib/photoDisplayMode';
 import { placePhotoByPlaceUrl } from '@/lib/placePhotoUrl';
 import { resolveDestinationPhoto } from '@/lib/destinationPhotoCredit';
+import { shouldUseLocalGooglePhotoFallback } from '@/lib/googlePhotoDisplay';
 import { logPhotoShadowSummary, summarizePhotoShadow } from '@/lib/photoProvenanceShadow';
 import { isRecentFailure, markFailure } from '@/lib/negativeCache';
 import { isLocalDevelopment } from '@/lib/env';
@@ -164,6 +165,8 @@ export async function presentAtDisplayTime(destination: Destination, excluded?: 
   const { photoCredit: _dropped, ...rest } = destination;
   void _dropped;
   const fallback: Destination = { ...rest, photos: [], image: noGooglePhotoImage() };
+  // Preserve photo-name scrubbing, but never make the follow-up Place Details call in local imagery mode.
+  if (shouldUseLocalGooglePhotoFallback()) return fallback;
   const placeId = destination.placeId as string;
   if (!excluded) return fallback;
   // Explicit allowlist only (a destination has no Stay record, so "no list = all allowed" must not apply): the route enforces the same rule.

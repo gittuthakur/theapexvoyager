@@ -5,6 +5,7 @@ import Image, { type ImageProps } from 'next/image';
 import { PhotoFallback } from '@/components/ui/PhotoFallback';
 import { isGooglePhotoProxySrc, withoutPreload } from '@/lib/photoImageProps';
 import { watchImageFailure } from '@/lib/imageFailureWatch';
+import { localGooglePhotoFallback, shouldUseLocalGooglePhotoFallback } from '@/lib/googlePhotoDisplay';
 
 export type SafeImageProps = Omit<ImageProps, 'onError'> & {
   /**
@@ -28,8 +29,14 @@ export type SafeImageProps = Omit<ImageProps, 'onError'> & {
  * can error before React attaches its handler, and that early error would otherwise be missed.
  */
 export function SafeImage({ alt, className, fill, unoptimized, src, fallback = 'branded', onFail, fallbackMessage, ...props }: SafeImageProps) {
-  // Keyed by source, so a new `src` (e.g. the gallery moving to another photo) starts fresh instead of staying failed.
-  const sourceKey = typeof src === 'string' ? src : JSON.stringify(src);
+  // In local mode, Google photo proxy URLs are replaced during render by an existing, curated public image.
+  // This means the browser never requests the Vercel proxy route (and therefore never starts a Function or Google call).
+  // Keep the live mode available as an explicit, owner-controlled opt-in for a later time.
+  const useLocalGooglePhotos = shouldUseLocalGooglePhotoFallback();
+  const renderedSrc = useLocalGooglePhotos && isGooglePhotoProxySrc(src) ? localGooglePhotoFallback(alt) : src;
+
+  // Keyed by the effective source, so switching between Google and local mode cannot inherit an old failure state.
+  const sourceKey = typeof renderedSrc === 'string' ? renderedSrc : JSON.stringify(renderedSrc);
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const failed = failedSource === sourceKey;
 
@@ -45,20 +52,20 @@ export function SafeImage({ alt, className, fill, unoptimized, src, fallback = '
   // Google — running them through Next's image optimizer (an extra sharp re-encode on
   // the server, per unique width) adds latency and CPU for an image that isn't getting
   // any smaller or sharper. Callers can still force it back on via an explicit prop.
-  const isPlacesProxyPhoto = typeof src === 'string' && src.startsWith('/api/places/photo');
+  const isPlacesProxyPhoto = typeof renderedSrc === 'string' && renderedSrc.startsWith('/api/places/photo');
 
   // An image from either Google photo route (/api/places/photo/by-place or the legacy /api/places/photo?name=) is `no-store` and every request for it
   // reaches Google, so an eager one is not
   // preloaded as well as loaded (when the response fails, a preload and the <img> are two requests: measured 34 vs 29).
   // See lib/photoImageProps.ts for why this needs more than loading="eager".
   // Curated images and any other URL are not Google photos and keep their existing behaviour.
-  const noPreload = isGooglePhotoProxySrc(src) ? withoutPreload(props) : null;
+  const noPreload = isGooglePhotoProxySrc(renderedSrc) ? withoutPreload(props) : null;
   const imageProps = noPreload ? noPreload.props : props;
 
   // Failure handling. For a Google photo (either route) the error is handled natively (lib/imageFailureWatch.ts) and `onError` is NOT passed to
   // next/image: with an `onError` handler next/image re-assigns `img.src` after hydration, which re-requests every image that had failed
   // or not finished by then, i.e. a duplicate Google call per failing card. Every other image keeps exactly the existing behaviour.
-  const nativeErrorHandling = isGooglePhotoProxySrc(src);
+  const nativeErrorHandling = isGooglePhotoProxySrc(renderedSrc);
   const checkAlreadyFailed: RefCallback<HTMLImageElement> = (image) => {
     if (!image) return;
     if (nativeErrorHandling) return watchImageFailure(image, markFailed);
@@ -75,7 +82,7 @@ export function SafeImage({ alt, className, fill, unoptimized, src, fallback = '
     <Image
       {...imageProps}
       ref={checkAlreadyFailed}
-      src={src}
+      src={renderedSrc}
       alt={alt}
       fill={fill}
       className={className}

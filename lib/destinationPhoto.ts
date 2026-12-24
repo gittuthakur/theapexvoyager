@@ -1,4 +1,5 @@
 import type { Destination } from '@/types/destination';
+import { shouldUseLocalGooglePhotoFallback } from '@/lib/googlePhotoDisplay';
 
 /**
  * How a destination's `image` may be rendered. A curated image (anything that is not a display-time Google photo URL) is
@@ -14,6 +15,8 @@ const BY_PLACE_PREFIX = '/api/places/photo/by-place';
 
 export function destinationImageState(destination: Pick<Destination, 'image' | 'photoCredit'>): DestinationImageState {
   if (typeof destination.image !== 'string' || !destination.image.startsWith(BY_PLACE_PREFIX)) return 'curated';
+  // In local-fallback mode SafeImage replaces this Google URL with an editorial asset, so no Google credit is needed.
+  if (shouldUseLocalGooglePhotoFallback()) return 'curated';
   return destination.photoCredit && destination.photoCredit.authors.length > 0 && destination.photoCredit.googleMapsUri ? 'credited' : 'blocked';
 }
 

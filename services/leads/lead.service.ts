@@ -179,7 +179,7 @@ async function push(id: string, set: Record<string, unknown>, unset: Record<stri
   const updated = await Lead.findByIdAndUpdate(
     id,
     { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}), $push: { events: { $each: [ev], $slice: -MAX_EVENTS } } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   return updated ? { ok: true, value: updated } : fail('Lead not found', 404);
 }
@@ -231,7 +231,7 @@ export async function setLeadBookingReference(id: string, raw: unknown, actor = 
   const updated = await Lead.findOneAndUpdate(
     { _id: id, ...guard },
     { $set: { bookingReference: reference }, $push: { events: { $each: [audit], $slice: -MAX_EVENTS } } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   return updated ? { ok: true, value: updated } : fail('The booking reference was changed by someone else. Reload the lead and try again.', 409);
 }

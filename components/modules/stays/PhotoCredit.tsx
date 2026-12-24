@@ -2,6 +2,7 @@ import { ExternalLink } from 'lucide-react';
 import { GoogleMapsAttribution } from '@/components/ui/GoogleMapsAttribution';
 import type { CreditedGalleryPhoto } from '@/lib/stayPhotoGallery';
 import { cn } from '@/lib/utils';
+import { shouldUseLocalGooglePhotoFallback } from '@/lib/googlePhotoDisplay';
 
 /**
  * The credit for ONE Google photo, built only from data Google sent for that photo (D1-3b): the genuine author(s)
@@ -22,6 +23,7 @@ const LINK_BASE =
   'inline-flex min-h-[44px] items-center gap-1 rounded-md px-1 font-semibold underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
 
 export function PhotoCredit({ photo, tone = 'light', className }: PhotoCreditProps) {
+  if (shouldUseLocalGooglePhotoFallback()) return null;
   const dark = tone === 'dark';
   const linkTone = dark ? 'text-white focus-visible:outline-white' : 'text-apex-700 focus-visible:outline-apex-600';
   const { authors } = photo;

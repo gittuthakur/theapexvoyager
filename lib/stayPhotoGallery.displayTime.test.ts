@@ -21,8 +21,9 @@ function setup(env: Record<string, string | undefined>, respond: () => Promise<R
   const fetchImpl = vi.fn(respond);
   const fetcher = createFreshPhotoFetcher({ fetchImpl: fetchImpl as unknown as typeof fetch, isLocalDev: () => false });
   const fetchPhotos = vi.fn(fetcher);
-  const deps: StayGalleryDeps = { env, getClientKey: async () => '203.0.113.7', fetchPhotos };
-  return { fetchImpl, fetchPhotos, deps };
+  const getClientKey = vi.fn(async () => '203.0.113.7');
+  const deps: StayGalleryDeps = { env, getClientKey, fetchPhotos };
+  return { fetchImpl, fetchPhotos, getClientKey, deps };
 }
 
 const DISPLAY = { GOOGLE_PHOTO_DISPLAY_MODE: 'display-time', GOOGLE_PLACES_API_KEY: KEY };
@@ -30,6 +31,18 @@ const DISPLAY = { GOOGLE_PHOTO_DISPLAY_MODE: 'display-time', GOOGLE_PLACES_API_K
 afterEach(() => vi.restoreAllMocks());
 
 describe('display-time detail gallery (no GOOGLE_PHOTO_METADATA_MODE needed)', () => {
+  it('Production local image mode returns the existing gallery before reading request headers or fetching Google photos', async () => {
+    const { deps, fetchImpl, fetchPhotos, getClientKey } = setup({
+      ...DISPLAY,
+      NODE_ENV: 'production',
+      NEXT_PUBLIC_GOOGLE_PHOTOS_MODE: undefined
+    });
+    expect(await resolveStayGallery({ eligiblePlaceId: PLACE }, deps)).toEqual({ kind: 'legacy' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(fetchPhotos).not.toHaveBeenCalled();
+    expect(getClientKey).not.toHaveBeenCalled();
+  });
+
   it('builds credited photos whose image URLs are by-place URLs: place ID, position and a one-way key, never a photo name', async () => {
     const { deps, fetchImpl } = setup(DISPLAY);
     const result = await resolveStayGallery({ eligiblePlaceId: PLACE }, deps);

@@ -5,6 +5,7 @@ import { toProxiedPhotoUrl } from '@/lib/googlePlaces';
 import { isPlaceIdAllowedForDisplay, photoDisplayMode } from '@/lib/photoDisplayMode';
 import { placePhotoByPlaceUrl } from '@/lib/placePhotoUrl';
 import { photoDisplayKey } from '@/lib/photoDisplayKey';
+import { shouldUseLocalGooglePhotoFallback } from '@/lib/googlePhotoDisplay';
 
 /**
  * D1-3b — decides what the Google-sourced property gallery shows, per GOOGLE_PHOTO_METADATA_MODE.
@@ -55,6 +56,9 @@ const PHOTO_WIDTH_PX = 1200;
 const MAX_DISPLAY_POSITION = 9;
 
 export async function resolveStayGallery(input: { eligiblePlaceId: EligiblePlaceId | null }, deps: StayGalleryDeps): Promise<StayGalleryResolution> {
+  // Use the existing local/legacy gallery renderer; SafeImage replaces any stored proxy URL with a curated local asset.
+  // Do this before header lookup or fetching photo metadata so local mode makes zero Places photo requests.
+  if (shouldUseLocalGooglePhotoFallback(deps.env.NODE_ENV, deps.env.NEXT_PUBLIC_GOOGLE_PHOTOS_MODE)) return { kind: 'legacy' };
   const mode = photoMetadataMode(deps.env);
   // GOOGLE_PHOTO_METADATA_MODE=disabled stays the kill switch for every detail-page Google call, display-time included.
   if (mode === 'disabled') return { kind: 'unavailable' };
