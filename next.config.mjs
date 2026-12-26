@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Self-hosted Oracle VM deployment uses the minimal Node.js standalone server.
-  output: 'standalone',
+  // Netlify's OpenNext adapter owns the build output format for this preview branch.
+  // The Oracle VM branch keeps output: 'standalone' for the self-hosted Node server.
   reactStrictMode: true,
   allowedDevOrigins: ['192.168.1.3'],
   // Narrow, framework-native headers with no known compatibility risk for this app
