@@ -25,7 +25,8 @@ const q = (extra = '') => `placeId=${PLACE}&i=0&w=640${extra}`;
 function detailsResponse(photos: unknown[] = [{ name: PHOTO_NAME, widthPx: 800, heightPx: 600, googleMapsUri: 'https://www.google.com/maps/place/@1,1,3a/photos/one', authorAttributions: [{ displayName: 'Jane Doe', uri: 'https://maps.google.com/contrib/1' }] }]) {
   return new Response(JSON.stringify({ photos }), { status: 200, headers: { 'content-type': 'application/json' } });
 }
-const imageResponse = () => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+const PHOTO_URI = 'https://lh3.googleusercontent.com/a-/short-lived-photo';
+const imageResponse = () => new Response(JSON.stringify({ photoUri: PHOTO_URI }), { status: 200, headers: { 'content-type': 'application/json' } });
 
 /** Details first, then media. */
 function mockGoogle(details: Response = detailsResponse(), media: Response = imageResponse()) {
@@ -115,7 +116,7 @@ describe('rejected before any Google call', () => {
   it('rate-limits per client before the database', async () => {
     await load({ GOOGLE_PHOTO_PROXY_MAX_PER_CLIENT_PER_MINUTE: '1' });
     mockGoogle();
-    expect((await GET(req(q(), { 'x-real-ip': '9.9.9.9' }))).status).toBe(200);
+    expect((await GET(req(q(), { 'x-real-ip': '9.9.9.9' }))).status).toBe(302);
     lookup.mockClear();
     const res = await GET(req(q(), { 'x-real-ip': '9.9.9.9' }));
     expect(res.status).toBe(429);
@@ -150,25 +151,25 @@ describe('eligibility and owner exclusions', () => {
 });
 
 describe('happy path', () => {
-  it('makes exactly one Place Details call (photos only) and one media call, and returns the image uncached with its credit', async () => {
+  it('makes one Place Details call and one media metadata call, then redirects without proxying image bytes', async () => {
     await load();
     const fetchSpy = mockGoogle();
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await GET(req(q()));
 
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('image/jpeg');
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(PHOTO_URI);
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(decodeURIComponent(res.headers.get('x-photo-credit') ?? '')).toBe('Jane Doe');
-    expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([1, 2, 3]);
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     const [detailsUrl, detailsInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(detailsUrl).toBe(`https://places.googleapis.com/v1/places/${PLACE}`);
     expect((detailsInit.headers as Record<string, string>)['X-Goog-FieldMask']).toBe('photos');
     const [mediaUrl, mediaInit] = fetchSpy.mock.calls[1] as [string, RequestInit];
-    expect(mediaUrl).toBe(`https://places.googleapis.com/v1/${PHOTO_NAME}/media?maxWidthPx=640`);
+    expect(mediaUrl).toBe(`https://places.googleapis.com/v1/${PHOTO_NAME}/media?maxWidthPx=640&skipHttpRedirect=true`);
     // The key is only ever a header, never in a URL.
     for (const [url] of fetchSpy.mock.calls as Array<[string]>) expect(url).not.toContain(KEY);
     expect((mediaInit.headers as Record<string, string>)['X-Goog-Api-Key']).toBe(KEY);
@@ -194,7 +195,7 @@ describe('happy path', () => {
     const first = { name: PHOTO_NAME, googleMapsUri: 'https://www.google.com/maps/place/@1,1,3a/photos/one', authorAttributions: [{ displayName: 'Jane Doe' }] };
     const fetchSpy = mockGoogle(detailsResponse([first, second]));
     const res = await GET(req(`placeId=${PLACE}&i=1&w=640`));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect((fetchSpy.mock.calls[1] as [string])[0]).toContain('SECONDTOKEN');
 
     vi.restoreAllMocks();
@@ -244,9 +245,15 @@ describe('failures are explicit and bounded', () => {
     }
   });
 
-  it('refuses a non-image media response', async () => {
+  it('refuses a media response without a valid Google photo URI', async () => {
     await load();
     mockGoogle(detailsResponse(), new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } }));
+    expect((await GET(req(q()))).status).toBe(502);
+  });
+
+  it('rejects a media URI outside the Google photo CDN instead of becoming an open redirect', async () => {
+    await load();
+    mockGoogle(detailsResponse(), new Response(JSON.stringify({ photoUri: 'https://attacker.example/photo.jpg' }), { status: 200, headers: { 'content-type': 'application/json' } }));
     expect((await GET(req(q()))).status).toBe(502);
   });
 
@@ -277,7 +284,7 @@ describe('detail-page match key (k)', () => {
     const fetchSpy = mockGoogle(detailsResponse(withMaps()));
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const res = await GET(req(q(`&k=${photoDisplayKey(MAPS)}`)));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
@@ -293,7 +300,7 @@ describe('detail-page match key (k)', () => {
     const fetchSpy = mockGoogle(detailsResponse([other, wanted]));
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const res = await GET(req(q(`&k=${photoDisplayKey(wanted.googleMapsUri)}`)));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect(decodeURIComponent(res.headers.get('x-photo-credit') ?? '')).toBe('Wanted Author');
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(String(fetchSpy.mock.calls[1][0])).toContain(`/${WANTED}/media`);
@@ -307,7 +314,7 @@ describe('detail-page match key (k)', () => {
     const fetchSpy = mockGoogle(detailsResponse(withMaps()));
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const res = await GET(req(`placeId=${PLACE}&i=5&w=640&k=${photoDisplayKey(MAPS)}`));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
@@ -318,7 +325,7 @@ describe('detail-page match key (k)', () => {
     const fetchSpy = mockGoogle(detailsResponse([a, b]));
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const res = await GET(req(`placeId=${PLACE}&i=1&w=640`));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
     expect(String(fetchSpy.mock.calls[1][0])).toContain('/AVsecond/media');
   });
 

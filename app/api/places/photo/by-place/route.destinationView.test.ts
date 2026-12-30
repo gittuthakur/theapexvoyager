@@ -29,7 +29,7 @@ function installGoogle() {
     vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
       urls.push(url);
-      if (url.includes('/media')) return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+      if (url.includes('/media')) return new Response(JSON.stringify({ photoUri: 'https://lh3.googleusercontent.com/a-/short-lived-photo' }), { status: 200, headers: { 'content-type': 'application/json' } });
       const id = /\/places\/([^/?]+)/.exec(url)?.[1] ?? '';
       return new Response(JSON.stringify(detailsBody(id)), { status: 200, headers: { 'content-type': 'application/json' } });
     })
@@ -81,7 +81,8 @@ describe('Google requests for ONE Destination view (one allowlisted destination)
 
     // 2) the browser requests the image exactly once, using the URL the response gave it
     const res = await GET(new Request(`http://localhost${shown.image}`));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('https://lh3.googleusercontent.com/a-/short-lived-photo');
     expect({ details: count('place-details'), media: count('photo-media'), search: count('text-search') }).toEqual({ details: 2, media: 1, search: 0 });
     expect(urls).toHaveLength(3);
   });
