@@ -1,0 +1,71 @@
+name: Cloudflare compatibility preview
+
+on:
+  push:
+    branches:
+      - hosting/cloudflare-migration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vinext-audit:
+    name: vinext compatibility audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run official vinext compatibility check
+        run: npx --yes vinext check
+
+  opennext-preview-build:
+    name: OpenNext Cloudflare build and local preview
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://127.0.0.1:27017/apex_cloudflare_preview
+      NEXT_PUBLIC_SITE_URL: https://preview.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install OpenNext adapter and Wrangler without changing tracked manifests
+        run: npm install --no-save --package-lock=false @opennextjs/cloudflare@latest wrangler@latest
+      - name: Create isolated OpenNext preview configuration
+        run: |
+          cat > open-next.config.ts <<'EOF'
+          import { defineCloudflareConfig } from "@opennextjs/cloudflare";
+          export default defineCloudflareConfig();
+          EOF
+          cat > wrangler.jsonc <<'EOF'
+          {
+            "$schema": "./node_modules/wrangler/config-schema.json",
+            "name": "apex-voyager-cloudflare-preview",
+            "main": ".open-next/worker.js",
+            "compatibility_date": "2026-12-31",
+            "compatibility_flags": ["nodejs_compat"],
+            "assets": {
+              "directory": ".open-next/assets",
+              "binding": "ASSETS"
+            },
+            "observability": { "enabled": true }
+          }
+          EOF
+      - name: Build OpenNext worker
+        run: npx opennextjs-cloudflare build
+      - name: Report worker bundle artifacts
+        run: |
+          test -f .open-next/worker.js
+          du -h .open-next/worker.js
